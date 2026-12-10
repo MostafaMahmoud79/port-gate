@@ -1148,9 +1148,17 @@ function pageShell({ title, description, robots = 'noindex, nofollow', canonical
     '<meta property="og:title" content="' + esc(title) + '" />',
     '<meta property="og:description" content="' + esc(description) + '" />',
     '<meta property="og:url" content="' + esc(base + canonicalPath) + '" />',
+    '<meta property="og:image" content="' + esc(base + '/og.png') + '" />',
+    '<meta property="og:image:type" content="image/png" />',
+    '<meta property="og:image:width" content="1200" />',
+    '<meta property="og:image:height" content="630" />',
+    '<meta property="og:image:alt" content="Port Gate — بوابة الميناء" />',
     '<meta property="og:locale" content="ar_EG" />',
     '<meta property="og:locale:alternate" content="en_US" />',
-    '<meta name="twitter:card" content="summary" />',
+    '<meta name="twitter:card" content="summary_large_image" />',
+    '<meta name="twitter:title" content="' + esc(title) + '" />',
+    '<meta name="twitter:description" content="' + esc(description) + '" />',
+    '<meta name="twitter:image" content="' + esc(base + '/og.png') + '" />',
     '<meta name="theme-color" content="#0f2b46" />'
   ].join('\n    ');
   return shell
