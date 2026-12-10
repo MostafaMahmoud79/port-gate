@@ -1,0 +1,17 @@
+node_modules/
+dist/
+dist-ssr/
+uploads/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+coverage/
+shots*/
+*.png.tmp
+/*.mjs
+/*.sh
+/*.py
+data/
+evidence/
