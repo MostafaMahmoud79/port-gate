@@ -583,6 +583,8 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'pwa.installBody': { ar: "التطبيق بيفتح من غير شريط المتصفح، وبيشتغل من غير نت بعد أول زيارة.", en: "It opens without the browser bar and keeps working offline after the first visit." },
   'pwa.installed': { ar: "التطبيق مثبّت على الجهاز", en: "Installed on this device" },
   'pwa.installHint': { ar: "من قائمة المتصفح اختار \"إضافة للشاشة الرئيسية\".", en: "From the browser menu choose \"Add to Home Screen\"." },
+  'pwa.update': { ar: 'فيه نسخة جديدة من التطبيق جاهزة.', en: 'A new version of the app is ready.' },
+  'pwa.reload': { ar: 'تحديث', en: 'Reload' },
   'pwa.offline': { ar: "مفيش نت دلوقتي — اللي على الشاشة آخر نسخة محفوظة.", en: "No connection — this is the last saved copy." },
 };
 
@@ -651,3 +653,4 @@ export const fmtHour = (hour: number, lang?: Lang) => {
 };
 
 export const fmtNum = (n: number) => n.toLocaleString('en-US');
+

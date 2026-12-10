@@ -103,3 +103,55 @@ export function InstallCard({ t }: { t: T }) {
     </div>
   );
 }
+
+/* A new worker taking over reloads the page once, so a visitor holding an old
+   build lands on the new one without clearing anything. If the takeover has not
+   happened, the bar offers it as an explicit button. */
+export function UpdateBar({ t }: { t: T }) {
+  const [waiting, setWaiting] = useState(false);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    let reloaded = false;
+
+    const onController = () => {
+      if (reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    };
+    navigator.serviceWorker.addEventListener('controllerchange', onController);
+
+    const poll = () => {
+      navigator.serviceWorker.getRegistration().then((reg) => {
+        if (!reg) return;
+        if (reg.waiting) setWaiting(true);
+        reg.update().catch(() => {});
+      }).catch(() => {});
+    };
+    const id = window.setInterval(poll, 15000);
+    const onVisible = () => { if (document.visibilityState === 'visible') poll(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+      navigator.serviceWorker.removeEventListener('controllerchange', onController);
+    };
+  }, []);
+
+  if (!waiting) return null;
+  return (
+    <div className="pg-update-bar" role="status">
+      <span>{t('pwa.update')}</span>
+      <button
+        className="pg-btn pg-btn-sm"
+        onClick={async () => {
+          const reg = await navigator.serviceWorker.getRegistration();
+          reg?.waiting?.postMessage({ type: 'skip-waiting' });
+          window.setTimeout(() => window.location.reload(), 700);
+        }}
+      >
+        {t('pwa.reload')}
+      </button>
+    </div>
+  );
+}

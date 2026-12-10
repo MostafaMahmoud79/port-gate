@@ -35,7 +35,15 @@ self.addEventListener('activate', (event) => {
     const keys = await caches.keys();
     await Promise.all(keys.filter((k) => !k.startsWith(VERSION)).map((k) => caches.delete(k)));
     await self.clients.claim();
+    // Tell every open page the new version is in charge, so it can reload once.
+    const pages = await self.clients.matchAll({ type: 'window' });
+    pages.forEach((page) => page.postMessage({ type: 'pg-activated', version: VERSION }));
   })());
+});
+
+// A page can ask the waiting worker to take over immediately.
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'skip-waiting') self.skipWaiting();
 });
 
 async function networkFirstApi(request) {
@@ -60,7 +68,12 @@ async function networkFirstApi(request) {
 async function networkFirstPage(request) {
   const cache = await caches.open(SHELL);
   try {
-    const res = await fetch(request);
+    // no-store: the browser's HTTP cache must never hand back an older shell,
+    // which is what leaves someone stuck on a previous build.
+    const res = await Promise.race([
+      fetch(request, { cache: 'no-store' }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('slow')), 6000))
+    ]);
     if (res && res.ok) cache.put(request, res.clone());
     return res;
   } catch {

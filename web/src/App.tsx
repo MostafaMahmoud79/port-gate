@@ -7,7 +7,7 @@ import { Boot } from './boot';
 import { ScreenActive, Skeleton, ToastProvider } from './components/ui';
 import Notifications from './components/Notifications';
 import NavMenu from './components/NavMenu';
-import { InstallButton, InstallCard, OfflineBanner } from './components/Pwa';
+import { InstallButton, InstallCard, OfflineBanner, UpdateBar } from './components/Pwa';
 
 import {
   Login, Bookings, CheckIn, Supervisor, Dashboard, Appointments, Queue, Docs, Pass, Status,
@@ -272,6 +272,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
     return (
       <div className="pg-shell">
         <OfflineBanner t={t} />
+        <UpdateBar t={t} />
         <header className="pg-topbar">
           <div className="pg-topbar-inner">
             <div className="pg-brand">
