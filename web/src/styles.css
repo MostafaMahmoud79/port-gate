@@ -731,5 +731,7 @@ body.pg-modal-open { overflow: hidden; }
    past the edge of the card. */
 @media (max-width: 480px) {
   .pg-demo-row { align-items: flex-start; }
-  .pg-demo-creds { flex-wrap: wrap; white-space: normal; row-gap: 4px; }
+  .pg-demo-who { flex: 1 1 auto; }
+  .pg-demo-creds { display: flex; flex-wrap: wrap; white-space: normal; row-gap: 4px; }
+  .pg-demo-row code { max-width: 100%; }
 }
