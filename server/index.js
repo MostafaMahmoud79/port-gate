@@ -9,7 +9,8 @@ import QRCode from 'qrcode';
 import * as store from './store.js';
 import * as audit from './audit.js';
 import { evaluate, REASONS, suggestReason, waiting, WAITING_GRACE_MIN } from './checks.js';
-import { standing, receiveDoc, releaseFile, DOC_KEYS, STEP_KEYS } from './customs.js';
+import { standing, receiveDoc, releaseFile, buildCustomsFile, DOC_KEYS, STEP_KEYS } from './customs.js';
+import { mapColumns, validateRows } from './import.js';
 import {
   hashPassword, verifyPassword, signToken, verifyToken, sniffType, safeFilename,
   ALLOWED_UPLOADS, limiter, securityHeaders, sameOriginWrites, V, bad
@@ -321,6 +322,115 @@ app.get('/api/bookings/:id', auth(...ALL_ROLES), (req, res) => {
   const b = store.findBooking(id);
   if (!b) return res.status(404).json({ error: 'not_found', message: 'Booking not found' });
   res.json({ booking: serializeBooking(b) });
+});
+
+/* ---------------- spreadsheet import ---------------- */
+// The page reads the sheet and posts its cells here. Parsing stays in the
+// browser, but every rule that decides what may enter the bookings list runs
+// on the server, so a hand-built request gets the same answers as a file.
+const MAX_IMPORT_ROWS = 500;
+
+function readImport(body) {
+  const rawHeaders = body?.headers;
+  const rawRows = body?.rows;
+  if (!Array.isArray(rawHeaders) || !Array.isArray(rawRows)) return { error: 'invalid_file' };
+  const cell = (v) => (v == null || typeof v === 'object' ? '' : String(v).slice(0, 120));
+  return {
+    headers: rawHeaders.slice(0, 40).map(cell),
+    rows: rawRows.slice(0, MAX_IMPORT_ROWS).map((r) => (Array.isArray(r) ? r.slice(0, 40).map(cell) : []))
+  };
+}
+
+function runImport(parsed) {
+  const map = mapColumns(parsed.headers);
+  if (!parsed.headers.some((h) => h.trim())) return { error: 'no_columns' };
+  const filled = parsed.rows.filter((r) => r.some((c) => String(c).trim()));
+  if (!filled.length) return { error: 'empty_file' };
+  if (map.missing.length) return { error: 'missing_columns', missing: map.missing, unknown: map.unknown };
+  const existing = store.get().bookings;
+  const results = validateRows(filled, map.columns, {
+    existingRefs: existing.map((b) => b.ref),
+    existingPlates: existing.map((b) => b.plate),
+    now: new Date()
+  });
+  return { map, results };
+}
+
+const publicImportRow = (r) => ({
+  rowNo: r.rowNo,
+  status: r.status,
+  errors: r.errors,
+  notes: r.notes,
+  data: { ...r.data, arrival: r.data.arrival ? r.data.arrival.toISOString() : null }
+});
+
+app.post('/api/bookings/import/preview', auth('supervisor', 'manager'), (req, res) => {
+  const parsed = readImport(req.body);
+  if (parsed.error) return bad(res, parsed.error, 'The file content is not a readable sheet');
+  const run = runImport(parsed);
+  if (run.error) return res.status(400).json({ error: run.error, missing: run.missing || [], unknown: run.unknown || [] });
+  const summary = run.results.reduce((acc, r) => { acc[r.status] += 1; return acc; }, { ok: 0, warn: 0, error: 0 });
+  res.json({ ok: true, unknown: run.map.unknown, columns: run.map.columns, summary, rows: run.results.map(publicImportRow) });
+});
+
+function bookingFromImport(data, now, seq) {
+  const arrival = new Date(data.arrival);
+  const booking = {
+    id: 'bk-' + crypto.randomBytes(4).toString('hex'),
+    ref: data.ref,
+    plate: data.plate,
+    driver: { ar: data.driver, en: data.driver },
+    phone: data.driverPhone || '',
+    company: { ar: data.company, en: data.company },
+    container: data.container,
+    cargo: { ar: data.cargo || 'بضائع عامة', en: data.cargo || 'General cargo' },
+    expectedWeightKg: data.weightKg,
+    expectedArrival: arrival.toISOString(),
+    appointmentWindow: {
+      from: new Date(arrival.getTime() - 15 * 60000).toISOString(),
+      to: new Date(arrival.getTime() + 30 * 60000).toISOString()
+    },
+    driverId: '29' + String(100000000000 + seq * 977).slice(0, 12),
+    cargoReleased: true,
+    hourlyRate: 850,
+    gate: data.gate,
+    status: 'expected',
+    createdAt: now.toISOString(),
+    shippingLine: { ar: 'خط ملاحي غير محدد', en: 'Shipping line not set' },
+    sealNo: 'SL-' + String(810000 + seq),
+    blNo: 'BL-2026-' + String(5200 + seq),
+    dock: 'B1',
+    truckType: { ar: 'تريلا', en: 'Trailer' },
+    priority: 'normal',
+    imported: true,
+    searchKey: ''
+  };
+  booking.searchKey = [
+    booking.ref, booking.plate, booking.container,
+    booking.company.ar, booking.company.en, booking.driver.ar, booking.driver.en,
+    booking.cargo.ar, booking.cargo.en
+  ].join(' ').toLowerCase();
+  booking.customsFile = buildCustomsFile(booking, seq, now);
+  return booking;
+}
+
+app.post('/api/bookings/import/commit', auth('supervisor', 'manager'), (req, res) => {
+  const parsed = readImport(req.body);
+  if (parsed.error) return bad(res, parsed.error, 'The file content is not a readable sheet');
+  const run = runImport(parsed);
+  if (run.error) return res.status(400).json({ error: run.error, missing: run.missing || [], unknown: run.unknown || [] });
+  const now = new Date();
+  const accepted = run.results.filter((r) => r.status !== 'error');
+  const created = accepted.map((r, i) => store.addBooking(bookingFromImport(r.data, now, i + 1)));
+  if (created.length) {
+    audit.append({
+      actor: req.user.username,
+      action: 'bookings_imported',
+      subject: created.map((b) => b.ref).join(', '),
+      detail: { count: created.length, skipped: run.results.length - created.length }
+    });
+  }
+  res.json({ ok: true, created: created.map((b) => b.ref), skipped: run.results.length - created.length });
 });
 
 /* ---------------- check-in ---------------- */

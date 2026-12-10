@@ -87,6 +87,18 @@ export function addCheckin(c) {
   return c;
 }
 
+// Imported bookings arrive after the seed, so they go into the same indexes
+// the rest of the app queries instead of only being appended to the list.
+export function addBooking(b) {
+  db.bookings.push(b);
+  idx.byId.set(b.id, b);
+  idx.byRef.set(b.ref, b);
+  idx.byPlate.set(b.plate, b);
+  bucket(idx.byStatus, b.status, b.id);
+  bucket(idx.byGate, b.gate, b.id);
+  return b;
+}
+
 export function updateBooking(id, patch) {
   const b = findBooking(id);
   if (!b) return null;
