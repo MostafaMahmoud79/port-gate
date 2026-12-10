@@ -1,0 +1,1269 @@
+import express from 'express';
+import multer from 'multer';
+import compression from 'compression';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import QRCode from 'qrcode';
+import * as store from './store.js';
+import * as audit from './audit.js';
+import { evaluate, REASONS, suggestReason, waiting, WAITING_GRACE_MIN } from './checks.js';
+import { standing, receiveDoc, releaseFile, DOC_KEYS, STEP_KEYS } from './customs.js';
+import {
+  hashPassword, verifyPassword, signToken, verifyToken, sniffType, safeFilename,
+  ALLOWED_UPLOADS, limiter, securityHeaders, sameOriginWrites, V, bad
+} from './security.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// Server renderer for the first paint, built by vite.ssr.config.ts. If the
+// build is missing the app falls back to the client-only shell.
+let ssr = null;
+try { ssr = await import('../dist-ssr/entry-server.js'); } catch { ssr = null; }
+
+import * as notify from './notify.js';
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+const IS_PROD = process.env.NODE_ENV === 'production';
+
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+
+/* ---------------- signing secret (persisted, never shipped to the client) ---------------- */
+const DATA_DIR = path.join(__dirname, '..', 'data');
+fs.mkdirSync(DATA_DIR, { recursive: true });
+function loadSecret() {
+  if (process.env.PG_TOKEN_SECRET) return process.env.PG_TOKEN_SECRET;
+  const file = path.join(DATA_DIR, 'token-secret');
+  if (fs.existsSync(file)) return fs.readFileSync(file, 'utf8').trim();
+  const secret = crypto.randomBytes(32).toString('base64url');
+  fs.writeFileSync(file, secret, { mode: 0o600 });
+  return secret;
+}
+const TOKEN_SECRET = loadSecret();
+const TOKEN_TTL_SECONDS = 14 * 24 * 3600;
+
+/* ---------------- users: scrypt hashes, demo passwords from env ---------------- */
+const NOTIFY_KINDS = ['exception_raised', 'exception_decided', 'permit_issued', 'customs_released', 'grace_passed', 'window_missed'];
+
+const USERS = [
+  { username: 'guard', role: 'guard', name: { ar: 'أمن البوابة', en: 'Gate guard' }, phone: '+201225161426' },
+  { username: 'supervisor', role: 'supervisor', name: { ar: 'مشرف الوردية', en: 'Shift supervisor' }, phone: '+201000000002' },
+  { username: 'manager', role: 'manager', name: { ar: 'مدير التشغيل', en: 'Operations manager' }, phone: '+201000000003' }
+].map((u) => ({
+  ...u,
+  lang: 'ar',
+  avatar: null,
+  shift: u.role === 'guard' ? 'morning' : null,
+  gate: u.role === 'guard' ? 'G1' : null,
+  graceMinutes: u.role === 'manager' ? 30 : null,
+  hourlyRate: u.role === 'manager' ? 850 : null,
+  notify: Object.fromEntries(NOTIFY_KINDS.map((k) => [k, true])),
+  passwordHash: hashPassword(process.env['PG_' + u.username.toUpperCase() + '_PASSWORD'] || 'gate2026')
+}));
+
+const findUser = (username) => USERS.find((u) => u.username === username);
+const publicProfile = (u) => ({
+  username: u.username,
+  role: u.role,
+  name: u.name,
+  phone: u.phone || '',
+  lang: u.lang,
+  avatar: u.avatar ? '/api/profile/avatar/' + u.username : null,
+  shift: u.shift,
+  gate: u.gate,
+  graceMinutes: u.graceMinutes,
+  hourlyRate: u.hourlyRate,
+  notify: u.notify
+});
+
+const API_KEY = process.env.PG_API_KEY || 'pg_demo_key_2026';
+const API_CLIENTS = { [API_KEY]: 'demo-office' };
+
+/* ---------------- sessions ---------------- */
+const SESSION_TTL_MS = 8 * 3600 * 1000;
+const sessions = new Map();
+
+function createSession(user, req) {
+  const id = crypto.randomBytes(32).toString('base64url');
+  sessions.set(id, {
+    username: user.username,
+    role: user.role,
+    name: user.name,
+    ip: req.ip,
+    createdAt: Date.now(),
+    expiresAt: Date.now() + SESSION_TTL_MS
+  });
+  return id;
+}
+
+function sessionCookie(req, id, maxAgeSeconds) {
+  const https = req.secure || String(req.headers['x-forwarded-proto'] || '').split(',')[0] === 'https';
+  return [
+    'pg_session=' + id,
+    'HttpOnly',
+    'Path=/',
+    'SameSite=Strict',
+    'Max-Age=' + maxAgeSeconds,
+    https ? 'Secure' : null
+  ].filter(Boolean).join('; ');
+}
+
+function parseCookies(header = '') {
+  const out = {};
+  for (const part of header.split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = part.slice(i + 1).trim();
+  }
+  return out;
+}
+
+function currentSession(req) {
+  const token = parseCookies(req.headers.cookie || '').pg_session;
+  if (!token) return null;
+  const s = sessions.get(token);
+  if (!s) return null;
+  if (s.expiresAt <= Date.now()) {
+    sessions.delete(token);
+    return null;
+  }
+  return s;
+}
+
+/* Every endpoint below names the roles allowed to call it. The UI only hides
+   buttons; this is the check that actually enforces the role. */
+function auth(...roles) {
+  return (req, res, next) => {
+    const session = currentSession(req);
+    if (!session) return res.status(401).json({ error: 'unauthorized', message: 'Sign in first' });
+    if (roles.length && !roles.includes(session.role)) {
+      return res.status(403).json({ error: 'forbidden', message: 'Role ' + session.role + ' cannot do this' });
+    }
+    req.user = session;
+    next();
+  };
+}
+const ALL_ROLES = ['guard', 'supervisor', 'manager'];
+
+/* ---------------- trip tokens for public links ---------------- */
+const tokenCache = new Map();
+function tripToken(ref) {
+  const now = Date.now();
+  const hit = tokenCache.get(ref);
+  if (hit && hit.expiresAt - now > 24 * 3600 * 1000) return hit.token;
+  const token = signToken({ r: ref, k: 'trip' }, TOKEN_SECRET, TOKEN_TTL_SECONDS);
+  tokenCache.set(ref, { token, expiresAt: now + TOKEN_TTL_SECONDS * 1000 });
+  return token;
+}
+function bookingFromToken(token) {
+  const body = verifyToken(token, TOKEN_SECRET);
+  if (!body || body.k !== 'trip' || typeof body.r !== 'string') return null;
+  return store.findBooking(body.r);
+}
+function publicBase(req) {
+  return process.env.PG_PUBLIC_URL || (req.protocol + '://' + req.get('host'));
+}
+
+/* ---------------- uploads ---------------- */
+const UPLOAD_DIR = path.join(__dirname, '..', 'uploads');
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+const MAX_FILE_BYTES = 8 * 1024 * 1024;
+const MAX_FILES = 5;
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_FILE_BYTES, files: MAX_FILES, fields: 4, fieldSize: 1024 }
+});
+
+/* ---------------- serializers ---------------- */
+const publicCheckin = (c) => ({ ...c });
+
+const publicTrip = (b) => {
+  const ci = store.checkinFor(b.id);
+  const timeline = [{ at: b.createdAt, key: 'booked' }];
+  if (ci) {
+    timeline.push({ at: ci.at, key: 'arrived' });
+    if (ci.reason) timeline.push({ at: ci.at, key: 'exception', reason: ci.reason });
+    if (ci.decision === 'approved') timeline.push({ at: ci.decidedAt, key: 'approved', by: ci.decidedBy, note: ci.decisionNote });
+    if (ci.decision === 'rejected') timeline.push({ at: ci.decidedAt, key: 'rejected', by: ci.decidedBy, note: ci.decisionNote });
+    if (ci.permitNo) timeline.push({ at: ci.permitAt, key: 'permitted', permitNo: ci.permitNo });
+  }
+  timeline.sort((x, y) => new Date(x.at) - new Date(y.at));
+  return {
+    ref: b.ref,
+    plate: b.plate,
+    container: b.container,
+    company: b.company,
+    cargo: b.cargo,
+    driver: b.driver,
+    gate: b.gate,
+    dock: b.dock,
+    status: b.status,
+    appointmentWindow: b.appointmentWindow,
+    expectedArrival: b.expectedArrival,
+    cargoReleased: b.cargoReleased,
+    permitNo: ci?.permitNo || null,
+    reason: ci?.reason || null,
+    waiting: waiting(b, ci),
+    timeline
+  };
+};
+
+const tripTimeline = (b) => {
+  const ci = store.checkinFor(b.id);
+  const rows = [{ at: b.createdAt, key: 'booked' }];
+  if (ci) {
+    rows.push({ at: ci.at, key: 'arrived' });
+    if (ci.reason) rows.push({ at: ci.at, key: 'exception', reason: ci.reason });
+    if (ci.decision === 'approved') rows.push({ at: ci.decidedAt, key: 'approved', by: ci.decidedBy, note: ci.decisionNote });
+    if (ci.decision === 'rejected') rows.push({ at: ci.decidedAt, key: 'rejected', by: ci.decidedBy, note: ci.decisionNote });
+    if (ci.permitNo) rows.push({ at: ci.permitAt, key: 'permitted', permitNo: ci.permitNo });
+  }
+  return rows.sort((x, y) => new Date(x.at) - new Date(y.at));
+};
+
+const serializeBooking = (b) => {
+  const { searchKey, ...rest } = b;
+  const ci = store.checkinFor(b.id);
+  return {
+    ...rest,
+    timeline: tripTimeline(b),
+    checkin: ci ? publicCheckin(ci) : null,
+    attachments: store.attachmentsFor(b.id),
+    waiting: waiting(b, ci),
+    passUrl: '/pass/' + tripToken(b.ref),
+    statusUrl: '/status/' + tripToken(b.ref)
+  };
+};
+
+/* ---------------- middleware ---------------- */
+app.use(securityHeaders({ https: IS_PROD || process.env.PG_HTTPS === '1' }));
+app.use(compression());
+app.use((req, res, next) => {
+  res.setHeader('X-Request-Id', crypto.randomBytes(8).toString('hex'));
+  next();
+});
+app.use(express.json({ limit: '100kb' }));
+app.use(sameOriginWrites);
+app.use('/api', limiter({ windowMs: 60_000, max: 600, name: 'api' }));
+
+/* ---------------- auth ---------------- */
+const loginLimit = limiter({
+  windowMs: 5 * 60_000,
+  max: 5,
+  name: 'login',
+  by: (req) => req.ip + ':' + String(req.body?.username || '').toLowerCase()
+});
+
+app.post('/api/auth/login', loginLimit, (req, res) => {
+  const username = V.text(req.body?.username, { max: 40, pattern: /^[a-zA-Z0-9_.-]+$/ });
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!username || !password || password.length > 200) {
+    return bad(res, 'invalid_input', 'Username and password are required');
+  }
+  const user = USERS.find((u) => u.username === username.toLowerCase());
+  const ok = user ? verifyPassword(password, user.passwordHash) : verifyPassword(password, USERS[0].passwordHash) && false;
+  if (!user || !ok) {
+    audit.append({ actor: username.toLowerCase(), action: 'login_failed', subject: username.toLowerCase(), detail: { ip: req.ip } });
+    return res.status(401).json({ error: 'invalid_credentials', message: 'Wrong username or password' });
+  }
+  const id = createSession(user, req);
+  res.setHeader('Set-Cookie', sessionCookie(req, id, SESSION_TTL_MS / 1000));
+  res.setHeader('Cache-Control', 'no-store');
+  audit.append({ actor: user.username, action: 'login_ok', subject: user.username, detail: { ip: req.ip, role: user.role } });
+  res.json({ user: { username: user.username, role: user.role, name: user.name }, sessionTtlMinutes: SESSION_TTL_MS / 60000 });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  const token = parseCookies(req.headers.cookie || '').pg_session;
+  if (token) sessions.delete(token);
+  res.setHeader('Set-Cookie', 'pg_session=; HttpOnly; Path=/; SameSite=Strict; Max-Age=0');
+  res.json({ ok: true });
+});
+
+app.get('/api/auth/me', (req, res) => {
+  const s = currentSession(req);
+  res.setHeader('Cache-Control', 'no-store');
+  const u = s ? findUser(s.username) : null;
+  res.json({ user: u ? publicProfile(u) : null });
+});
+
+/* ---------------- bookings: server-side search, filter, pagination ---------------- */
+const STATUSES = ['expected', 'checked_in', 'permitted', 'exception', 'rejected'];
+const GATES = ['G1', 'G2', 'G3'];
+
+app.get('/api/bookings', auth(...ALL_ROLES), (req, res) => {
+  const q = V.text(String(req.query.q ?? ''), { max: 80 });
+  if (q === null) return bad(res, 'invalid_query', 'Search text is too long');
+  const status = String(req.query.status ?? '');
+  if (status && !STATUSES.includes(status)) return bad(res, 'invalid_status', 'Unknown status filter');
+  const gate = String(req.query.gate ?? '');
+  if (gate && !GATES.includes(gate)) return bad(res, 'invalid_gate', 'Unknown gate');
+  const page = V.int(req.query.page ?? 1, { min: 1, max: 1000 });
+  const pageSize = V.int(req.query.pageSize ?? 10, { min: 5, max: 50 });
+  if (page === null || pageSize === null) return bad(res, 'invalid_paging', 'Page and page size must be numbers');
+
+  const result = store.listBookings({ q, status, gate, page, pageSize });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    bookings: result.rows.map(serializeBooking),
+    count: result.total,
+    page: result.page,
+    pageSize,
+    totalPages: result.totalPages,
+    counts: result.counts
+  });
+});
+
+app.get('/api/bookings/:id', auth(...ALL_ROLES), (req, res) => {
+  const id = V.text(req.params.id, { max: 40, pattern: /^(bk-\d{3}|BK-\d{4,6})$/ });
+  if (!id) return bad(res, 'invalid_id', 'Booking id is not valid');
+  const b = store.findBooking(id);
+  if (!b) return res.status(404).json({ error: 'not_found', message: 'Booking not found' });
+  res.json({ booking: serializeBooking(b) });
+});
+
+/* ---------------- check-in ---------------- */
+function readMeasured(body) {
+  const plate = V.text(body?.plate ?? '', { max: 24 });
+  const container = V.text(body?.container ?? '', { max: 24 });
+  const driverId = V.text(body?.driverId ?? '', { max: 24 });
+  const rawWeight = body?.weightKg;
+  const weightKg = rawWeight === '' || rawWeight == null ? null : V.num(rawWeight, { min: 1, max: 200000 });
+  if (plate === null || container === null || driverId === null) return null;
+  if (rawWeight !== '' && rawWeight != null && weightKg === null) return null;
+  return { plate, container, driverId, weightKg };
+}
+
+app.post('/api/bookings/:id/preview', auth('guard', 'supervisor'), (req, res) => {
+  const b = store.findBooking(V.text(req.params.id, { max: 40 }));
+  if (!b) return res.status(404).json({ error: 'not_found', message: 'Booking not found' });
+  const measured = readMeasured(req.body);
+  if (!measured) return bad(res, 'invalid_input', 'Measured values are not valid');
+  const result = evaluate(b, measured, new Date());
+  res.json({ ...result, suggestedReason: suggestReason(result.failed) });
+});
+
+app.post('/api/bookings/:id/checkin', auth('guard'), (req, res) => {
+  const b = store.findBooking(V.text(req.params.id, { max: 40 }));
+  if (!b) return res.status(404).json({ error: 'not_found', message: 'Booking not found' });
+  if (b.status !== 'expected') return res.status(409).json({ error: 'already_processed', message: 'This booking was already checked in' });
+  if (!b.cargoReleased) return res.status(409).json({ error: 'cargo_not_released', message: 'Cargo release is missing for this trip' });
+  const measured = readMeasured(req.body);
+  if (!measured || !measured.plate || !measured.container || !measured.driverId || measured.weightKg == null) {
+    return bad(res, 'invalid_input', 'Plate, container, driver ID and weight are all required');
+  }
+  const now = new Date();
+  const result = evaluate(b, measured, now);
+  const ci = store.addCheckin({
+    id: 'ci-' + crypto.randomBytes(4).toString('hex'),
+    bookingId: b.id,
+    plate: measured.plate,
+    container: measured.container,
+    driverId: measured.driverId,
+    weightKg: measured.weightKg,
+    at: now.toISOString(),
+    checks: result.checks,
+    verdict: result.verdict,
+    reason: result.verdict === 'mismatch' ? suggestReason(result.failed) : null,
+    permitNo: null,
+    permitAt: null,
+    decision: null,
+    decisionNote: null,
+    decidedAt: null,
+    raisedBy: req.user.username,
+    raisedAt: now.toISOString(),
+    by: req.user.username
+  });
+  store.updateBooking(b.id, { status: 'checked_in' });
+  res.json({ checkin: publicCheckin(ci), ...result });
+});
+
+app.post('/api/checkins/:id/permit', auth('guard'), (req, res) => {
+  const ci = store.findCheckin(V.text(req.params.id, { max: 40 }));
+  if (!ci) return res.status(404).json({ error: 'not_found', message: 'Check-in not found' });
+  if (ci.verdict !== 'ok') return res.status(409).json({ error: 'mismatch_open', message: 'An open mismatch blocks the permit' });
+  if (ci.permitNo) return res.status(409).json({ error: 'already_permitted', message: 'A permit was already issued' });
+  const b = store.findBooking(ci.bookingId);
+  const now = new Date();
+  const permitNo = store.nextPermitNo(b.ref);
+  store.updateCheckin(ci.id, { permitNo, permitAt: now.toISOString(), decision: 'auto', decidedAt: now.toISOString(), decidedBy: req.user.username });
+  store.updateBooking(b.id, { status: 'permitted' });
+  audit.append({ actor: req.user.username, action: 'permit_issued', subject: b.ref, detail: { permitNo, automatic: true } });
+  const fresh = store.findBooking(b.id);
+  res.json({ checkin: publicCheckin(store.findCheckin(ci.id)), booking: serializeBooking(fresh), waiting: waiting(fresh, store.findCheckin(ci.id)) });
+});
+
+app.post('/api/checkins/:id/escalate', auth('guard'), (req, res) => {
+  const ci = store.findCheckin(V.text(req.params.id, { max: 40 }));
+  if (!ci) return res.status(404).json({ error: 'not_found', message: 'Check-in not found' });
+  if (ci.permitNo) return res.status(409).json({ error: 'already_permitted', message: 'A permit was already issued' });
+  const reason = V.oneOf(req.body?.reason, REASONS);
+  if (!reason) return bad(res, 'invalid_reason', 'Reason must be one of the listed exception reasons');
+  store.updateCheckin(ci.id, { reason, verdict: ci.verdict === 'ok' ? 'mismatch' : ci.verdict });
+  store.updateBooking(ci.bookingId, { status: 'exception' });
+  const b = store.findBooking(ci.bookingId);
+  audit.append({ actor: req.user.username, action: 'exception_raised', subject: b.ref, detail: { reason } });
+  res.json({ checkin: publicCheckin(ci) });
+});
+
+/* ---------------- supervisor queue ---------------- */
+app.get('/api/exceptions', auth('supervisor', 'manager'), (req, res) => {
+  const rows = store.get().bookings.filter((b) => b.status === 'exception').map(serializeBooking);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ exceptions: rows, count: rows.length });
+});
+
+app.post('/api/exceptions/:bookingId/decision', auth('supervisor'), (req, res) => {
+  const b = store.findBooking(V.text(req.params.bookingId, { max: 40 }));
+  if (!b) return res.status(404).json({ error: 'not_found', message: 'Booking not found' });
+  if (b.status !== 'exception') return res.status(409).json({ error: 'not_pending', message: 'This trip is not waiting for a decision' });
+  const decision = V.oneOf(req.body?.decision, ['approve', 'reject']);
+  if (!decision) return bad(res, 'invalid_decision', 'Decision must be approve or reject');
+  const note = V.text(req.body?.note ?? '', { max: 300 }) ?? '';
+  if (decision === 'reject' && !note) return bad(res, 'note_required', 'A reason is required to reject', { field: 'note' });
+  const ci = store.checkinFor(b.id);
+  if (!ci) return res.status(409).json({ error: 'no_checkin', message: 'No check-in record for this trip' });
+  const now = new Date();
+  if (decision === 'approve') {
+    const permitNo = store.nextPermitNo(b.ref);
+    store.updateCheckin(ci.id, {
+      permitNo, permitAt: now.toISOString(), decision: 'approved',
+      decisionNote: note, decidedAt: now.toISOString(), decidedBy: req.user.username
+    });
+    store.updateBooking(b.id, { status: 'permitted' });
+    audit.append({ actor: req.user.username, action: 'exception_approved', subject: b.ref, detail: { note, permitNo, reason: ci.reason } });
+  } else {
+    store.updateCheckin(ci.id, {
+      decision: 'rejected', decisionNote: note, decidedAt: now.toISOString(), decidedBy: req.user.username
+    });
+    store.updateBooking(b.id, { status: 'rejected' });
+    audit.append({ actor: req.user.username, action: 'exception_rejected', subject: b.ref, detail: { note, reason: ci.reason } });
+  }
+  res.json({ booking: serializeBooking(store.findBooking(b.id)) });
+});
+
+/* ---------------- audit trail ---------------- */
+app.get('/api/audit', auth('supervisor', 'manager'), (req, res) => {
+  const limit = V.int(req.query.limit ?? 50, { min: 1, max: 200 });
+  if (limit === null) return bad(res, 'invalid_limit', 'Limit must be a number between 1 and 200');
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ entries: audit.list(limit), chain: audit.verify() });
+});
+
+
+
+/* ---------------- profile and settings ---------------- */
+app.get('/api/profile', auth(...ALL_ROLES), (req, res) => {
+  const u = findUser(req.user.username);
+  if (!u) return res.status(404).json({ error: 'not_found' });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ profile: publicProfile(u) });
+});
+
+app.put('/api/profile', auth(...ALL_ROLES), (req, res) => {
+  const u = findUser(req.user.username);
+  const body = req.body || {};
+  const patch = {};
+
+  if (body.name !== undefined) {
+    const ar = V.text(body.name.ar, { max: 60, min: 2 });
+    const en = V.text(body.name.en, { max: 60, min: 2 });
+    if (!ar || !en) return bad(res, 'invalid_name', 'Name is required in both languages');
+    patch.name = { ar, en };
+  }
+  if (body.phone !== undefined) {
+    const phone = String(body.phone).trim();
+    if (!/^\+?[0-9]{8,15}$/.test(phone)) return bad(res, 'invalid_phone', 'Phone must be 8 to 15 digits');
+    patch.phone = phone;
+  }
+  if (body.lang !== undefined) {
+    if (!['ar', 'en'].includes(body.lang)) return bad(res, 'invalid_lang', 'Language must be ar or en');
+    patch.lang = body.lang;
+  }
+  if (body.shift !== undefined && u.role === 'guard') {
+    if (!['morning', 'evening', 'night'].includes(body.shift)) return bad(res, 'invalid_shift', 'Unknown shift');
+    patch.shift = body.shift;
+  }
+  if (body.gate !== undefined && u.role === 'guard') {
+    if (!GATES.includes(body.gate)) return bad(res, 'invalid_gate', 'Unknown gate');
+    patch.gate = body.gate;
+  }
+  if (body.graceMinutes !== undefined && u.role === 'manager') {
+    const n = Number(body.graceMinutes);
+    if (!Number.isInteger(n) || n < 0 || n > 240) return bad(res, 'invalid_grace', 'Grace must be 0 to 240 minutes');
+    patch.graceMinutes = n;
+  }
+  if (body.hourlyRate !== undefined && u.role === 'manager') {
+    const n = Number(body.hourlyRate);
+    if (!Number.isFinite(n) || n < 0 || n > 100000) return bad(res, 'invalid_rate', 'Hourly rate is out of range');
+    patch.hourlyRate = Math.round(n * 100) / 100;
+  }
+  if (body.notify !== undefined) {
+    if (typeof body.notify !== 'object' || body.notify === null) return bad(res, 'invalid_notify', 'Notification settings must be an object');
+    const next = { ...u.notify };
+    for (const key of NOTIFY_KINDS) if (key in body.notify) next[key] = Boolean(body.notify[key]);
+    patch.notify = next;
+  }
+
+  Object.assign(u, patch);
+  audit.append({ actor: u.username, action: 'profile_updated', subject: u.username, detail: { fields: Object.keys(patch) } });
+  res.json({ profile: publicProfile(u) });
+});
+
+app.post('/api/profile/password', auth(...ALL_ROLES), (req, res) => {
+  const u = findUser(req.user.username);
+  const current = String(req.body?.current || '');
+  const next = String(req.body?.next || '');
+  if (!verifyPassword(current, u.passwordHash)) return bad(res, 'wrong_password', 'The current password is not correct');
+  if (next.length < 8) return bad(res, 'weak_password', 'The new password must be at least 8 characters');
+  if (next === current) return bad(res, 'same_password', 'Choose a different password');
+  u.passwordHash = hashPassword(next);
+  audit.append({ actor: u.username, action: 'password_changed', subject: u.username, detail: null });
+  res.json({ ok: true });
+});
+
+app.post('/api/profile/avatar', auth(...ALL_ROLES), upload.single('file'), (req, res) => {
+  const u = findUser(req.user.username);
+  if (!req.file) return bad(res, 'no_file', 'Attach an image');
+  const kind = sniffType(req.file.buffer);
+  if (!kind || !kind.startsWith('image/')) return bad(res, 'invalid_type', 'The picture must be a PNG, JPEG or WebP image');
+  if (req.file.size > 2 * 1024 * 1024) return bad(res, 'too_large', 'The picture must be under 2 MB');
+  const id = 'av-' + u.username;
+  fs.writeFileSync(path.join(UPLOAD_DIR, id + '.' + kind.split('/')[1]), req.file.buffer);
+  u.avatar = id;
+  audit.append({ actor: u.username, action: 'avatar_updated', subject: u.username, detail: { type: kind } });
+  res.json({ profile: publicProfile(u) });
+});
+
+app.get('/api/profile/avatar/:username', auth(...ALL_ROLES), (req, res) => {
+  const u = findUser(String(req.params.username));
+  if (!u || !u.avatar) return res.status(404).json({ error: 'not_found' });
+  const dir = fs.readdirSync(UPLOAD_DIR).find((f) => f.startsWith(u.avatar + '.'));
+  if (!dir) return res.status(404).json({ error: 'not_found' });
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  res.sendFile(path.join(UPLOAD_DIR, dir));
+});
+
+/* ---------------- notifications ---------------- */
+app.get('/api/notifications', auth(...ALL_ROLES), (req, res) => {
+  const s = currentSession(req);
+  res.setHeader('Cache-Control', 'no-store');
+  const me = findUser(s.username);
+  res.json(notify.listFor(s.username, s.role, me ? me.notify : null));
+});
+
+app.post('/api/notifications/read-all', auth(...ALL_ROLES), (req, res) => {
+  const s = currentSession(req);
+  res.json({ marked: notify.markAll(s.username, s.role) });
+});
+
+app.post('/api/notifications/:id/read', auth(...ALL_ROLES), (req, res) => {
+  const s = currentSession(req);
+  if (!notify.markRead(s.username, req.params.id)) return res.status(404).json({ error: 'not_found' });
+  res.json({ ok: true });
+});
+
+
+app.get('/api/bookings/:id/timeline', auth(...ALL_ROLES), (req, res) => {
+  const b = store.findBooking(V.text(req.params.id, { max: 40 }));
+  if (!b) return res.status(404).json({ error: 'not_found', message: 'Booking not found' });
+  const entries = audit
+    .list(500)
+    .filter((e) => e.subject === b.ref)
+    .sort((x, y) => new Date(y.at) - new Date(x.at))
+    .map((e) => ({ at: e.at, actor: e.actor, action: e.action, detail: e.detail }));
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ entries });
+});
+
+/* ---------------- reports and dashboard ---------------- */
+function shiftNumbers() {
+  const { bookings, checkins } = store.get();
+  const permitted = bookings.filter((b) => b.status === 'permitted');
+  const withPermit = checkins.filter((c) => c.permitNo && c.permitAt);
+  const permitMinutes = withPermit.map((c) => (new Date(c.permitAt) - new Date(c.at)) / 60000).filter((n) => n >= 0);
+  const avg = (arr) => (arr.length ? Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10 : 0);
+  const reasonCounts = {};
+  for (const c of checkins) if (c.reason) reasonCounts[c.reason] = (reasonCounts[c.reason] || 0) + 1;
+  const reasonRows = Object.entries(reasonCounts)
+    .map(([reason, count]) => ({ reason, count }))
+    .sort((a, b) => b.count - a.count);
+  return { bookings, checkins, permitted, withPermit, permitMinutes, avg, reasonRows };
+}
+
+app.get('/api/reports', auth('supervisor', 'manager'), (req, res) => {
+  const { bookings, permitted, withPermit, permitMinutes, avg, reasonRows } = shiftNumbers();
+  const hours = [...new Set(bookings.map((b) => new Date(b.expectedArrival).getHours()))].sort((a, b) => a - b);
+  res.json({
+    expectedToday: bookings.length,
+    enteredToday: permitted.length,
+    waiting: bookings.filter((b) => b.status === 'expected').length,
+    exceptionsPending: bookings.filter((b) => b.status === 'exception').length,
+    rejectedToday: bookings.filter((b) => b.status === 'rejected').length,
+    avgCheckinMinutes: avg(permitMinutes),
+    topReason: reasonRows[0]?.reason || null,
+    reasonRows,
+    byHour: hours.map((h) => ({
+      hour: h,
+      entered: withPermit.filter((c) => new Date(c.permitAt).getHours() === h).length,
+      expected: bookings.filter((b) => new Date(b.expectedArrival).getHours() === h).length
+    })),
+    generatedAt: new Date().toISOString()
+  });
+});
+
+function dashboardPayload() {
+  const { bookings, checkins, permitted, withPermit, permitMinutes, avg, reasonRows } = shiftNumbers();
+  const totalReasons = reasonRows.reduce((a, r) => a + r.count, 0) || 1;
+
+  const arrivalMinutes = withPermit
+    .map((c) => {
+      const b = store.findBooking(c.bookingId);
+      return b ? (new Date(c.permitAt) - new Date(b.expectedArrival)) / 60000 : null;
+    })
+    .filter((n) => n != null && n >= 0);
+
+  const companies = new Map();
+  for (const b of bookings) {
+    const key = b.company.en;
+    if (!companies.has(key)) companies.set(key, { name: b.company, bookings: 0, late: 0, delays: [] });
+    const row = companies.get(key);
+    row.bookings += 1;
+    const ci = store.checkinFor(b.id);
+    const timing = ci?.checks?.find((c) => c.key === 'window');
+    if (timing && timing.lateMin != null) {
+      row.delays.push(timing.lateMin);
+      if (timing.lateMin > 30) row.late += 1;
+    }
+  }
+
+  const hours = [...new Set(bookings.map((b) => new Date(b.expectedArrival).getHours()))].sort((a, b) => a - b);
+  return {
+    expectedToday: bookings.length,
+    enteredToday: permitted.length,
+    waiting: bookings.filter((b) => b.status === 'expected').length,
+    exceptionsPending: bookings.filter((b) => b.status === 'exception').length,
+    rejectedToday: bookings.filter((b) => b.status === 'rejected').length,
+    exceptionsTotal: checkins.filter((c) => c.reason).length,
+    avgPermitMinutes: avg(permitMinutes),
+    avgArrivalToPermitMinutes: avg(arrivalMinutes),
+    topReason: reasonRows[0]?.reason || null,
+    reasonRows: reasonRows.map((r) => ({ ...r, share: Math.round((r.count / totalReasons) * 100) })),
+    companies: [...companies.values()]
+      .map((r) => ({ name: r.name, bookings: r.bookings, late: r.late, avgDelayMin: avg(r.delays) }))
+      .sort((a, b) => b.avgDelayMin - a.avgDelayMin || b.late - a.late),
+    hourly: hours.map((h) => ({
+      hour: h,
+      expected: bookings.filter((b) => new Date(b.expectedArrival).getHours() === h).length,
+      entered: withPermit.filter((c) => new Date(c.permitAt).getHours() === h).length
+    })),
+    generatedAt: new Date().toISOString()
+  };
+}
+
+app.get('/api/dashboard', auth('manager'), (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(dashboardPayload());
+});
+
+/* ---------------- live gate queue ---------------- */
+app.get('/api/queue', auth(...ALL_ROLES), (req, res) => {
+  const now = Date.now();
+  const buckets = new Map();
+  for (const b of store.get().bookings) {
+    if (b.status !== 'expected' && b.status !== 'exception') continue;
+    const from = new Date(b.appointmentWindow?.from || b.expectedArrival).getTime();
+    if (from > now) continue;
+    const waitMin = Math.max(0, Math.round((now - from) / 60000));
+    if (!buckets.has(b.gate)) buckets.set(b.gate, []);
+    buckets.get(b.gate).push({ ref: b.ref, plate: b.plate, company: b.company, status: b.status, waitMin });
+  }
+  const gates = [...buckets.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([gate, trucks]) => ({
+      gate,
+      waiting: trucks.length,
+      avgWaitMin: Math.round(trucks.reduce((a, t) => a + t.waitMin, 0) / trucks.length),
+      trucks: trucks.sort((a, b) => b.waitMin - a.waitMin)
+    }));
+  res.json({ gates, totalWaiting: gates.reduce((a, g) => a + g.waiting, 0), generatedAt: new Date().toISOString() });
+});
+
+/* ---------------- attachments ---------------- */
+app.post('/api/bookings/:id/attachments', auth('guard', 'supervisor'), (req, res) => {
+  upload.array('files', MAX_FILES)(req, res, (err) => {
+    if (err) {
+      const code = err.code === 'LIMIT_FILE_SIZE' ? 'file_too_large'
+        : err.code === 'LIMIT_FILE_COUNT' ? 'too_many_files'
+        : 'upload_failed';
+      return res.status(400).json({ error: code, message: 'Upload rejected', maxBytes: MAX_FILE_BYTES, maxFiles: MAX_FILES });
+    }
+    const booking = store.findBooking(V.text(req.params.id, { max: 40 }));
+    if (!booking) return res.status(404).json({ error: 'not_found', message: 'Booking not found' });
+    const stage = V.oneOf(req.body?.stage, ['document', 'evidence']);
+    if (!stage) return bad(res, 'invalid_stage', 'Stage must be document or evidence');
+    const files = req.files || [];
+    if (files.length === 0) return bad(res, 'no_files', 'No files in the request');
+
+    const existing = store.attachmentsFor(booking.id).length;
+    if (existing + files.length > 12) {
+      return res.status(400).json({ error: 'too_many_files', message: 'This booking already holds the maximum number of files', maxFiles: 12 });
+    }
+
+    // Validate by content: the bytes decide the type, never the filename or the header alone.
+    for (const f of files) {
+      const detected = sniffType(f.buffer);
+      if (!detected) {
+        return res.status(415).json({
+          error: 'unsupported_content',
+          message: 'The file content is not a JPG, PNG, WebP or PDF',
+          filename: safeFilename(f.originalname)
+        });
+      }
+      if (f.mimetype && ALLOWED_UPLOADS[f.mimetype] && f.mimetype !== detected) {
+        return res.status(415).json({
+          error: 'content_mismatch',
+          message: 'The file says ' + f.mimetype + ' but the bytes are ' + detected,
+          filename: safeFilename(f.originalname)
+        });
+      }
+    }
+
+    const created = files.map((f) => {
+      const mimeType = sniffType(f.buffer);
+      const id = crypto.randomUUID();
+      fs.writeFileSync(path.join(UPLOAD_DIR, id + ALLOWED_UPLOADS[mimeType]), f.buffer);
+      return store.addAttachment({
+        id,
+        bookingId: booking.id,
+        stage,
+        filename: safeFilename(f.originalname),
+        mimeType,
+        size: f.size,
+        uploadedBy: req.user.username,
+        uploadedAt: new Date().toISOString()
+      });
+    });
+    audit.append({
+      actor: req.user.username,
+      action: 'evidence_uploaded',
+      subject: booking.ref,
+      detail: { count: created.length, stage, files: created.map((a) => a.filename) }
+    });
+    res.json({ attachments: created, booking: serializeBooking(store.findBooking(booking.id)) });
+  });
+});
+
+app.get('/api/files/:id', auth(...ALL_ROLES), (req, res) => {
+  const a = store.findAttachment(V.text(req.params.id, { max: 60, pattern: /^[0-9a-f-]{36}$/ }));
+  if (!a) return res.status(404).json({ error: 'not_found', message: 'File not found' });
+  const file = path.join(UPLOAD_DIR, a.id + ALLOWED_UPLOADS[a.mimeType]);
+  if (!fs.existsSync(file)) return res.status(410).json({ error: 'gone', message: 'The stored file is missing' });
+  res.setHeader('Content-Type', a.mimeType);
+  res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+  res.setHeader('Content-Disposition', "inline; filename*=UTF-8''" + encodeURIComponent(a.filename));
+  fs.createReadStream(file).pipe(res);
+});
+
+app.delete('/api/attachments/:id', auth('guard', 'supervisor'), (req, res) => {
+  const a = store.findAttachment(V.text(req.params.id, { max: 60, pattern: /^[0-9a-f-]{36}$/ }));
+  if (!a) return res.status(404).json({ error: 'not_found', message: 'File not found' });
+  const booking = store.findBooking(a.bookingId);
+  if (booking && booking.status === 'permitted') {
+    return res.status(409).json({ error: 'booking_closed', message: 'Files are locked once the permit is issued' });
+  }
+  store.removeAttachment(a.id);
+  const file = path.join(UPLOAD_DIR, a.id + ALLOWED_UPLOADS[a.mimeType]);
+  if (fs.existsSync(file)) fs.unlinkSync(file);
+  audit.append({ actor: req.user.username, action: 'evidence_removed', subject: booking?.ref || a.bookingId, detail: { filename: a.filename } });
+  res.json({ ok: true });
+});
+
+/* ---------------- waiting statement (staff) ---------------- */
+app.get('/api/trips/:ref/statement', auth(...ALL_ROLES), (req, res) => {
+  const b = store.findBooking(V.text(req.params.ref, { max: 20, pattern: /^BK-\d{4,6}$/ }));
+  if (!b) return res.status(404).json({ error: 'not_found', message: 'Booking not found' });
+  const ci = store.checkinFor(b.id);
+  if (!ci || !ci.permitAt) return res.status(409).json({ error: 'no_permit_yet', message: 'No permit yet, nothing to bill' });
+  res.json({
+    trip: publicTrip(b),
+    statement: {
+      ...waiting(b, ci),
+      graceMinutes: WAITING_GRACE_MIN,
+      arrivalAt: ci.at,
+      permitAt: ci.permitAt,
+      permitNo: ci.permitNo,
+      reason: ci.reason,
+      decisionNote: ci.decisionNote,
+      decidedBy: ci.decidedBy,
+      issuedAt: new Date().toISOString()
+    }
+  });
+});
+
+/* ---------------- appointment board ---------------- */
+app.get('/api/appointments', auth(...ALL_ROLES), (req, res) => {
+  res.json({
+    appointments: store.get().bookings.map((b) => ({
+      id: b.id, ref: b.ref, plate: b.plate, company: b.company, cargo: b.cargo, gate: b.gate,
+      dock: b.dock, status: b.status, cargoReleased: b.cargoReleased,
+      appointmentWindow: b.appointmentWindow, expectedArrival: b.expectedArrival
+    })),
+    count: store.get().bookings.length
+  });
+});
+
+app.post('/api/appointments/:id/window', auth('guard', 'supervisor', 'manager'), (req, res) => {
+  const b = store.findBooking(V.text(req.params.id, { max: 40 }));
+  if (!b) return res.status(404).json({ error: 'not_found', message: 'Booking not found' });
+  if (!b.cargoReleased) return res.status(409).json({ error: 'cargo_not_released', message: 'Cargo release comes before a slot' });
+  const from = new Date(String(req.body?.from ?? ''));
+  if (Number.isNaN(from.getTime())) return bad(res, 'invalid_time', 'A valid ISO time is required', { field: 'from' });
+  const now = Date.now();
+  if (from.getTime() < now - 3600_000 || from.getTime() > now + 30 * 24 * 3600_000) {
+    return bad(res, 'time_out_of_range', 'Pick a time within the next 30 days');
+  }
+  store.updateBooking(b.id, {
+    expectedArrival: from.toISOString(),
+    appointmentWindow: { from: from.toISOString(), to: new Date(from.getTime() + 30 * 60000).toISOString() }
+  });
+  audit.append({ actor: req.user.username, action: 'slot_reserved', subject: b.ref, detail: { from: from.toISOString() } });
+  res.json({ ok: true, booking: serializeBooking(store.findBooking(b.id)) });
+});
+
+/* ---------------- public: driver pass, cargo status, QR ---------------- */
+const publicRead = limiter({ windowMs: 60_000, max: 120, name: 'public' });
+
+app.get('/api/public/trip/:token', publicRead, (req, res) => {
+  const b = bookingFromToken(V.text(req.params.token, { max: 400 }));
+  if (!b) {
+    return res.status(404).json({ error: 'invalid_or_expired_link', message: 'This link is not valid or has expired' });
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.json({ trip: publicTrip(b), expiresInDays: 14 });
+});
+
+app.get('/api/public/trip/:token/qr.svg', publicRead, async (req, res) => {
+  const b = bookingFromToken(V.text(req.params.token, { max: 400 }));
+  if (!b) return res.status(404).json({ error: 'invalid_or_expired_link', message: 'This link is not valid or has expired' });
+  const url = publicBase(req) + '/pass/' + req.params.token;
+  try {
+    const svg = await QRCode.toString(url, { type: 'svg', margin: 1, width: 220, errorCorrectionLevel: 'M' });
+    res.type('image/svg+xml').set('Cache-Control', 'no-store').send(svg);
+  } catch {
+    res.status(500).json({ error: 'qr_failed', message: 'QR generation failed' });
+  }
+});
+
+/* ---------------- public API v1 (office pulls its own trips) ---------------- */
+const apiLimit = limiter({
+  windowMs: 60_000,
+  max: 60,
+  name: 'v1',
+  by: (req) => String(req.headers.authorization || req.ip)
+});
+
+app.get('/api/v1/trips', apiLimit, (req, res) => {
+  const key = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+  const client = API_CLIENTS[key];
+  if (!client) {
+    return res.status(401).json({
+      error: 'invalid_api_key',
+      message: 'Send Authorization: Bearer <key>. Docs at /docs'
+    });
+  }
+  const sinceRaw = req.query.since ? String(req.query.since) : '';
+  let since = null;
+  if (sinceRaw) {
+    since = new Date(sinceRaw);
+    if (Number.isNaN(since.getTime())) return bad(res, 'invalid_since', 'since must be an ISO date');
+  }
+  const page = V.int(req.query.page ?? 1, { min: 1, max: 1000 }) ?? 1;
+  const pageSize = V.int(req.query.pageSize ?? 20, { min: 1, max: 100 }) ?? 20;
+  const all = store.get().bookings
+    .filter((b) => !since || new Date(b.expectedArrival) >= since)
+    .sort((a, b) => new Date(a.expectedArrival) - new Date(b.expectedArrival));
+  const start = (page - 1) * pageSize;
+  const rows = all.slice(start, start + pageSize).map((b) => {
+    const t = publicTrip(b);
+    return {
+      ref: t.ref,
+      plate: t.plate,
+      container: t.container,
+      company: t.company.en,
+      status: t.status,
+      gate: t.gate,
+      window_from: t.appointmentWindow.from,
+      window_to: t.appointmentWindow.to,
+      permit_no: t.permitNo,
+      reason: t.reason,
+      waiting_minutes: t.waiting.minutes,
+      waiting_amount_egp: t.waiting.amount
+    };
+  });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ office: client, count: all.length, page, pageSize, totalPages: Math.max(1, Math.ceil(all.length / pageSize)), trips: rows });
+});
+
+/* ---------------- docs config (the key is never in the client bundle) ---------------- */
+app.get('/api/docs/config', auth('supervisor', 'manager'), (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    apiKey: API_KEY,
+    baseUrl: publicBase(req),
+    publicEndpoints: ['/api/public/trip/{token}'],
+    tokenTtlDays: TOKEN_TTL_SECONDS / 86400
+  });
+});
+
+
+/* ---------------- customs files (the broker's view) ---------------- */
+const fileSummary = (b) => {
+  const file = b.customsFile;
+  const st = standing(file);
+  return {
+    id: b.id,
+    ref: b.ref,
+    plate: b.plate,
+    company: b.company,
+    importer: file.importer,
+    broker: file.broker,
+    hs: file.hs,
+    declarationNo: file.declarationNo,
+    ucr: file.ucr,
+    releaseStatus: file.releaseStatus,
+    releasedAt: file.releasedAt,
+    cargoReleased: b.cargoReleased,
+    gate: b.gate,
+    status: b.status,
+    standing: st
+  };
+};
+
+app.get('/api/customs', auth('supervisor', 'manager'), (req, res) => {
+  const status = String(req.query.status ?? '');
+  if (status && !['released', 'pending', 'held'].includes(status)) {
+    return bad(res, 'invalid_status', 'Status filter must be released, pending or held');
+  }
+  const q = V.text(String(req.query.q ?? ''), { max: 80 });
+  if (q === null) return bad(res, 'invalid_query', 'Search text is too long');
+  let rows = store.get().bookings.map(fileSummary);
+  if (status) rows = rows.filter((r) => r.releaseStatus === status);
+  if (q) {
+    const needle = q.toLowerCase();
+    rows = rows.filter((r) => [r.ref, r.plate, r.declarationNo, r.ucr, r.importer.ar, r.importer.en, r.company.ar, r.company.en]
+      .join(' ').toLowerCase().includes(needle));
+  }
+  const counts = { all: rows.length, released: 0, pending: 0, held: 0 };
+  for (const r of rows) counts[r.releaseStatus] += 1;
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ files: rows, count: rows.length, counts });
+});
+
+app.get('/api/customs/:ref', auth('supervisor', 'manager'), (req, res) => {
+  const b = store.findBooking(V.text(req.params.ref, { max: 20, pattern: /^BK-\d{4,6}$/ }));
+  if (!b || !b.customsFile) return res.status(404).json({ error: 'not_found', message: 'No customs file for this booking' });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ file: b.customsFile, summary: fileSummary(b), standing: standing(b.customsFile) });
+});
+
+app.post('/api/customs/:ref/doc', auth('supervisor', 'manager'), (req, res) => {
+  const b = store.findBooking(V.text(req.params.ref, { max: 20, pattern: /^BK-\d{4,6}$/ }));
+  if (!b || !b.customsFile) return res.status(404).json({ error: 'not_found', message: 'No customs file for this booking' });
+  const key = V.oneOf(req.body?.key, DOC_KEYS);
+  if (!key) return bad(res, 'invalid_document', 'Unknown document key', { field: 'key' });
+  const doc = receiveDoc(b.customsFile, key, req.user.username);
+  if (!doc) return res.status(409).json({ error: 'already_received', message: 'That document is already on file' });
+  audit.append({ actor: req.user.username, action: 'customs_document_received', subject: b.ref, detail: { document: key } });
+  res.json({ file: b.customsFile, standing: standing(b.customsFile) });
+});
+
+app.post('/api/customs/:ref/amend', auth('supervisor', 'manager'), (req, res) => {
+  const b = store.findBooking(V.text(req.params.ref, { max: 20, pattern: /^BK-\d{4,6}$/ }));
+  if (!b || !b.customsFile) return res.status(404).json({ error: 'not_found', message: 'No customs file for this booking' });
+  if (b.customsFile.releaseStatus === 'released') {
+    return res.status(409).json({ error: 'file_released', message: 'A released file cannot be amended here' });
+  }
+  const field = V.text(req.body?.field, { max: 40, pattern: /^[a-zA-Z][a-zA-Z0-9_.]{1,39}$/ });
+  const value = V.text(req.body?.value, { max: 120 });
+  const reason = V.text(req.body?.reason, { min: 4, max: 200 });
+  if (!field || !value || !reason) {
+    return bad(res, 'invalid_amendment', 'Field, new value and a reason of at least 4 characters are required');
+  }
+  const entry = { at: new Date().toISOString(), by: req.user.username, field, from: String(req.body?.from ?? ''), to: value, reason };
+  b.customsFile.amendments.unshift(entry);
+  audit.append({ actor: req.user.username, action: 'customs_amended', subject: b.ref, detail: { field, to: value, reason } });
+  res.json({ file: b.customsFile, standing: standing(b.customsFile) });
+});
+
+app.post('/api/customs/:ref/release', auth('supervisor', 'manager'), (req, res) => {
+  const b = store.findBooking(V.text(req.params.ref, { max: 20, pattern: /^BK-\d{4,6}$/ }));
+  if (!b || !b.customsFile) return res.status(404).json({ error: 'not_found', message: 'No customs file for this booking' });
+  const result = releaseFile(b.customsFile, req.user.username);
+  if (result.error === 'already_released') {
+    return res.status(409).json({ error: 'already_released', message: 'This file is already released' });
+  }
+  if (result.error) {
+    return res.status(409).json({
+      error: 'file_not_ready',
+      message: 'The file still has an open step or a missing document',
+      missingDocs: result.missingDocs,
+      blocked: result.blocked
+    });
+  }
+  store.updateBooking(b.id, { cargoReleased: true });
+  audit.append({ actor: req.user.username, action: 'customs_released', subject: b.ref, detail: { declarationNo: b.customsFile.declarationNo } });
+  res.json({ file: b.customsFile, summary: fileSummary(store.findBooking(b.id)), standing: standing(b.customsFile) });
+});
+
+/* ---------------- SEO surface ---------------- */
+app.get('/robots.txt', (req, res) => {
+  res.type('text/plain').send([
+    'User-agent: *',
+    'Allow: /$',
+    'Allow: /docs',
+    'Disallow: /api/',
+    'Disallow: /pass/',
+    'Disallow: /status/',
+    'Disallow: /statement/',
+    'Disallow: /login',
+    'Disallow: /bookings',
+    'Disallow: /checkin',
+    'Disallow: /dashboard',
+    'Disallow: /reports',
+    'Disallow: /supervisor',
+    'Disallow: /queue',
+    'Disallow: /appointments',
+    '',
+    'Sitemap: ' + publicBase(req) + '/sitemap.xml'
+  ].join('\n'));
+});
+
+app.get('/lighthouse.json', (req, res) => {
+  const file = path.join(__dirname, '..', 'docs', 'lighthouse.json');
+  if (!fs.existsSync(file)) return res.status(404).json({ error: 'not_measured', message: 'No Lighthouse run recorded yet' });
+  res.setHeader('Cache-Control', 'no-cache');
+  res.type('application/json').send(fs.readFileSync(file, 'utf8'));
+});
+
+app.get('/sitemap.xml', (req, res) => {
+  const base = publicBase(req);
+  res.type('application/xml').send(
+    '<?xml version="1.0" encoding="UTF-8"?>\n' +
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+    '<url><loc>' + base + '/</loc><changefreq>weekly</changefreq></url>' +
+    '<url><loc>' + base + '/docs</loc><changefreq>weekly</changefreq></url>' +
+    '</urlset>'
+  );
+});
+
+/* ---------------- static app with per-route meta ---------------- */
+const dist = path.join(__dirname, '..', 'dist');
+const shellPath = path.join(dist, 'index.html');
+let shell = fs.existsSync(shellPath) ? fs.readFileSync(shellPath, 'utf8') : '<!doctype html><html><body><div id="root"></div></body></html>';
+
+// Inline the stylesheet: one less render-blocking request before first paint.
+try {
+  const assetsDir = path.join(dist, 'assets');
+  const cssName = fs.readdirSync(assetsDir).find((f) => f.endsWith('.css'));
+  if (cssName) {
+    const css = fs.readFileSync(path.join(assetsDir, cssName), 'utf8');
+    shell = shell.replace(/<link rel="stylesheet"[^>]*>/, '<style>' + css + '</style>');
+  }
+} catch { /* no build yet, keep the shell as is */ }
+
+
+// Per-route asset + data hints so the browser starts the route chunk and the
+// first API call while the entry bundle is still parsing.
+const ROUTE_HINTS = {
+  '/dashboard': { chunk: 'Dashboard', api: ['/api/auth/me'] },
+  '/checkin': { chunk: 'CheckIn', api: ['/api/auth/me'] },
+  '/bookings': { chunk: 'Bookings', api: ['/api/auth/me'] },
+  '/customs': { chunk: 'Customs', api: ['/api/auth/me'] },
+  '/exceptions': { chunk: 'Supervisor', api: ['/api/auth/me'] },
+  '/reports': { chunk: 'Reports', api: ['/api/auth/me'] },
+  '/queue': { chunk: 'Queue', api: ['/api/auth/me'] },
+  '/appointments': { chunk: 'Appointments', api: ['/api/auth/me'] }
+};
+
+function routeHints(p) {
+  const hint = ROUTE_HINTS[p];
+  if (!hint) return '';
+  let out = '';
+  try {
+    const file = fs.readdirSync(path.join(dist, 'assets')).find((f) => f.startsWith(hint.chunk + '-') && f.endsWith('.js'));
+    if (file) out += '<link rel="modulepreload" href="/assets/' + file + '" />';
+  } catch { /* no build */ }
+  for (const api of hint.api) out += '<link rel="preload" href="' + api + '" as="fetch" crossorigin="use-credentials" />';
+  return out;
+}
+
+// The painted shell: real markup for the route so the first paint is the page,
+// not an empty div waiting for JavaScript.
+function bootShell({ title, sub, kpis = 0, cards = 0 }) {
+  const kpiMarkup = kpis
+    ? '<div class="pg-kpis">' + Array.from({ length: kpis }).map(() =>
+        '<div class="pg-kpi"><div class="pg-kpi-label">…</div><div class="pg-kpi-value">—</div></div>').join('') + '</div>'
+    : '';
+  const cardMarkup = cards
+    ? Array.from({ length: cards }).map(() =>
+        '<div class="pg-card"><div class="pg-card-body"><div class="pg-skel pg-skel-title"></div><div class="pg-skel pg-skel-row"></div><div class="pg-skel pg-skel-row" style="width:72%"></div></div></div>').join('')
+    : '';
+  return '<div class="pg-shell"><header class="pg-topbar"><div class="pg-topbar-inner">' +
+    '<div class="pg-brand"><div class="pg-mark" aria-hidden="true">PG</div>' +
+    '<div class="pg-brand-text"><span class="pg-brand-name">بوابة الميناء</span>' +
+    '<span class="pg-brand-sub">تسجيل دخول العربيات ومطابقة الحجوزات</span></div></div>' +
+    '<nav class="pg-nav" aria-hidden="true"></nav><div class="pg-topbar-side"></div>' +
+    '</div></header><main class="pg-main" id="main">' +
+    '<div class="pg-page-head"><div><h1 class="pg-page-title">' + esc(title) + '</h1>' +
+    '<p class="pg-page-sub">' + esc(sub || '') + '</p></div></div>' +
+    kpiMarkup + cardMarkup + '</main></div>';
+}
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const META = {
+  '/': {
+    title: 'بوابة الميناء — تسجيل دخول العربيات',
+    en: 'Port Gate — truck check-in at the gate',
+    desc: 'تسجيل دخول العربيات في البوابة، مطابقة الحجز والحاوية والوزن، تصريح دخول، وعدّاد انتظار بفلوس. Port gate check-in, gate checks, permits and waiting charges.'
+  },
+  '/docs': {
+    title: 'بوابة الميناء — واجهة الرحلات للمكاتب',
+    en: 'Port Gate — trips API docs',
+    desc: 'واجهة برمجية بترجع رحلات المكتب مع التصاريح ووقت الانتظار والمستحق. Trips API for the shipping office: permits, waiting minutes and amounts.'
+  },
+  '/login': { title: 'بوابة الميناء — تسجيل الدخول', en: 'Port Gate — sign in', desc: 'تسجيل دخول أمن البوابة والمشرف ومدير التشغيل.' }
+};
+
+function pageShell({ title, description, robots = 'noindex, nofollow', canonicalPath = '/', base = '', boot = null, lang = 'ar', bootData = null, nonce = '' }) {
+  const tags = [
+    '<meta name="description" content="' + esc(description) + '" />',
+    '<meta name="robots" content="' + robots + '" />',
+    '<link rel="canonical" href="' + esc(base + canonicalPath) + '" />',
+    '<meta property="og:type" content="website" />',
+    '<meta property="og:site_name" content="Port Gate" />',
+    '<meta property="og:title" content="' + esc(title) + '" />',
+    '<meta property="og:description" content="' + esc(description) + '" />',
+    '<meta property="og:url" content="' + esc(base + canonicalPath) + '" />',
+    '<meta property="og:locale" content="ar_EG" />',
+    '<meta property="og:locale:alternate" content="en_US" />',
+    '<meta name="twitter:card" content="summary" />',
+    '<meta name="theme-color" content="#0f2b46" />'
+  ].join('\n    ');
+  return shell
+    .replace(/<html[^>]*>/, '<html lang="' + lang + '" dir="' + (lang === 'ar' ? 'rtl' : 'ltr') + '">')
+    .replace(/<title>[\s\S]*?<\/title>/, '<title>' + esc(title) + '</title>')
+    .replace(/<meta name="description"[^>]*>\s*/, '')
+    .replace('<!--PG_META-->', tags)
+    .replace('<div id="root"></div>', '<div id="root">' + (boot || '') + '</div>')
+    .replace('</head>', routeHints(canonicalPath) +
+      (bootData ? '<script nonce="' + nonce + '">window.__BOOT__=' + JSON.stringify(bootData).replace(/</g, '\\u003c') + '</script>' : '') +
+      '</head>');
+}
+
+const APP_PATHS = new Set(['/', '/login', '/bookings', '/checkin', '/dashboard', '/reports',
+  '/supervisor', '/queue', '/appointments', '/docs', '/statement', '/customs', '/profile']);
+
+app.use(express.static(dist, {
+  index: false,
+  setHeaders(res, filePath) {
+    if (/\/assets\//.test(filePath)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    else res.setHeader('Cache-Control', 'public, max-age=3600');
+  }
+}));
+
+const NOT_FOUND_HTML = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>404 — الصفحة مش موجودة | Page not found</title>
+<style>body{font-family:system-ui,sans-serif;background:#f4f6f9;color:#0f2b46;margin:0;display:grid;place-items:center;min-height:100vh}
+main{background:#fff;border:1px solid #dde3ea;border-radius:14px;padding:32px 36px;max-width:520px;text-align:center}
+h1{margin:0 0 8px;font-size:22px}p{margin:6px 0;color:#5a6b7d;line-height:1.6}
+a{display:inline-block;margin-top:14px;color:#1b6fb3;text-decoration:none;font-weight:600}
+.dir-en{direction:ltr}</style></head><body><main>
+<h1>404 — الصفحة مش موجودة</h1>
+<p>الرابط اللي فتحته مش موجود أو اتغيّر.</p>
+<p class="dir-en">The page you opened does not exist or has moved.</p>
+<a href="/">الرئيسية · Home</a></main></body></html>`;
+
+app.get('*', (req, res, next) => {
+  if (req.path.startsWith('/api/')) return next();
+  const p = req.path.replace(/\/+$/, '') || '/';
+
+  const tokenMatch = p.match(/^\/(pass|status)\/([A-Za-z0-9_.-]{20,400})$/);
+  if (tokenMatch) {
+    const b = bookingFromToken(tokenMatch[2]);
+    const title = tokenMatch[1] === 'pass' ? 'تصريح دخول العربية — بوابة الميناء' : 'حالة الشحنة — بوابة الميناء';
+    const description = b
+      ? 'الحجز ' + b.ref + ' — ' + b.company.ar + '. صفحة خاصة بالرابط، مش للفهرسة.'
+      : 'صفحة خاصة بالرابط، مش للفهرسة.';
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(200).type('html').send(pageShell({ title, description, canonicalPath: p, base: publicBase(req) }));
+  }
+
+  if (p === '/statement' || /^\/statement\/[^/]+$/.test(p)) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    return res.type('html').send(pageShell({ title: 'بيان انتظار — بوابة الميناء', description: 'بيان انتظار خاص بالوردية.', canonicalPath: p, base: publicBase(req) }));
+  }
+
+  if (APP_PATHS.has(p)) {
+    const m = META[p] || META['/'];
+    const shells = {
+      '/dashboard': () => bootShell({ title: 'لوحة التشغيل', sub: 'أرقام الوردية من نفس الحجوزات', kpis: 6, cards: 2 }),
+      '/checkin': () => bootShell({ title: 'تسجيل وصول', sub: 'اختار عربية من الحجوزات اللي لسه مستنية', cards: 2 }),
+      '/bookings': () => bootShell({ title: 'حجوزات اليوم', sub: 'مطابقة الحجز والنمرة والحاوية', cards: 1 }),
+      '/customs': () => bootShell({ title: 'الملفات الجمركية', sub: 'الموقف الحالي والناقص لكل شحنة', cards: 2 })
+    };
+    let boot = shells[p] ? shells[p]() : bootShell({ title: m.title, sub: '', cards: 1 });
+    let bootData = null;
+    const langMatch = /(?:^|;\s*)pg_lang=(ar|en)/.exec(req.headers.cookie || '');
+    const lang = langMatch ? langMatch[1] : 'ar';
+    const session = currentSession(req);
+    if (ssr && session && p === '/dashboard' && session.role === 'manager') {
+      const { bookings } = store.get();
+      bootData = {
+        lang,
+        route: 'dashboard',
+        user: { username: session.username, role: session.role, name: session.name },
+        pending: bookings.filter((b) => b.status === 'exception').length,
+        dashboard: dashboardPayload()
+      };
+      try { boot = ssr.render(bootData); } catch { bootData = null; }
+    }
+    res.setHeader('X-Robots-Tag', p === '/docs' ? 'index, follow' : 'noindex, nofollow');
+    return res.type('html').send(pageShell({
+      title: m.title,
+      description: m.desc,
+      robots: p === '/docs' || p === '/' ? 'index, follow' : 'noindex, nofollow',
+      canonicalPath: p,
+      base: publicBase(req),
+      boot,
+      lang: bootData ? bootData.lang : (/pg_lang=en/.test(req.headers.cookie || '') ? 'en' : 'ar'),
+      bootData,
+      nonce: res.locals.cspNonce || ''
+    }));
+  }
+
+  res.status(404).type('html').send(NOT_FOUND_HTML);
+});
+
+/* ---------------- API 404 + error handler ---------------- */
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: 'unknown_endpoint', message: 'No such API endpoint' });
+});
+
+app.use((err, req, res, _next) => {
+  if (err?.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'payload_too_large', message: 'Request body is too large' });
+  }
+  if (err instanceof SyntaxError) {
+    return res.status(400).json({ error: 'invalid_json', message: 'Request body is not valid JSON' });
+  }
+  console.error('unhandled', err?.message);
+  res.status(500).json({ error: 'server_error', message: 'Something went wrong on our side' });
+});
+
+app.listen(PORT, () => console.log('port gate demo on http://localhost:' + PORT));

@@ -1,0 +1,57 @@
+// Tamper-evident audit trail: every entry carries the hash of the entry before it,
+// so changing or removing a past record breaks the chain and verification says where.
+import crypto from 'node:crypto';
+
+const GENESIS = 'GENESIS';
+let entries = [];
+
+const canonical = (e) =>
+  JSON.stringify([e.seq, e.at, e.actor, e.action, e.subject, e.detail ?? null, e.prevHash]);
+
+export function append({ actor, action, subject, detail = null }) {
+  const prevHash = entries.length ? entries[entries.length - 1].hash : GENESIS;
+  const entry = {
+    seq: entries.length + 1,
+    at: new Date().toISOString(),
+    actor: String(actor || 'system'),
+    action: String(action || 'unknown'),
+    subject: String(subject || ''),
+    detail: detail ?? null,
+    prevHash
+  };
+  entry.hash = crypto.createHash('sha256').update(canonical(entry)).digest('hex');
+  entries.push(entry);
+  return entry;
+}
+
+export function list(limit = 100) {
+  return entries.slice(Math.max(0, entries.length - limit)).reverse();
+}
+
+export function count() {
+  return entries.length;
+}
+
+export function verify() {
+  let prev = GENESIS;
+  for (const e of entries) {
+    const recomputed = crypto.createHash('sha256').update(canonical(e)).digest('hex');
+    if (e.prevHash !== prev || recomputed !== e.hash) {
+      return { ok: false, count: entries.length, brokenAt: e.seq, head: entries[entries.length - 1].hash };
+    }
+    prev = e.hash;
+  }
+  return { ok: true, count: entries.length, brokenAt: null, head: prev };
+}
+
+export function reset(seedEntries = []) {
+  entries = [];
+  for (const e of seedEntries) append(e);
+}
+
+// Used only by the tamper test to prove verification catches an edited record.
+export function tamper(seq, patch) {
+  const e = entries.find((x) => x.seq === seq);
+  if (e) Object.assign(e, patch);
+  return e || null;
+}
