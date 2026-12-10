@@ -114,7 +114,7 @@ export default function Appointments({ t, lang, tick, bump }: { t: T; lang: Lang
             </tbody>
           </table>
         </div>
-        {loading && <div className="pg-card-body"><Skeleton rows={4} title={false} /></div>}
+        {loading && rows.length === 0 && <div className="pg-card-body"><Skeleton rows={4} title={false} /></div>}
         {!loading && loadError && (
           <div className="pg-card-body">
             <ErrorState message={t('common.error')} onRetry={load} retryLabel={t('common.retry')} />

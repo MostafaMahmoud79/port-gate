@@ -466,6 +466,7 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'import.n.date_past': { ar: 'تاريخ الوصول فات', en: 'Arrival is in the past' },
   'import.n.gate_unknown': { ar: 'البوابة مش معروفة، هتتحط G1', en: 'Unknown gate, it will be set to G1' },
   'import.n.plate_exists': { ar: 'نفس النمرة موجودة في حجز تاني', en: 'The same plate is on another booking' },
+  'nav.menu': { ar: 'القائمة', en: 'Menu' },
   'nav.label': { ar: 'التنقل بين الشاشات', en: 'Screen navigation' },
   'lang.label': { ar: 'تغيير اللغة', en: 'Change language' },
   'a11y.skip': { ar: 'روح للمحتوى', en: 'Skip to content' },

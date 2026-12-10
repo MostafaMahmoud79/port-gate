@@ -24,8 +24,13 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules')) return 'vendor';
-          return undefined;
+          if (!id.includes('node_modules')) return undefined;
+          // The spreadsheet parser is only reached from the import screen, so it
+          // must never sit in the chunk the first paint waits for.
+          if (id.includes('/xlsx/')) return 'xlsx';
+          if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/scheduler/')) return 'react';
+          if (id.includes('/lucide-react/')) return 'icons';
+          return 'vendor';
         },
       },
     },
