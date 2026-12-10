@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Bell } from 'lucide-react';
 import { api } from '../api';
 
 type Row = { id: string; kind: string; ref: string; bookingId: string; at: string; read: boolean };
@@ -103,7 +104,7 @@ export default function Notifications({
         aria-label={t('notif.title') + (unread ? ' — ' + t('notif.unread', { n: unread }) : '')}
         onClick={() => setOpen((v) => !v)}
       >
-        <span aria-hidden="true">🔔</span>
+        <Bell className="pg-icon" size={17} strokeWidth={2} aria-hidden="true" />
         {unread > 0 && <span className="pg-bell-count">{unread > 99 ? '99+' : unread}</span>}
       </button>
       {open && (

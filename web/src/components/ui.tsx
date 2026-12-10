@@ -48,10 +48,12 @@ export function Skeleton({ rows = 4, title = true }: { rows?: number; title?: bo
   );
 }
 
-export function EmptyState({ title, hint, action }: { title: string; hint?: string; action?: React.ReactNode }) {
+export function EmptyState({ title, hint, action, art }: {
+  title: string; hint?: string; action?: React.ReactNode; art?: React.ReactNode;
+}) {
   return (
     <div className="pg-state">
-      <div className="pg-state-icon" aria-hidden>○</div>
+      {art ? <div className="pg-state-art" aria-hidden>{art}</div> : <div className="pg-state-icon" aria-hidden>○</div>}
       <div className="pg-state-title">{title}</div>
       {hint && <div className="pg-state-hint">{hint}</div>}
       {action}

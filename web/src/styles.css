@@ -786,3 +786,18 @@ body.pg-modal-open { overflow: hidden; }
   font-family: var(--mono); font-size: 11.5px; background: #eef2f7; color: #24425f;
   border-radius: 6px; padding: 2px 7px; white-space: nowrap;
 }
+
+/* ---------- icons and the truck drawing ---------- */
+.pg-icon { flex: 0 0 auto; display: inline-block; vertical-align: -2px; }
+.pg-nav button .pg-icon, .pg-btn .pg-icon, .pg-chip .pg-icon { margin-inline-end: 6px; }
+.pg-btn .pg-icon, .pg-chip .pg-icon { margin-block-start: -1px; }
+.pg-nav .pg-icon { margin-inline-end: 0; }
+/* An arrow or a chevron has to point the other way in Arabic. */
+[dir="rtl"] .pg-flip-rtl { transform: scaleX(-1); }
+.pg-state-art { margin-block-end: 10px; }
+.pg-state-art svg { display: block; margin: 0 auto; }
+.pg-head-art { display: none; }
+@media (min-width: 560px) {
+  .pg-head-art { display: block; margin-block-end: -6px; }
+}
+.pg-truck-art { display: block; }
