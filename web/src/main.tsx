@@ -1,0 +1,21 @@
+import React from 'react';
+import { createRoot, hydrateRoot } from 'react-dom/client';
+import './fonts.css';
+import './styles.css';
+import App from './App';
+import { setBoot } from './boot';
+
+const w = window as unknown as { __BOOT__?: any };
+if (w.__BOOT__) setBoot(w.__BOOT__);
+
+const el = document.getElementById('root')!;
+const tree = (
+  <React.StrictMode>
+    <App boot={w.__BOOT__ || null} />
+  </React.StrictMode>
+);
+
+// The server already rendered this route, so adopt that markup instead of
+// throwing it away and repainting.
+if (el.childElementCount > 0 && w.__BOOT__) hydrateRoot(el, tree);
+else createRoot(el).render(tree);

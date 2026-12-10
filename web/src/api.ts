@@ -1,0 +1,304 @@
+export type Lang = 'ar' | 'en';
+export type Bi = { ar: string; en: string };
+
+export type Check = {
+  key: 'plate' | 'container' | 'weight' | 'window' | 'driverId';
+  ok: boolean;
+  expected: string | number;
+  actual: string | number | null;
+  diffKg?: number | null;
+  diffPct?: number | null;
+  lateMin?: number;
+};
+
+export type Checkin = {
+  id: string;
+  bookingId: string;
+  plate: string;
+  container: string;
+  driverId?: string;
+  weightKg: number | null;
+  at: string;
+  checks: Check[];
+  raisedBy?: string;
+  raisedAt?: string;
+  verdict: 'ok' | 'mismatch';
+  reason: string | null;
+  permitNo: string | null;
+  permitAt: string | null;
+  decision: 'auto' | 'approved' | 'rejected' | null;
+  decisionNote: string | null;
+  decidedAt: string | null;
+  decidedBy?: string;
+};
+
+export type Attachment = {
+  id: string;
+  bookingId: string;
+  stage: 'document' | 'evidence';
+  filename: string;
+  mimeType: string;
+  size: number;
+  uploadedBy: string;
+  uploadedAt: string;
+};
+
+export type Waiting = { minutes: number; billableMinutes: number; hours: number; rate: number; amount: number };
+
+export type Trip = {
+  ref: string; plate: string; container: string; company: Bi; cargo: Bi; driver: Bi;
+  gate: string; dock?: string; status: string; appointmentWindow: { from: string; to: string };
+  expectedArrival: string; cargoReleased: boolean; permitNo: string | null; reason: string | null;
+  waiting: Waiting;
+  timeline: { at: string; key: string; reason?: string; by?: string; note?: string; permitNo?: string }[];
+};
+
+export type Statement = Waiting & {
+  graceMinutes: number; arrivalAt: string; permitAt: string; permitNo: string;
+  reason: string | null; decisionNote: string | null; decidedBy: string | null; issuedAt: string;
+};
+
+export type Appointment = {
+  id: string; ref: string; plate: string; company: Bi; cargo: Bi; gate: string; dock?: string; status: string;
+  cargoReleased: boolean; appointmentWindow: { from: string; to: string }; expectedArrival: string;
+};
+
+export type QueueGate = {
+  gate: string;
+  waiting: number;
+  avgWaitMin: number;
+  trucks: { ref: string; plate: string; company: Bi; status: string; waitMin: number }[];
+};
+
+export type Dashboard = {
+  expectedToday: number;
+  enteredToday: number;
+  waiting: number;
+  exceptionsPending: number;
+  rejectedToday: number;
+  exceptionsTotal: number;
+  avgPermitMinutes: number;
+  avgArrivalToPermitMinutes: number;
+  topReason: string | null;
+  reasonRows: { reason: string; count: number; share: number }[];
+  companies: { name: Bi; bookings: number; late: number; avgDelayMin: number }[];
+  hourly: { hour: number; expected: number; entered: number }[];
+  generatedAt: string;
+};
+
+export type Profile = {
+  username: string;
+  role: string;
+  name: { ar: string; en: string };
+  phone: string;
+  lang: 'ar' | 'en';
+  avatar: string | null;
+  shift: string | null;
+  gate: string | null;
+  graceMinutes: number | null;
+  hourlyRate: number | null;
+  notify: Record<string, boolean>;
+};
+
+export type Booking = {
+  id: string;
+  ref: string;
+  plate: string;
+  driver: Bi;
+  phone: string;
+  company: Bi;
+  container: string;
+  cargo: Bi;
+  expectedWeightKg: number;
+  expectedArrival: string;
+  gate: string;
+  status: 'expected' | 'checked_in' | 'permitted' | 'exception' | 'rejected';
+  checkin: Checkin | null;
+  attachments: Attachment[];
+  waiting: Waiting;
+  appointmentWindow: { from: string; to: string };
+  driverId: string;
+  cargoReleased: boolean;
+  hourlyRate: number;
+  shippingLine?: Bi;
+  sealNo?: string;
+  blNo?: string;
+  dock?: string;
+  truckType?: Bi;
+  priority?: 'normal' | 'priority';
+  passUrl: string;
+  statusUrl: string;
+  timeline?: { at: string; key: string; reason?: string; by?: string; note?: string; permitNo?: string }[];
+};
+
+export type BookingsPage = {
+  bookings: Booking[];
+  count: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  counts: Record<string, number>;
+};
+
+export type AuditEntry = {
+  seq: number;
+  at: string;
+  actor: string;
+  action: string;
+  subject: string;
+  detail: Record<string, unknown> | null;
+  prevHash: string;
+  hash: string;
+};
+
+export type AuditChain = { ok: boolean; count: number; brokenAt: number | null; head: string };
+
+
+export type CustomsStep = { key: string; state: 'done' | 'active' | 'blocked' | 'pending'; at: string | null; note?: string | null; by?: string };
+export type CustomsDoc = { key: string; received: boolean; receivedAt: string | null; receivedBy?: string };
+export type CustomsAmendment = { at: string; by: string; field: string; from: string; to: string; reason: string };
+export type CustomsRejection = { at: string; by: string; reason: string; note: string; resolvedAt: string | null };
+
+export type CustomsFile = {
+  declarationNo: string;
+  ucr: string;
+  importer: Bi;
+  broker: Bi;
+  hs: { code: string; ar: string; en: string };
+  releaseStatus: 'released' | 'pending' | 'held';
+  releasedAt: string | null;
+  steps: CustomsStep[];
+  documents: CustomsDoc[];
+  amendments: CustomsAmendment[];
+  rejections: CustomsRejection[];
+};
+
+export type CustomsStanding = { current: string; blocked: string | null; missingDocs: string[]; canRelease: boolean; released: boolean };
+
+export type CustomsSummary = {
+  id: string; ref: string; plate: string; company: Bi; importer: Bi; broker: Bi;
+  hs: { code: string; ar: string; en: string };
+  declarationNo: string; ucr: string;
+  releaseStatus: 'released' | 'pending' | 'held'; releasedAt: string | null;
+  cargoReleased: boolean; gate: string; status: string; standing: CustomsStanding;
+};
+
+export type CustomsDetail = { file: CustomsFile; summary: CustomsSummary; standing: CustomsStanding };
+
+export type User = { username: string; role: 'guard' | 'supervisor' | 'manager'; name: Bi };
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  retryAfter?: number;
+  field?: string;
+  constructor(status: number, code: string, message: string, extra: { retryAfter?: number; field?: string } = {}) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.retryAfter = extra.retryAfter;
+    this.field = extra.field;
+  }
+}
+
+async function req<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    ...init
+  });
+  if (!res.ok) {
+    let body: any = null;
+    try { body = await res.json(); } catch { /* empty */ }
+    throw new ApiError(res.status, body?.error || 'request_failed', body?.message || 'Request failed', {
+      retryAfter: body?.retryAfter,
+      field: body?.field
+    });
+  }
+  return res.json() as Promise<T>;
+}
+
+const qs = (params: Record<string, string | number | undefined>) => {
+  const search = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') search.set(k, String(v));
+  const s = search.toString();
+  return s ? '?' + s : '';
+};
+
+export const api = {
+  me: () => req<{ user: User | null }>('/api/auth/me'),
+  notifications: () => req<{ rows: any[]; unread: number }>('/api/notifications'),
+  notificationRead: (id: string) => req<{ ok: boolean }>('/api/notifications/' + encodeURIComponent(id) + '/read', { method: 'POST' }),
+  notificationsReadAll: () => req<{ marked: number }>('/api/notifications/read-all', { method: 'POST' }),
+  profile: () => req<{ profile: Profile }>('/api/profile'),
+  saveProfile: (patch: Record<string, unknown>) =>
+    req<{ profile: Profile }>('/api/profile', { method: 'PUT', body: JSON.stringify(patch) }),
+  changePassword: (current: string, next: string) =>
+    req<{ ok: boolean }>('/api/profile/password', { method: 'POST', body: JSON.stringify({ current, next }) }),
+  login: (username: string, password: string) =>
+    req<{ user: User; sessionTtlMinutes: number }>('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
+  logout: () => req<{ ok: true }>('/api/auth/logout', { method: 'POST' }),
+  bookings: (params: { q?: string; status?: string; page?: number; pageSize?: number } = {}) =>
+    req<BookingsPage>('/api/bookings' + qs(params)),
+  booking: (id: string) => req<{ booking: Booking }>('/api/bookings/' + id),
+  preview: (id: string, body: { plate: string; container: string; driverId: string; weightKg: string }) =>
+    req<{ checks: Check[]; failed: string[]; verdict: 'ok' | 'mismatch'; suggestedReason: string | null }>(
+      '/api/bookings/' + id + '/preview', { method: 'POST', body: JSON.stringify(body) }),
+  checkin: (id: string, body: { plate: string; container: string; driverId: string; weightKg: string }) =>
+    req<{ checkin: Checkin; checks: Check[]; verdict: 'ok' | 'mismatch' }>(
+      '/api/bookings/' + id + '/checkin', { method: 'POST', body: JSON.stringify(body) }),
+  permit: (checkinId: string) =>
+    req<{ checkin: Checkin; booking: Booking; waiting: Waiting }>('/api/checkins/' + checkinId + '/permit', { method: 'POST' }),
+  escalate: (checkinId: string, reason: string) =>
+    req<{ checkin: Checkin }>('/api/checkins/' + checkinId + '/escalate', { method: 'POST', body: JSON.stringify({ reason }) }),
+  exceptions: () => req<{ exceptions: Booking[]; count: number }>('/api/exceptions'),
+  decide: (bookingId: string, decision: 'approve' | 'reject', note: string) =>
+    req<{ booking: Booking }>('/api/exceptions/' + bookingId + '/decision', { method: 'POST', body: JSON.stringify({ decision, note }) }),
+  audit: (limit = 40) => req<{ entries: AuditEntry[]; chain: AuditChain }>('/api/audit' + qs({ limit })),
+  dashboard: () => req<Dashboard>('/api/dashboard'),
+  queue: () => req<{ gates: QueueGate[]; totalWaiting: number; generatedAt: string }>('/api/queue'),
+  publicTrip: (token: string) => req<{ trip: Trip; expiresInDays: number }>('/api/public/trip/' + encodeURIComponent(token)),
+  statement: (ref: string) => req<{ trip: Trip; statement: Statement }>('/api/trips/' + ref + '/statement'),
+  appointments: () => req<{ appointments: Appointment[]; count: number }>('/api/appointments'),
+  reserveWindow: (id: string, from: string) =>
+    req<{ ok: true; booking: Booking }>('/api/appointments/' + id + '/window', { method: 'POST', body: JSON.stringify({ from }) }),
+  docsConfig: () => req<{ apiKey: string; baseUrl: string; tokenTtlDays: number }>('/api/docs/config'),
+  customs: (params: { status?: string; q?: string } = {}) =>
+    req<{ files: CustomsSummary[]; count: number; counts: Record<string, number> }>('/api/customs' + qs(params)),
+  customsFile: (ref: string) => req<CustomsDetail>('/api/customs/' + ref),
+  receiveDoc: (ref: string, key: string) =>
+    req<{ file: CustomsFile; standing: CustomsStanding }>('/api/customs/' + ref + '/doc', { method: 'POST', body: JSON.stringify({ key }) }),
+  releaseCustoms: (ref: string) =>
+    req<{ file: CustomsFile; summary: CustomsSummary; standing: CustomsStanding }>('/api/customs/' + ref + '/release', { method: 'POST' }),
+  amendCustoms: (ref: string, body: { field: string; value: string; reason: string; from?: string }) =>
+    req<{ file: CustomsFile; standing: CustomsStanding }>('/api/customs/' + ref + '/amend', { method: 'POST', body: JSON.stringify(body) }),
+  uploadAvatar: async (file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    const res = await fetch('/api/profile/avatar', { method: 'POST', body: fd, credentials: 'include' });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new ApiError(res.status, body?.error || 'upload_failed', body?.message || 'Upload failed');
+    return body as { profile: Profile };
+  },
+  upload: async (bookingId: string, files: File[], stage: 'document' | 'evidence') => {
+    const fd = new FormData();
+    for (const f of files) fd.append('files', f);
+    fd.append('stage', stage);
+    const res = await fetch('/api/bookings/' + bookingId + '/attachments', {
+      method: 'POST', body: fd, credentials: 'include'
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new ApiError(res.status, body?.error || 'upload_failed', body?.message || 'Upload failed');
+    }
+    return body as { attachments: Attachment[]; booking: Booking };
+  },
+  removeAttachment: (id: string) => req<{ ok: true }>('/api/attachments/' + id, { method: 'DELETE' }),
+  reports: () => req<{
+    expectedToday: number; enteredToday: number; waiting: number; exceptionsPending: number; rejectedToday: number;
+    avgCheckinMinutes: number; topReason: string | null;
+    reasonRows: { reason: string; count: number }[];
+    byHour: { hour: number; entered: number; expected: number }[];
+    generatedAt: string;
+  }>('/api/reports')
+};
