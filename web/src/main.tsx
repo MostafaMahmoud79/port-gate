@@ -8,6 +8,14 @@ import { setBoot } from './boot';
 const w = window as unknown as { __BOOT__?: any };
 if (w.__BOOT__) setBoot(w.__BOOT__);
 
+// The worker caches the shell and the last API reads, so the app opens with
+// the network off after one visit.
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
+
 const el = document.getElementById('root')!;
 const tree = (
   <React.StrictMode>

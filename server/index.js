@@ -1193,6 +1193,7 @@ const ROUTE_HINTS = {
   '/bookings': { chunk: 'Bookings', api: ['/api/auth/me'] },
   '/customs': { chunk: 'Customs', api: ['/api/auth/me'] },
   '/import': { chunk: 'Import', api: ['/api/auth/me'] },
+  '/map': { chunk: 'Map', api: ['/api/auth/me'] },
   '/exceptions': { chunk: 'Supervisor', api: ['/api/auth/me'] },
   '/reports': { chunk: 'Reports', api: ['/api/auth/me'] },
   '/queue': { chunk: 'Queue', api: ['/api/auth/me'] },
@@ -1284,12 +1285,13 @@ function pageShell({ title, description, robots = 'noindex, nofollow', canonical
 }
 
 const APP_PATHS = new Set(['/', '/login', '/bookings', '/checkin', '/dashboard', '/reports',
-  '/supervisor', '/queue', '/appointments', '/docs', '/statement', '/customs', '/profile', '/import']);
+  '/supervisor', '/queue', '/appointments', '/docs', '/statement', '/customs', '/profile', '/import', '/map']);
 
 app.use(express.static(dist, {
   index: false,
   setHeaders(res, filePath) {
     if (/\/assets\//.test(filePath)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    else if (/\/(sw\.js|manifest\.webmanifest|offline\.html)$/.test(filePath)) res.setHeader('Cache-Control', 'no-cache');
     else res.setHeader('Cache-Control', 'public, max-age=3600');
   }
 }));
