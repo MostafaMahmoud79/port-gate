@@ -184,3 +184,10 @@ test('a header row saved with a byte-order mark still maps its columns', () => {
   assert.deepEqual(missing, []);
   assert.equal(columns.ref, 0);
 });
+
+test('a date handed over as an Excel serial number is read as a date', () => {
+  const d = parseArrival('46368.395833333336');
+  assert.ok(d instanceof Date);
+  assert.equal(d.getFullYear(), 2026);
+  assert.equal(d.getMonth(), 11);
+});
