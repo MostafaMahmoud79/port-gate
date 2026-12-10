@@ -65,6 +65,10 @@
       "destination": "/api/index"
     },
     {
+      "source": "/import",
+      "destination": "/api/index"
+    },
+    {
       "source": "/profile",
       "destination": "/api/index"
     },
