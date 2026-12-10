@@ -49,7 +49,10 @@ Environment:
 | `PG_GUARD_PASSWORD` | `gate2026` | seed password for the guard |
 | `PG_SUPERVISOR_PASSWORD` | `gate2026` | seed password for the supervisor |
 | `PG_MANAGER_PASSWORD` | `gate2026` | seed password for the manager |
-| `PG_API_KEY` | `pg_demo_key_2026` | key for the read-only `/api/v1` endpoints |
+| `PG_API_KEY` | `pg_demo_key_2026` | bearer key for the read-only `/api/v1` endpoints |
+| `PG_TOKEN_SECRET` | random per boot | signing secret for the public trip links; set it so links survive a restart |
+| `PG_PUBLIC_URL` | request host | absolute base URL for canonical links and `og:image` |
+| `PG_HTTPS` | on when `NODE_ENV=production` | forces the HSTS header when TLS ends in front of the app |
 
 Docker:
 
@@ -73,13 +76,13 @@ The build produces two artefacts: the browser bundle in `dist/` and the server r
 ## Security
 
 - Passwords hashed with **scrypt** (`N=16384, r=8, p=1`, per-password salt), constant-time comparison.
-- Sessions in an HttpOnly cookie, server-side TTL, role checks on every route (not in the client).
-- Per-trip public links are **HMAC-signed tokens** with an expiry; tampering and expiry both fail.
+- Sessions in an HttpOnly cookie with an 8-hour server-side TTL, role checks on every route (not in the client).
+- Per-trip public links are **HMAC-SHA256 signed tokens** that expire after 14 days; a tampered signature or an expired link fails.
 - **Rate limits**: login 5 per 5 minutes, general API 600/min, public endpoints 120/min, `/api/v1` 60/min.
-- Uploads accepted by **magic bytes**, not by extension or the client's content type, with a size ceiling.
+- Uploads accepted by **magic bytes**, not by extension or the client's content type: 8 MB per attachment, 5 at a time, 2 MB for an avatar.
 - **CSP with a per-request nonce** for the server-rendered boot payload, plus HSTS, `nosniff`,
   `frame-ancestors 'none'`, no `unsafe-inline` scripts.
-- **Tamper-evident audit trail**: SHA-256 hash chain over every action, with a verify endpoint.
+- **Tamper-evident audit trail**: SHA-256 hash chain over every action; `GET /api/audit` returns the entries and the result of re-walking the chain.
 - Validation returns stable error codes (`invalid_phone`, `wrong_password`, …) instead of free text.
 
 ## Measured, not claimed
@@ -143,7 +146,15 @@ GET  /api/dashboard  /api/reports  /api/queue  /api/appointments  /api/audit
 GET  /api/notifications  POST /api/notifications/:id/read  POST /api/notifications/read-all
 GET  /api/profile  PUT /api/profile  POST /api/profile/password  POST /api/profile/avatar
 GET  /api/public/trip/:token      signed, expiring, no session
-GET  /api/v1/trips?key=…          API key, read-only
+GET  /api/public/trip/:token/qr.svg
+GET  /api/trips/:ref/statement    printable waiting statement
+GET  /api/exceptions  /api/queue  /api/appointments
+POST /api/appointments/:id/window  {from,to}
+POST /api/bookings/:id/attachments  multipart, 8 MB, 5 files
+GET  /api/files/:id               DELETE /api/attachments/:id
+POST /api/customs/:ref/amend      {note}
+GET  /api/docs/config             what the docs screen shows
+GET  /api/v1/trips                Authorization: Bearer <PG_API_KEY>, read-only
 ```
 
 Example:
@@ -187,7 +198,7 @@ The production shape is Next.js App Router with Postgres, and the move is mechan
 6. What it buys: no client-side data waterfall, per-route streaming, and Lighthouse performance in the
    90s without hand-tuning the boot payload.
 
-Prisma model (target shape):
+Prisma model (target shape, eight tables):
 
 ```prisma
 model User {
@@ -328,6 +339,13 @@ STORAGE_SECRET=<secret>
 | ![Bookings](docs/screenshots/bookings-ar.png) | ![Check-in](docs/screenshots/checkin-ar.png) |
 | ![Exception](docs/screenshots/exception-modal-ar.png) | ![Customs](docs/screenshots/customs-released-ar.png) |
 | ![Dashboard phone](docs/screenshots/dashboard-375.png) | ![Tabs](docs/screenshots/customs-tabs-ar.png) |
+
+The mark and the social card live in `web/public`: `icon.svg`, `favicon.ico`, `favicon.svg`,
+`apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `manifest.webmanifest`
+and `og.png` (1200x630). Every page carries the icon links, the manifest, `og:title`, `og:description`,
+`og:image` with width, height and alt, and `twitter:card summary_large_image`.
+
+![Social card](web/public/og.png)
 
 ## Not built
 
