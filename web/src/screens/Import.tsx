@@ -140,7 +140,11 @@ export default function Import({ t, lang, bump, onGoBookings }: {
             <p className="pg-page-sub">
               {skipped > 0 ? t('import.skipped', { n: skipped }) : t('import.allGood')}
             </p>
-            <p className="pg-import-refs pg-mono">{created.join(' · ')}</p>
+            <div className="pg-import-refs">
+              {created.map((ref) => (
+                <code key={ref} className="pg-import-col">{ref}</code>
+              ))}
+            </div>
             <div className="pg-import-actions">
               <button type="button" className="pg-btn pg-btn-primary" onClick={onGoBookings}>
                 {t('import.openBookings')}

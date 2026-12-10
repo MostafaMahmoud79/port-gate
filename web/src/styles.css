@@ -779,7 +779,7 @@ body.pg-modal-open { overflow: hidden; }
 .pg-import-row-error { background: #fdf3f1; }
 .pg-import-row-warn { background: #fdf8ec; }
 .pg-import-done .pg-card-title { margin-block-end: 4px; }
-.pg-import-refs { font-size: 12.5px; color: var(--ink-2); margin: 8px 0 14px; overflow-wrap: anywhere; }
+.pg-import-refs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 14px; }
 .pg-import-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .pg-import-cols-list { display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: 4px; }
 .pg-import-col {
