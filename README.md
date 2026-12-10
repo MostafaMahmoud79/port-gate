@@ -35,11 +35,13 @@ npm start            # http://localhost:3000
 
 Demo accounts (password `gate2026` for all three):
 
-| Username | Role |
+Sign in with the email address; every demo account uses the password `gate2026`.
+
+| Email | Role |
 | --- | --- |
-| `guard` | gate guard |
-| `supervisor` | shift supervisor |
-| `manager` | operations manager |
+| `guard@portgate.demo` | gate guard |
+| `supervisor@portgate.demo` | shift supervisor |
+| `manager@portgate.demo` | operations manager |
 
 Environment:
 
@@ -146,7 +148,7 @@ CI (`.github/workflows/ci.yml`) runs typecheck, tests and both builds on every p
 Session cookie auth unless noted. Errors are `{ error, message }` with a stable code.
 
 ```
-POST /api/auth/login              {username,password} → {user}
+POST /api/auth/login              {email,password} → {user}
 POST /api/auth/logout
 GET  /api/auth/me                 → {user|null}
 
@@ -180,7 +182,7 @@ Example:
 
 ```bash
 curl -s -c jar -X POST localhost:3000/api/auth/login \
-  -H 'content-type: application/json' -d '{"username":"guard","password":"gate2026"}'
+  -H 'content-type: application/json' -d '{"email":"guard@portgate.demo","password":"gate2026"}'
 curl -s -b jar -X POST localhost:3000/api/bookings/BK-1133/preview \
   -H 'content-type: application/json' \
   -d '{"plate":"ر س ص 9928","container":"HLXU2478304","driverId":"29100000009503","weightKg":22350}'

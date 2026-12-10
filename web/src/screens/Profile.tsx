@@ -133,6 +133,10 @@ export default function ProfileScreen({
               <input className="pg-input" dir="ltr" value={p.name.en} onChange={(e) => set({ name: { ...p.name, en: e.target.value } })} />
             </label>
             <label className="pg-field">
+              <span className="pg-label">{t('profile.email')}</span>
+              <input className="pg-input" dir="ltr" value={p.email || p.username} readOnly aria-readonly />
+            </label>
+            <label className="pg-field">
               <span className="pg-label">{t('profile.phone')}</span>
               <input className="pg-input pg-input-mono" dir="ltr" value={p.phone} onChange={(e) => set({ phone: e.target.value })} />
             </label>

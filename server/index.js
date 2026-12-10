@@ -49,9 +49,9 @@ const TOKEN_TTL_SECONDS = 14 * 24 * 3600;
 const NOTIFY_KINDS = ['exception_raised', 'exception_decided', 'permit_issued', 'customs_released', 'grace_passed', 'window_missed'];
 
 const USERS = [
-  { username: 'guard', role: 'guard', name: { ar: 'أمن البوابة', en: 'Gate guard' }, phone: '+201225161426' },
-  { username: 'supervisor', role: 'supervisor', name: { ar: 'مشرف الوردية', en: 'Shift supervisor' }, phone: '+201000000002' },
-  { username: 'manager', role: 'manager', name: { ar: 'مدير التشغيل', en: 'Operations manager' }, phone: '+201000000003' }
+  { username: 'guard@portgate.demo', role: 'guard', name: { ar: 'أمن البوابة', en: 'Gate guard' }, phone: '+201225161426' },
+  { username: 'supervisor@portgate.demo', role: 'supervisor', name: { ar: 'مشرف الوردية', en: 'Shift supervisor' }, phone: '+201000000002' },
+  { username: 'manager@portgate.demo', role: 'manager', name: { ar: 'مدير التشغيل', en: 'Operations manager' }, phone: '+201000000003' }
 ].map((u) => ({
   ...u,
   lang: 'ar',
@@ -61,12 +61,13 @@ const USERS = [
   graceMinutes: u.role === 'manager' ? 30 : null,
   hourlyRate: u.role === 'manager' ? 850 : null,
   notify: Object.fromEntries(NOTIFY_KINDS.map((k) => [k, true])),
-  passwordHash: hashPassword(process.env['PG_' + u.username.toUpperCase() + '_PASSWORD'] || 'gate2026')
+  passwordHash: hashPassword(process.env['PG_' + u.role.toUpperCase() + '_PASSWORD'] || 'gate2026')
 }));
 
-const findUser = (username) => USERS.find((u) => u.username === username);
+const findUser = (email) => USERS.find((u) => u.username === String(email || '').trim().toLowerCase());
 const publicProfile = (u) => ({
   username: u.username,
+  email: u.username,
   role: u.role,
   name: u.name,
   phone: u.phone || '',
@@ -142,6 +143,7 @@ function auth(...roles) {
   };
 }
 const ALL_ROLES = ['guard', 'supervisor', 'manager'];
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 
 /* ---------------- trip tokens for public links ---------------- */
 const tokenCache = new Map();
@@ -249,26 +251,27 @@ const loginLimit = limiter({
   windowMs: 5 * 60_000,
   max: 5,
   name: 'login',
-  by: (req) => req.ip + ':' + String(req.body?.username || '').toLowerCase()
+  by: (req) => req.ip + ':' + String(req.body?.email || req.body?.username || '').toLowerCase()
 });
 
 app.post('/api/auth/login', loginLimit, (req, res) => {
-  const username = V.text(req.body?.username, { max: 40, pattern: /^[a-zA-Z0-9_.-]+$/ });
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
-  if (!username || !password || password.length > 200) {
-    return bad(res, 'invalid_input', 'Username and password are required');
-  }
-  const user = USERS.find((u) => u.username === username.toLowerCase());
+  const email = V.text(req.body?.email ?? req.body?.username, { max: 120 });
+  const password = V.text(req.body?.password, { max: 200, min: 1 });
+  if (email === null) return bad(res, 'invalid_email', 'Enter a valid email address');
+  if (!password) return bad(res, 'invalid_password', 'Enter your password');
+  const normalized = String(email).trim().toLowerCase();
+  if (!EMAIL_RE.test(normalized)) return bad(res, 'invalid_email', 'Enter a valid email address');
+  const user = findUser(normalized);
   const ok = user ? verifyPassword(password, user.passwordHash) : verifyPassword(password, USERS[0].passwordHash) && false;
   if (!user || !ok) {
-    audit.append({ actor: username.toLowerCase(), action: 'login_failed', subject: username.toLowerCase(), detail: { ip: req.ip } });
-    return res.status(401).json({ error: 'invalid_credentials', message: 'Wrong username or password' });
+    audit.append({ actor: normalized, action: 'login_failed', subject: normalized, detail: { ip: req.ip } });
+    return res.status(401).json({ error: 'invalid_credentials', message: 'Wrong email or password' });
   }
   const id = createSession(user);
   res.setHeader('Set-Cookie', sessionCookie(req, id, SESSION_TTL_SECONDS));
   res.setHeader('Cache-Control', 'no-store');
   audit.append({ actor: user.username, action: 'login_ok', subject: user.username, detail: { ip: req.ip, role: user.role } });
-  res.json({ user: { username: user.username, role: user.role, name: user.name }, sessionTtlMinutes: SESSION_TTL_SECONDS / 60 });
+  res.json({ user: { username: user.username, email: user.username, role: user.role, name: user.name }, sessionTtlMinutes: SESSION_TTL_SECONDS / 60 });
 });
 
 app.post('/api/auth/logout', (req, res) => {
