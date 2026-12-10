@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Check, Menu, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, LogOut, Menu, X } from 'lucide-react';
 import { NAV_ICONS } from './icons';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
@@ -9,8 +9,10 @@ export type MenuItem = { route: string; label: string; badge?: number };
    aria-expanded opens a sheet; focus moves into it, Tab stays inside, Escape
    and a tap on the backdrop close it and hand focus back to the button. The
    sheet is fixed, so opening it never moves the page. */
-export default function NavMenu({ t, items, current, onSelect }: {
-  t: T; items: MenuItem[]; current: string; onSelect: (route: string) => void;
+export default function NavMenu({ t, items, more, current, onSelect, lang, setLang, notifications, user, onLogout }: {
+  t: T; items: MenuItem[]; more: MenuItem[]; current: string; onSelect: (route: string) => void;
+  lang: 'ar' | 'en'; setLang: (l: 'ar' | 'en') => void;
+  notifications: React.ReactNode; user: { name: string; role: string }; onLogout: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -101,6 +103,55 @@ export default function NavMenu({ t, items, current, onSelect }: {
                 );
               })}
             </nav>
+
+            <div className="pg-sheet-more">
+              <nav className="pg-sheet-list" aria-label={t('nav.more')}>
+                {more.map((it) => {
+                  const Icon = NAV_ICONS[it.route];
+                  const on = current === it.route;
+                  return (
+                    <button
+                      key={it.route}
+                      className={'pg-sheet-item' + (on ? ' is-on' : '')}
+                      aria-current={on ? 'page' : undefined}
+                      onClick={() => { setOpen(false); onSelect(it.route); }}
+                    >
+                      {Icon
+                        ? <Icon className="pg-icon" size={17} strokeWidth={1.9} aria-hidden="true" />
+                        : <span className="pg-icon" aria-hidden="true" />}
+                      <span className="pg-sheet-label">{it.label}</span>
+                      {on ? <Check className="pg-sheet-check" size={15} strokeWidth={2.4} aria-hidden="true" /> : null}
+                    </button>
+                  );
+                })}
+              </nav>
+
+              <div className="pg-sheet-row">
+                <span className="pg-sheet-row-label">{t('lang.label')}</span>
+                <div className="pg-lang" role="group" aria-label={t('lang.label')}>
+                  <button aria-pressed={lang === 'ar'} onClick={() => setLang('ar')}>العربية</button>
+                  <button aria-pressed={lang === 'en'} onClick={() => setLang('en')}>EN</button>
+                </div>
+              </div>
+
+              <div className="pg-sheet-row pg-sheet-row-notif">
+                <span className="pg-sheet-row-label">{t('notif.title')}</span>
+                {notifications}
+              </div>
+
+              <div className="pg-sheet-user">
+                <div className="pg-avatar pg-avatar-sm" aria-hidden>{user.name.slice(0, 1)}</div>
+                <div className="pg-sheet-user-text">
+                  <span className="pg-sheet-user-name">{user.name}</span>
+                  <span className="pg-sheet-user-role">{user.role}</span>
+                </div>
+              </div>
+
+              <button className="pg-btn pg-sheet-logout" onClick={() => { setOpen(false); onLogout(); }}>
+                <LogOut className="pg-icon pg-flip-rtl" size={15} strokeWidth={2} aria-hidden="true" />
+                {t('nav.logout')}
+              </button>
+            </div>
           </div>
         </>
       )}
