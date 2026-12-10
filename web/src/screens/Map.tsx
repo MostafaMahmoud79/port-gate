@@ -23,11 +23,11 @@ const BOUNDS = { latMin: 31.15, latMax: 31.23, lonMin: 29.825, lonMax: 29.93 };
 type Zone = { x0: number; y0: number; w: number; h: number; cols: number };
 
 const ZONES: Record<Booking['status'], Zone> = {
-  expected: { x0: 70, y0: 462, w: 660, h: 20, cols: 12 },
+  expected: { x0: 70, y0: 468, w: 660, h: 20, cols: 12 },
   checked_in: { x0: 70, y0: 358, w: 280, h: 20, cols: 5 },
   exception: { x0: 440, y0: 358, w: 300, h: 20, cols: 5 },
   permitted: { x0: 90, y0: 150, w: 400, h: 20, cols: 8 },
-  rejected: { x0: 430, y0: 502, w: 300, h: 20, cols: 6 }
+  rejected: { x0: 430, y0: 506, w: 300, h: 20, cols: 6 }
 };
 
 const COLORS: Record<Booking['status'], string> = {
@@ -235,7 +235,8 @@ export default function MapScreen({ t, lang, tick }: { t: T; lang: Lang; tick: n
               {[{ x: 120, k: 'gate1' }, { x: 340, k: 'gate2' }, { x: 600, k: 'gate3' }].map((g) => (
                 <g key={g.k}>
                   <rect x={g.x - 26} y="404" width="52" height="20" rx="3" fill="#0f2b46" />
-                  <text x={g.x} y="446" className="pg-map-label pg-map-label-strong" textAnchor="middle">
+                  <rect x={g.x - 46} y="428" width="92" height="24" rx="6" fill="#ffffff" opacity="0.94" />
+                  <text x={g.x} y="447" className="pg-map-label pg-map-label-strong" textAnchor="middle">
                     {t('map.gate', { n: g.k.replace('gate', '') })}
                   </text>
                 </g>
