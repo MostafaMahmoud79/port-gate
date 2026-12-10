@@ -1,3 +1,6 @@
+// The server render loads every screen eagerly, so there is nothing to prefetch.
+export const SCREEN_IMPORTS: Record<string, () => Promise<unknown>> = {};
+
 export { default as Login } from './Login';
 export { default as Bookings } from './Bookings';
 export { default as CheckIn } from './CheckIn';
