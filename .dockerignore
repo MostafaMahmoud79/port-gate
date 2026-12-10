@@ -1,0 +1,10 @@
+node_modules
+dist
+dist-ssr
+uploads
+.git
+.github
+shots*
+*.mjs
+*.py
+*.sh
