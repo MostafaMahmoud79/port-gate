@@ -168,11 +168,13 @@ export default function Import({ t, lang, bump, onGoBookings }: {
               <span className="pg-import-drop-btn">{t('import.choose')}</span>
             </label>
             <p className="pg-import-cols">
-              <b>{t('import.columns')}:</b>{' '}
-              <span className="pg-mono">
-                reference · plate · container · company · driver · weight (kg) · arrival · gate · cargo
-              </span>
+              <b>{t('import.columns')}:</b>
             </p>
+            <div className="pg-import-cols-list">
+              {['reference', 'plate', 'container', 'company', 'driver', 'weight', 'arrival', 'gate', 'cargo'].map((c) => (
+                <code key={c} className="pg-import-col">{c}</code>
+              ))}
+            </div>
             <p className="pg-import-cols">
               <a href="/samples/bookings-import-template.csv" download>{t('import.templateCsv')}</a>
               {' · '}
