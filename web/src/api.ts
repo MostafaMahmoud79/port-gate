@@ -226,6 +226,33 @@ const qs = (params: Record<string, string | number | undefined>) => {
   return s ? '?' + s : '';
 };
 
+
+/* ---------- spreadsheet import ---------- */
+export type ImportVerdict = 'ok' | 'warn' | 'error';
+
+export type ImportIssue = { code: string; value?: string | number };
+
+export type ImportRow = {
+  rowNo: number;
+  status: ImportVerdict;
+  errors: ImportIssue[];
+  notes: ImportIssue[];
+  data: {
+    ref: string; plate: string; container: string; company: string; driver: string;
+    driverPhone: string; weightKg: number | null; arrival: string | null; gate: string; cargo: string;
+  };
+};
+
+export type ImportPreview = {
+  ok: boolean;
+  unknown: { index: number; header: string }[];
+  columns: Record<string, number>;
+  summary: { ok: number; warn: number; error: number };
+  rows: ImportRow[];
+};
+
+export type ImportFile = { headers: string[]; rows: string[][] };
+
 export const api = {
   me: () => req<{ user: User | null }>('/api/auth/me'),
   notifications: () => req<{ rows: any[]; unread: number }>('/api/notifications'),
@@ -239,6 +266,10 @@ export const api = {
   login: (email: string, password: string) =>
     req<{ user: User; sessionTtlMinutes: number }>('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
   logout: () => req<{ ok: true }>('/api/auth/logout', { method: 'POST' }),
+  importPreview: (file: ImportFile) =>
+    req<ImportPreview>('/api/bookings/import/preview', { method: 'POST', body: JSON.stringify(file) }),
+  importCommit: (file: ImportFile) =>
+    req<{ ok: boolean; created: string[]; skipped: number }>('/api/bookings/import/commit', { method: 'POST', body: JSON.stringify(file) }),
   bookings: (params: { q?: string; status?: string; page?: number; pageSize?: number } = {}) =>
     req<BookingsPage>('/api/bookings' + qs(params)),
   booking: (id: string) => req<{ booking: Booking }>('/api/bookings/' + id),

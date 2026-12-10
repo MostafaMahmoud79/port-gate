@@ -13,3 +13,4 @@ export { default as Reports } from './Reports';
 export { default as NotFound } from './NotFound';
 export { default as Customs } from './Customs';
 export { default as Profile } from './Profile';
+export { default as Import } from './Import';

@@ -5,18 +5,18 @@ import { Boot } from './boot';
 import { Skeleton, ToastProvider } from './components/ui';
 import Notifications from './components/Notifications';
 
-import { Login, Bookings, CheckIn, Supervisor, Dashboard, Appointments, Queue, Docs, Pass, Status, Statement, Reports, NotFound, Customs, Profile } from './screens/registry';
+import { Login, Bookings, CheckIn, Supervisor, Dashboard, Appointments, Queue, Docs, Pass, Status, Statement, Reports, NotFound, Customs, Profile, Import } from './screens/registry';
 
-type Route = 'bookings' | 'checkin' | 'exceptions' | 'reports' | 'dashboard' | 'appointments' | 'queue' | 'customs' | 'profile';
+type Route = 'bookings' | 'checkin' | 'exceptions' | 'reports' | 'dashboard' | 'appointments' | 'queue' | 'customs' | 'profile' | 'import';
 
 const NAV: Record<string, Route[]> = {
   guard: ['bookings', 'queue', 'appointments', 'checkin', 'profile'],
-  supervisor: ['customs', 'exceptions', 'bookings', 'queue', 'appointments', 'reports', 'profile'],
-  manager: ['dashboard', 'customs', 'bookings', 'queue', 'appointments', 'reports', 'profile']
+  supervisor: ['customs', 'exceptions', 'bookings', 'import', 'queue', 'appointments', 'reports', 'profile'],
+  manager: ['dashboard', 'customs', 'bookings', 'import', 'queue', 'appointments', 'reports', 'profile']
 };
 
 const APP_PATHS = ['/', '/login', '/bookings', '/checkin', '/dashboard', '/reports',
-  '/supervisor', '/queue', '/appointments', '/docs', '/statement', '/customs', '/profile'];
+  '/supervisor', '/queue', '/appointments', '/docs', '/statement', '/customs', '/profile', '/import'];
 
 const Boot = () => (
   <div className="pg-boot">
@@ -37,7 +37,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
     const map: Record<string, Route> = {
       bookings: 'bookings', checkin: 'checkin', exceptions: 'exceptions', supervisor: 'exceptions',
       reports: 'reports', dashboard: 'dashboard', appointments: 'appointments', queue: 'queue', customs: 'customs',
-      profile: 'profile'
+      profile: 'profile', import: 'import'
     };
     return map[seg] ?? 'bookings';
   });
@@ -201,6 +201,9 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
           {shown === 'exceptions' && <Supervisor t={t} lang={lang} tick={tick} bump={bump} />}
           {shown === 'reports' && <Reports t={t} lang={lang} tick={tick} />}
           {shown === 'customs' && <Customs t={t} lang={lang} tick={tick} bump={bump} />}
+          {shown === 'import' && (
+            <Import t={t} lang={lang} bump={bump} onGoBookings={() => setRoute('bookings')} />
+          )}
           {shown === 'profile' && (
             <Profile
               t={t}
