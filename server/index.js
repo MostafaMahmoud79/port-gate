@@ -1232,7 +1232,7 @@ function bootShell({ title, sub, kpis = 0, cards = 0 }) {
         '<div class="pg-card"><div class="pg-card-body"><div class="pg-skel pg-skel-title"></div><div class="pg-skel pg-skel-row"></div><div class="pg-skel pg-skel-row" style="width:72%"></div></div></div>').join('')
     : '';
   return '<div class="pg-shell"><header class="pg-topbar"><div class="pg-topbar-inner">' +
-    '<div class="pg-brand"><div class="pg-mark" aria-hidden="true">PG</div>' +
+    '<div class="pg-brand"><img class="pg-mark" src="/icon.svg" alt="" width="36" height="36" />' +
     '<div class="pg-brand-text"><span class="pg-brand-name">بوابة الميناء</span>' +
     '<span class="pg-brand-sub">تسجيل دخول العربيات ومطابقة الحجوزات</span></div></div>' +
     '<nav class="pg-nav" aria-hidden="true"></nav><div class="pg-topbar-side"></div>' +
@@ -1288,6 +1288,15 @@ function pageShell({ title, description, robots = 'noindex, nofollow', canonical
     .replace('<!--PG_META-->', tags)
     .replace('<div id="root"></div>', '<div id="root">' + (boot || '') + '</div>')
     .replace('</head>', routeHints(canonicalPath) +
+      '<script nonce="' + nonce + '">(function(){' +
+      'var done=false;' +
+      'function mark(){done=true;try{sessionStorage.removeItem("pg-heal");}catch(e){}}' +
+      'window.addEventListener("pg:hydrated",mark);' +
+      'window.addEventListener("error",function(e){if(e&&e.target&&e.target.tagName==="SCRIPT")retry();},true);' +
+      'function retry(){if(done)return;try{if(sessionStorage.getItem("pg-heal")==="1")return;sessionStorage.setItem("pg-heal","1");}catch(e){}' +
+      'var u=location.pathname+location.search;location.replace(u+(u.indexOf("?")<0?"?":"&")+"v="+Date.now());}' +
+      'setTimeout(function(){if(!done&&!document.querySelector("#root[data-hydrated]"))retry();},6000);' +
+      '})();</script>' +
       (bootData ? '<script nonce="' + nonce + '">window.__BOOT__=' + JSON.stringify(bootData).replace(/</g, '\\u003c') + '</script>' : '') +
       '</head>');
 }
