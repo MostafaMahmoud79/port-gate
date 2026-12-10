@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, Booking, Check, Checkin, Lang, Waiting } from '../api';
 import { bi, fmtNum, fmtTime } from '../i18n';
+import { TruckArt } from '../components/TruckArt';
 import Attachments from '../components/Attachments';
 import { useMeta, useToast } from '../components/ui';
 import Combobox, { useLearned } from '../components/Combobox';
@@ -149,6 +150,7 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
           <h1 className="pg-page-title">{t('checkin.title')}</h1>
           <p className="pg-page-sub">{bi(booking.company, lang)} · {t('common.gate')} {booking.gate}</p>
         </div>
+        <TruckArt width={116} className="pg-head-art" />
         <button className="pg-btn pg-btn-sm" onClick={onGoBookings}>{t('common.back')}</button>
       </div>
 

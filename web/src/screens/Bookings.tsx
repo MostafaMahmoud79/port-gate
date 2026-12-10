@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { api, Booking, BookingsPage, User, Lang } from '../api';
 import { bi, fmtNum, fmtTime } from '../i18n';
 import { EmptyState, ErrorState, Pager, Skeleton, useMeta } from '../components/ui';
+import { STATUS_ICONS } from '../components/icons';
+import { TruckArt } from '../components/TruckArt';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 
@@ -94,7 +96,7 @@ export default function Bookings({ t, lang, user, tick, bump, onOpenCheckin }: {
 
         {!error && data && rows.length === 0 && (
           <div className="pg-card-body">
-            <EmptyState title={debounced ? t('bookings.empty') : t('bookings.emptyAll')} hint={t('bookings.emptyHint')} />
+            <EmptyState art={<TruckArt width={132} />} title={debounced ? t('bookings.empty') : t('bookings.emptyAll')} hint={t('bookings.emptyHint')} />
           </div>
         )}
 
@@ -135,7 +137,15 @@ export default function Bookings({ t, lang, user, tick, bump, onOpenCheckin }: {
                     </td>
                     <td className="pg-num">{fmtNum(b.expectedWeightKg)} <span className="pg-muted">{t('common.kg')}</span></td>
                     <td className="pg-num">{fmtTime(b.expectedArrival)}</td>
-                    <td><span className={'pg-chip pg-chip-' + b.status}>{t('status.' + b.status)}</span></td>
+                    <td>
+                      <span className={'pg-chip pg-chip-' + b.status}>
+                        {(() => {
+                          const Icon = STATUS_ICONS[b.status];
+                          return Icon ? <Icon className="pg-icon" size={12} strokeWidth={2.2} aria-hidden="true" /> : null;
+                        })()}
+                        {t('status.' + b.status)}
+                      </span>
+                    </td>
                     <td>
                       {b.status === 'expected' && user.role === 'guard' && (
                         <button className="pg-btn pg-btn-sm pg-btn-primary" onClick={() => onOpenCheckin(b.id)}>

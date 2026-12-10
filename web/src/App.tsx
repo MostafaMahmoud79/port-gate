@@ -1,4 +1,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { LogOut } from 'lucide-react';
+import { NAV_ICONS } from './components/icons';
 import { api, User, Lang } from './api';
 import { makeT } from './i18n';
 import { Boot } from './boot';
@@ -156,6 +158,10 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
                   aria-current={route === r ? 'page' : undefined}
                   onClick={() => { setRoute(r); if (r === 'checkin') setCheckinId(null); }}
                 >
+                  {(() => {
+                    const Icon = NAV_ICONS[r];
+                    return Icon ? <Icon className="pg-icon" size={16} strokeWidth={1.9} aria-hidden="true" /> : null;
+                  })()}
                   {t('nav.' + (r === 'exceptions' ? 'exceptions' : r))}
                   {r === 'exceptions' && pending > 0 && <span className="pg-nav-count">{pending}</span>}
                 </button>
@@ -179,7 +185,10 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
                 <div className="pg-user-name">{user.name[lang]}</div>
                 <div className="pg-user-role">{t('role.' + user.role)}</div>
               </div>
-              <button className="pg-btn pg-btn-sm" onClick={logout}>{t('nav.logout')}</button>
+              <button className="pg-btn pg-btn-sm" onClick={logout}>
+                <LogOut className="pg-icon pg-flip-rtl" size={15} strokeWidth={2} aria-hidden="true" />
+                {t('nav.logout')}
+              </button>
             </div>
           </div>
         </header>
