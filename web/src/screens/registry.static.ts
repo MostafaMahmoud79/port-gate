@@ -1,0 +1,15 @@
+export { default as Login } from './Login';
+export { default as Bookings } from './Bookings';
+export { default as CheckIn } from './CheckIn';
+export { default as Supervisor } from './Supervisor';
+export { default as Dashboard } from './Dashboard';
+export { default as Appointments } from './Appointments';
+export { default as Queue } from './Queue';
+export { default as Docs } from './Docs';
+export { default as Pass } from './Pass';
+export { default as Status } from './Status';
+export { default as Statement } from './Statement';
+export { default as Reports } from './Reports';
+export { default as NotFound } from './NotFound';
+export { default as Customs } from './Customs';
+export { default as Profile } from './Profile';

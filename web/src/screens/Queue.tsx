@@ -1,0 +1,96 @@
+import { useEffect, useState } from 'react';
+import { api, Lang, QueueGate } from '../api';
+import { bi, fmtTime } from '../i18n';
+import { EmptyState, ErrorState, Skeleton, useMeta } from '../components/ui';
+
+type T = (k: string, v?: Record<string, string | number>) => string;
+
+export default function Queue({ t, lang, tick }: { t: T; lang: Lang; tick: number }) {
+  const [gates, setGates] = useState<QueueGate[]>([]);
+  const [total, setTotal] = useState(0);
+  const [at, setAt] = useState('');
+  const [error, setError] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [nonce, setNonce] = useState(0);
+
+  useMeta({ title: t('queue.title') + ' — ' + t('app.name'), description: t('queue.sub') });
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setError(false);
+    api.queue()
+      .then((r) => { if (!alive) return; setGates(r.gates); setTotal(r.totalWaiting); setAt(r.generatedAt); setLoading(false); })
+      .catch(() => { if (alive) { setError(true); setLoading(false); } });
+    return () => { alive = false; };
+  }, [tick, t, nonce]);
+
+  if (error) {
+    return (
+      <div className="pg-card">
+        <div className="pg-card-body">
+          <ErrorState message={t('common.error')} onRetry={() => setNonce((n) => n + 1)} retryLabel={t('common.retry')} />
+        </div>
+      </div>
+    );
+  }
+  if (loading && gates.length === 0) return <Skeleton rows={4} />;
+
+  return (
+    <>
+      <div className="pg-page-head">
+        <div>
+          <h1 className="pg-page-title">{t('queue.title')}</h1>
+          <p className="pg-page-sub">{t('queue.sub')} · {at ? fmtTime(at) : ''}</p>
+        </div>
+        <div className="pg-kpi" style={{ minWidth: 150 }}>
+          <div className="pg-kpi-label">{t('queue.total')}</div>
+          <div className="pg-kpi-value">{total}</div>
+        </div>
+      </div>
+
+      {gates.length === 0 && (
+        <div className="pg-card">
+          <div className="pg-card-body">
+            <EmptyState title={t('queue.empty')} hint={t('queue.sub')} />
+          </div>
+        </div>
+      )}
+
+      <div className="pg-gates">
+        {gates.map((g) => (
+          <div className="pg-card" key={g.gate} style={{ margin: 0 }}>
+            <div className="pg-card-head">
+              <h2 className="pg-card-title">{t('common.gate')} {g.gate}</h2>
+              <span className="pg-count">{t('queue.waiting', { n: g.waiting })}</span>
+            </div>
+            <div className="pg-card-body" style={{ paddingTop: 12 }}>
+              <div className="pg-gate-avg">
+                <span>{t('queue.avgWait')}</span>
+                <b>{g.avgWaitMin} {t('dash.min')}</b>
+              </div>
+              <div className="pg-table-wrap">
+                <table className="pg-table">
+                  <thead>
+                    <tr><th>{t('col.plate')}</th><th>{t('col.company')}</th><th>{t('queue.waitFor')}</th><th>{t('col.status')}</th></tr>
+                  </thead>
+                  <tbody>
+                    {g.trucks.map((x) => (
+                      <tr key={x.ref}>
+                        <td className="pg-mono">{x.plate}</td>
+                        <td>{bi(x.company, lang)}</td>
+                        <td className="pg-num">{x.waitMin} {t('dash.min')}</td>
+                        <td><span className={'pg-chip pg-chip-' + x.status}>{t('status.' + x.status)}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {g.trucks.length === 0 && <div className="pg-empty" style={{ padding: 18 }}>{t('queue.empty')}</div>}
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
