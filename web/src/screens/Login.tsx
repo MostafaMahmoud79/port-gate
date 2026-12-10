@@ -45,7 +45,7 @@ export default function Login({ t, lang, setLang, onLogin }: {
   const use = (mail: string) => { setEmail(mail); setPassword('gate2026'); setError(''); };
 
   return (
-    <div className="pg-login">
+    <main className="pg-login" id="main" tabIndex={-1}>
       <div className="pg-login-card">
         <div className="pg-login-head">
           <img className="pg-mark" src="/icon.svg" alt="" width={36} height={36} />
@@ -130,6 +130,6 @@ export default function Login({ t, lang, setLang, onLogin }: {
           </div>
         </form>
       </div>
-    </div>
+    </main>
   );
 }

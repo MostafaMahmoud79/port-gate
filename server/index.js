@@ -1146,7 +1146,7 @@ app.get('/robots.txt', (req, res) => {
     'Disallow: /pass/',
     'Disallow: /status/',
     'Disallow: /statement/',
-    'Disallow: /login',
+    'Allow: /login',
     'Disallow: /bookings',
     'Disallow: /checkin',
     'Disallow: /dashboard',
@@ -1361,6 +1361,12 @@ app.get('*', (req, res, next) => {
     const langMatch = /(?:^|;\s*)pg_lang=(ar|en)/.exec(req.headers.cookie || '');
     const lang = langMatch ? langMatch[1] : 'ar';
     const session = currentSession(req);
+    if (ssr && !session && (p === '/login' || p === '/')) {
+      // Paint the real sign-in card in the first byte instead of a skeleton:
+      // the client hydrates the same markup, so first paint is the form.
+      bootData = { lang, route: 'login', user: null, pending: 0 };
+      try { boot = ssr.render(bootData); } catch { bootData = null; }
+    }
     if (ssr && session && p === '/dashboard' && session.role === 'manager') {
       const { bookings } = store.get();
       bootData = {
@@ -1372,11 +1378,11 @@ app.get('*', (req, res, next) => {
       };
       try { boot = ssr.render(bootData); } catch { bootData = null; }
     }
-    res.setHeader('X-Robots-Tag', p === '/docs' ? 'index, follow' : 'noindex, nofollow');
+    res.setHeader('X-Robots-Tag', p === '/docs' || p === '/login' ? 'index, follow' : 'noindex, nofollow');
     return res.type('html').send(pageShell({
       title: m.title,
       description: m.desc,
-      robots: p === '/docs' || p === '/' ? 'index, follow' : 'noindex, nofollow',
+      robots: p === '/docs' || p === '/' || p === '/login' ? 'index, follow' : 'noindex, nofollow',
       canonicalPath: p,
       base: publicBase(req),
       boot,
