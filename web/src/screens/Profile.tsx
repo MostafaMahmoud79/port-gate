@@ -1,3 +1,4 @@
+import { RevealButton } from '../components/RevealButton';
 import { useEffect, useRef, useState } from 'react';
 import { api, Lang, Profile, User } from '../api';
 import { bi } from '../i18n';
@@ -13,6 +14,8 @@ export default function ProfileScreen({
   t, lang, setLang, user, onSaved
 }: { t: T; lang: Lang; setLang: (l: Lang) => void; user: User; onSaved: (p: Profile) => void }) {
   const [p, setP] = useState<Profile | null>(null);
+  const [showCur, setShowCur] = useState(false);
+  const [showNew, setShowNew] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [current, setCurrent] = useState('');
@@ -213,11 +216,17 @@ export default function ProfileScreen({
             <div className="pg-card-body">
               <label className="pg-field">
                 <span className="pg-label">{t('profile.currentPassword')}</span>
-                <input className="pg-input" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+                <div className="pg-pw">
+                  <input className="pg-input" type={showCur ? 'text' : 'password'} autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+                  <RevealButton shown={showCur} onToggle={() => setShowCur((v) => !v)} labelShow={t('pw.show')} labelHide={t('pw.hide')} />
+                </div>
               </label>
               <label className="pg-field">
                 <span className="pg-label">{t('profile.newPassword')}</span>
-                <input className="pg-input" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+                <div className="pg-pw">
+                  <input className="pg-input" type={showNew ? 'text' : 'password'} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+                  <RevealButton shown={showNew} onToggle={() => setShowNew((v) => !v)} labelShow={t('pw.show')} labelHide={t('pw.hide')} />
+                </div>
               </label>
               <button type="button" className="pg-btn" disabled={busy || !current || next.length < 8} onClick={changePassword}>
                 {t('profile.changePassword')}

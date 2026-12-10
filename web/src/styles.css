@@ -684,3 +684,19 @@ body.pg-modal-open { overflow: hidden; }
 @media (max-width: 640px) {
   .pg-avatar { width: 56px; height: 56px; font-size: 21px; }
 }
+
+.pg-pw { position: relative; }
+.pg-pw .pg-input { padding-inline-end: 46px; }
+.pg-pw-btn {
+  position: absolute; inset-inline-end: 6px; top: 50%; transform: translateY(-50%);
+  width: 34px; height: 34px; display: grid; place-items: center;
+  border: 0; border-radius: 8px; background: transparent; color: var(--muted);
+  cursor: pointer;
+}
+.pg-pw-btn:hover { background: var(--brand-tint); color: var(--brand); }
+.pg-pw-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.pg-foot {
+  max-width: 1180px; margin: 0 auto; padding: 18px 20px 28px;
+  font-size: 12.5px; color: var(--muted); line-height: 1.6;
+  border-top: 1px solid var(--line);
+}

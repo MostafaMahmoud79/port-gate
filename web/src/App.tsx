@@ -142,7 +142,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
         <header className="pg-topbar">
           <div className="pg-topbar-inner">
             <div className="pg-brand">
-              <div className="pg-mark" aria-hidden>PG</div>
+              <img className="pg-mark" src="/icon.svg" alt="" width={36} height={36} />
               <div className="pg-brand-text">
                 <span className="pg-brand-name">{t('app.name')}</span>
                 <span className="pg-brand-sub">{t('app.sub')}</span>
@@ -211,6 +211,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
             />
           )}
         </main>
+        <footer className="pg-foot">{t('app.demoNote')}</footer>
       </div>
     );
   })();

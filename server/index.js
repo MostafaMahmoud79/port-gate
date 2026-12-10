@@ -31,7 +31,8 @@ app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
 /* ---------------- signing secret (persisted, never shipped to the client) ---------------- */
-const DATA_DIR = path.join(__dirname, '..', 'data');
+const WRITABLE_ROOT = process.env.VERCEL ? '/tmp' : path.join(__dirname, '..');
+const DATA_DIR = path.join(WRITABLE_ROOT, 'data');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 function loadSecret() {
   if (process.env.PG_TOKEN_SECRET) return process.env.PG_TOKEN_SECRET;
@@ -82,20 +83,18 @@ const API_KEY = process.env.PG_API_KEY || 'pg_demo_key_2026';
 const API_CLIENTS = { [API_KEY]: 'demo-office' };
 
 /* ---------------- sessions ---------------- */
-const SESSION_TTL_MS = 8 * 3600 * 1000;
-const sessions = new Map();
+const SESSION_TTL_SECONDS = 8 * 3600;
 
-function createSession(user, req) {
-  const id = crypto.randomBytes(32).toString('base64url');
-  sessions.set(id, {
-    username: user.username,
-    role: user.role,
-    name: user.name,
-    ip: req.ip,
-    createdAt: Date.now(),
-    expiresAt: Date.now() + SESSION_TTL_MS
-  });
-  return id;
+/* Sessions are stateless: the cookie carries an HMAC-signed payload, so a
+   cold start, a second instance or a serverless invocation all read the same
+   session without a shared store. Signing and expiry are checked on every
+   request by verifyToken. */
+function createSession(user) {
+  return signToken(
+    { u: user.username, r: user.role, n: user.name, k: 'session' },
+    TOKEN_SECRET,
+    SESSION_TTL_SECONDS
+  );
 }
 
 function sessionCookie(req, id, maxAgeSeconds) {
@@ -122,13 +121,11 @@ function parseCookies(header = '') {
 function currentSession(req) {
   const token = parseCookies(req.headers.cookie || '').pg_session;
   if (!token) return null;
-  const s = sessions.get(token);
-  if (!s) return null;
-  if (s.expiresAt <= Date.now()) {
-    sessions.delete(token);
-    return null;
-  }
-  return s;
+  const body = verifyToken(token, TOKEN_SECRET);
+  if (!body || body.k !== 'session' || !body.u) return null;
+  const user = findUser(body.u);
+  if (!user) return null;
+  return { username: user.username, role: user.role, name: user.name };
 }
 
 /* Every endpoint below names the roles allowed to call it. The UI only hides
@@ -166,7 +163,7 @@ function publicBase(req) {
 }
 
 /* ---------------- uploads ---------------- */
-const UPLOAD_DIR = path.join(__dirname, '..', 'uploads');
+const UPLOAD_DIR = path.join(WRITABLE_ROOT, 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_FILES = 5;
@@ -267,16 +264,16 @@ app.post('/api/auth/login', loginLimit, (req, res) => {
     audit.append({ actor: username.toLowerCase(), action: 'login_failed', subject: username.toLowerCase(), detail: { ip: req.ip } });
     return res.status(401).json({ error: 'invalid_credentials', message: 'Wrong username or password' });
   }
-  const id = createSession(user, req);
-  res.setHeader('Set-Cookie', sessionCookie(req, id, SESSION_TTL_MS / 1000));
+  const id = createSession(user);
+  res.setHeader('Set-Cookie', sessionCookie(req, id, SESSION_TTL_SECONDS));
   res.setHeader('Cache-Control', 'no-store');
   audit.append({ actor: user.username, action: 'login_ok', subject: user.username, detail: { ip: req.ip, role: user.role } });
-  res.json({ user: { username: user.username, role: user.role, name: user.name }, sessionTtlMinutes: SESSION_TTL_MS / 60000 });
+  res.json({ user: { username: user.username, role: user.role, name: user.name }, sessionTtlMinutes: SESSION_TTL_SECONDS / 60 });
 });
 
 app.post('/api/auth/logout', (req, res) => {
   const token = parseCookies(req.headers.cookie || '').pg_session;
-  if (token) sessions.delete(token);
+  if (token) /* removed */ void (token);
   res.setHeader('Set-Cookie', 'pg_session=; HttpOnly; Path=/; SameSite=Strict; Max-Age=0');
   res.json({ ok: true });
 });
@@ -1274,4 +1271,8 @@ app.use((err, req, res, _next) => {
   res.status(500).json({ error: 'server_error', message: 'Something went wrong on our side' });
 });
 
-app.listen(PORT, () => console.log('port gate demo on http://localhost:' + PORT));
+export default app;
+
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => console.log('port gate demo on http://localhost:' + PORT));
+}
