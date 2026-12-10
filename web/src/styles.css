@@ -382,7 +382,7 @@ table.pg-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   .pg-stmt { border: 0; box-shadow: none; padding: 0; }
 }
 
-.pg-gates { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.pg-gates { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px; }
 .pg-gate-avg { display: flex; justify-content: space-between; align-items: baseline; font-size: 12.5px; color: var(--muted); margin-block-end: 8px; }
 .pg-gate-avg b { font-size: 15px; color: var(--ink); font-variant-numeric: tabular-nums; }
 
@@ -702,4 +702,34 @@ body.pg-modal-open { overflow: hidden; }
   max-width: 1180px; margin: 0 auto; padding: 18px 20px 28px;
   font-size: 12.5px; color: var(--muted); line-height: 1.6;
   border-top: 1px solid var(--line);
+}
+
+/* ---------- phone widths: the bar and the cards fit the screen ---------- */
+/* The top bar is the one row every screen shares. If its parts cannot shrink
+   the document gets wider than the phone, so the whole page scrolls sideways
+   and the sticky header sits off-centre. Keep the switches at their natural
+   size and let the name give way instead. */
+.pg-topbar-inner, .pg-nav, .pg-topbar-side { min-width: 0; }
+.pg-lang, .pg-notif { flex: 0 0 auto; }
+.pg-user { min-width: 0; }
+.pg-user-name, .pg-user-role { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 640px) {
+  .pg-topbar-side { gap: 8px; }
+  .pg-user-role { display: none; }
+  .pg-user-name { max-width: 96px; }
+}
+
+/* Under 420px the signed-in name cannot share the bar with the brand, the
+   bell and the language switch without pushing the page wider, so the bar
+   keeps the three controls and the name lives on the Account screen. */
+@media (max-width: 420px) {
+  .pg-user { display: none; }
+}
+
+/* Demo sign-in rows: the address and the password stack instead of running
+   past the edge of the card. */
+@media (max-width: 480px) {
+  .pg-demo-row { align-items: flex-start; }
+  .pg-demo-creds { flex-wrap: wrap; white-space: normal; row-gap: 4px; }
 }
