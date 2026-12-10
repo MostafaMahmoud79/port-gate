@@ -801,3 +801,12 @@ body.pg-modal-open { overflow: hidden; }
   .pg-head-art { display: block; margin-block-end: -6px; }
 }
 .pg-truck-art { display: block; }
+
+/* ---------- desktop header: brand, tabs and account on one row ---------- */
+@media (min-width: 901px) {
+  .pg-nav { gap: 2px; }
+  .pg-nav button { padding: 10px 10px 12px; font-size: 13px; }
+  .pg-nav button .pg-icon { margin-inline-end: 5px; }
+  .pg-topbar-inner { gap: 14px; }
+  .pg-topbar-side { gap: 10px; }
+}
