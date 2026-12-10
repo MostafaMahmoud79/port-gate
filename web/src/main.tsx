@@ -10,7 +10,7 @@ if (w.__BOOT__) setBoot(w.__BOOT__);
 
 // The worker caches the shell and the last API reads, so the app opens with
 // the network off after one visit.
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   });

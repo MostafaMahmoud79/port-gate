@@ -23,11 +23,11 @@ const BOUNDS = { latMin: 31.15, latMax: 31.23, lonMin: 29.825, lonMax: 29.93 };
 type Zone = { x0: number; y0: number; w: number; h: number; cols: number };
 
 const ZONES: Record<Booking['status'], Zone> = {
-  expected: { x0: 70, y0: 452, w: 660, h: 26, cols: 12 },
-  checked_in: { x0: 70, y0: 336, w: 280, h: 54, cols: 5 },
-  exception: { x0: 440, y0: 336, w: 300, h: 54, cols: 5 },
-  permitted: { x0: 90, y0: 150, w: 400, h: 22, cols: 8 },
-  rejected: { x0: 430, y0: 498, w: 300, h: 22, cols: 6 }
+  expected: { x0: 70, y0: 462, w: 660, h: 20, cols: 12 },
+  checked_in: { x0: 70, y0: 358, w: 280, h: 20, cols: 5 },
+  exception: { x0: 440, y0: 358, w: 300, h: 20, cols: 5 },
+  permitted: { x0: 90, y0: 150, w: 400, h: 20, cols: 8 },
+  rejected: { x0: 430, y0: 502, w: 300, h: 20, cols: 6 }
 };
 
 const COLORS: Record<Booking['status'], string> = {
@@ -87,13 +87,13 @@ export default function MapScreen({ t, lang, tick }: { t: T; lang: Lang; tick: n
     setLoading(true);
     setError(false);
     (async () => {
-      const first = await api.bookings({ pageSize: 100, page: 1 });
+      const first = await api.bookings({ pageSize: 50, page: 1 });
       let rows = first.bookings;
       let page = first.page || 1;
       // Read the rest of the day's bookings without trusting the page-size cap.
       while (page < first.totalPages && page < 6) {
         page += 1;
-        const next = await api.bookings({ pageSize: 100, page });
+        const next = await api.bookings({ pageSize: 50, page });
         rows = rows.concat(next.bookings);
       }
       return rows;
@@ -187,7 +187,7 @@ export default function MapScreen({ t, lang, tick }: { t: T; lang: Lang; tick: n
                 <path key={y} d={'M0 ' + y + ' q 40 -7 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0'}
                   fill="none" stroke="#a8c9e6" strokeWidth="1.5" />
               ))}
-              <text x="20" y="26" className="pg-map-label">{t('map.sea')}</text>
+              <text x="90" y="40" textAnchor="middle" className="pg-map-label">{t('map.sea')}</text>
 
               {/* ship at the berth */}
               <g>
@@ -199,11 +199,11 @@ export default function MapScreen({ t, lang, tick }: { t: T; lang: Lang; tick: n
 
               <rect x="0" y="132" width={W} height="22" fill="#d9dee5" />
               <line x1="0" y1="154" x2={W} y2="154" stroke="#b8c0ca" strokeWidth="2" />
-              <text x="20" y="148" className="pg-map-label">{t('map.quay')}</text>
+              <text x="730" y="150" textAnchor="middle" className="pg-map-label">{t('map.quay')}</text>
 
               {/* container yard */}
               <rect x="40" y="196" width="470" height="104" rx="6" fill="#e8ecf1" stroke="#ccd4dd" />
-              <text x="52" y="214" className="pg-map-label">{t('map.yard')}</text>
+              <text x="120" y="218" textAnchor="middle" className="pg-map-label">{t('map.yard')}</text>
               {Array.from({ length: 32 }).map((_, i) => (
                 <rect
                   key={i}
@@ -220,22 +220,22 @@ export default function MapScreen({ t, lang, tick }: { t: T; lang: Lang; tick: n
               <rect x="560" y="196" width="200" height="86" rx="6" fill="#e8ecf1" stroke="#ccd4dd" />
               <rect x="580" y="212" width="160" height="22" rx="3" fill="#cfd8e2" />
               <rect x="580" y="244" width="160" height="22" rx="3" fill="#cfd8e2" />
-              <text x="572" y="286" className="pg-map-label">{t('map.admin')}</text>
+              <text x="660" y="302" textAnchor="middle" className="pg-map-label">{t('map.admin')}</text>
 
               {/* marshalling area */}
               <rect x="40" y="316" width="330" height="86" rx="6" fill="#eef2f6" stroke="#d5dce4" strokeDasharray="5 4" />
-              <text x="52" y="334" className="pg-map-label">{t('map.marshalling')}</text>
+              <text x="130" y="340" textAnchor="middle" className="pg-map-label">{t('map.marshalling')}</text>
 
               {/* holding lane */}
               <rect x="410" y="316" width="350" height="86" rx="6" fill="#fbf1e2" stroke="#ecd6b2" strokeDasharray="5 4" />
-              <text x="422" y="334" className="pg-map-label">{t('map.holding')}</text>
+              <text x="580" y="340" textAnchor="middle" className="pg-map-label">{t('map.holding')}</text>
 
               {/* fence and gates */}
               <line x1="0" y1="414" x2={W} y2="414" stroke="#b8c0ca" strokeWidth="2" strokeDasharray="9 6" />
               {[{ x: 120, k: 'gate1' }, { x: 340, k: 'gate2' }, { x: 600, k: 'gate3' }].map((g) => (
                 <g key={g.k}>
                   <rect x={g.x - 26} y="404" width="52" height="20" rx="3" fill="#0f2b46" />
-                  <text x={g.x} y="440" className="pg-map-label pg-map-label-strong" textAnchor="middle">
+                  <text x={g.x} y="446" className="pg-map-label pg-map-label-strong" textAnchor="middle">
                     {t('map.gate', { n: g.k.replace('gate', '') })}
                   </text>
                 </g>
@@ -244,7 +244,7 @@ export default function MapScreen({ t, lang, tick }: { t: T; lang: Lang; tick: n
               {/* access road */}
               <rect x="0" y="444" width={W} height="46" fill="#dfe3e8" />
               <line x1="0" y1="467" x2={W} y2="467" stroke="#f7f9fb" strokeWidth="2" strokeDasharray="16 12" />
-              <text x="20" y="440" className="pg-map-label">{t('map.road')}</text>
+              <text x="90" y="528" textAnchor="middle" className="pg-map-label">{t('map.road')}</text>
               <rect x="0" y="490" width={W} height="50" fill="#dfe3e8" />
 
               {/* truck dots, placed by status */}

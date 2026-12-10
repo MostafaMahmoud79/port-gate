@@ -756,6 +756,13 @@ body.pg-modal-open { overflow: hidden; }
 @media (max-width: 480px) {
   .pg-nav a, .pg-nav button { min-height: 38px; padding: 8px 9px; font-size: 12.5px; }
 }
+/* Nine tabs have to share a phone header, so they get tighter rather than
+   spilling onto a fourth row. Every tab still shows, none is cut. */
+@media (max-width: 430px) {
+  .pg-nav { gap: 1px 2px; }
+  .pg-nav a, .pg-nav button { min-height: 36px; padding: 7px 7px; font-size: 12px; }
+  .pg-nav .pg-icon { width: 14px; height: 14px; margin-inline-end: 4px; }
+}
 
 /* ---------- spreadsheet import ---------- */
 .pg-import-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
@@ -852,9 +859,9 @@ body.pg-modal-open { overflow: hidden; }
   .pg-map-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 700px) {
-  .pg-map-label { font-size: 22px; }
-  .pg-map-label-strong { font-size: 24px; }
-  .pg-map-pin-label { font-size: 24px; }
+  .pg-map-label { font-size: 20px; }
+  .pg-map-label-strong { font-size: 22px; }
+  .pg-map-pin-label { font-size: 22px; }
 }
 
 /* ---------- install prompt and offline bar ---------- */
