@@ -277,7 +277,7 @@ table.pg-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   .pg-exc-body { grid-template-columns: minmax(0, 1fr); }
   .pg-main { padding: 16px; }
   .pg-topbar-inner { padding: 10px 16px 0; }
-  .pg-nav { order: 3; width: 100%; overflow-x: auto; }
+  .pg-nav { order: 3; width: 100%; flex-wrap: wrap; overflow: visible; }
 }
 
 /* ---------- attachments ---------- */
@@ -556,12 +556,7 @@ body.pg-modal-open { overflow: hidden; }
   .pg-topbar-inner { flex-wrap: wrap; row-gap: 6px; padding: 10px 12px 0; }
   .pg-brand-sub { display: none; }
   .pg-brand-name { font-size: 15px; }
-  .pg-nav {
-    order: 3; width: 100%; overflow-x: auto; scrollbar-width: none;
-    padding-block-end: 8px; padding-inline-end: 24px; gap: 4px;
-  }
-  .pg-nav::-webkit-scrollbar { display: none; }
-  .pg-nav a, .pg-nav button { flex: 0 0 auto; }
+  /* Tab row: the wrap rules at the end of this file own the phone layout. */
 }
 
 /* ---------- nothing clipped on small screens ---------- */
@@ -743,15 +738,18 @@ body.pg-modal-open { overflow: hidden; }
   .pg-demo-row code { max-width: 100%; }
 }
 
-/* The nav is a scroller on phones. Fade its far edge so a tab that continues
-   past the screen reads as "swipe for more" instead of a word cut in half. */
+/* Every tab stays visible on a phone: the nav wraps instead of scrolling,
+   so no tab hides behind a swipe and no word is ever cut at the edge. */
 @media (max-width: 640px) {
-  [dir="rtl"] .pg-nav {
-    -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 18px), transparent 100%);
-    mask-image: linear-gradient(to left, #000 calc(100% - 18px), transparent 100%);
+  .pg-nav {
+    order: 3; width: 100%; flex-wrap: wrap; overflow: visible;
+    padding-block-end: 8px; padding-inline-end: 0; gap: 2px 4px;
   }
-  [dir="ltr"] .pg-nav {
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent 100%);
-    mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent 100%);
-  }
+  .pg-nav a, .pg-nav button { flex: 0 0 auto; min-height: 40px; padding: 9px 11px; }
+  /* A header that grows to two or three tab rows must not sit on top of the
+     page while you scroll, so it scrolls away with the content. */
+  .pg-topbar { position: static; }
+}
+@media (max-width: 480px) {
+  .pg-nav a, .pg-nav button { min-height: 38px; padding: 8px 9px; font-size: 12.5px; }
 }
