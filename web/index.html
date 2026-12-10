@@ -11,9 +11,8 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#0f2b46" />
     <!--PG_META-->
-    <!-- Fonts are declared with font-display:swap, so first paint uses the
-         fallback instead of waiting on 88KB of woff2 that competes with the
-         document and the bundle on a slow mobile link. -->
+    <link rel="preload" href="/fonts/plex-arabic-400.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/plex-arabic-600.woff2" as="font" type="font/woff2" crossorigin />
 </head>
   <body>
     <div id="root"></div>
