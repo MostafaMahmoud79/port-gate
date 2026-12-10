@@ -1,13 +1,13 @@
 # Port Gate — truck check-in and booking reconciliation
 
+**Live demo:** https://port-gate-five.vercel.app
+
 A working demo of a container-terminal gate: the guard checks a truck in against its booking, the
 system compares the plate, the container and the weight, and anything that does not match becomes an
 exception the supervisor decides. Everything is bilingual Arabic/English with the layout direction
 flipping, and the whole flow runs on seeded data with no external services.
 
-**Live demo:** runs locally with the steps below. There is no hosted instance yet; the deployment
-target is Vercel, see [Production path](#production-path-nextjs-app-router).
-
+**Live demo:** runs locally with the steps below. 
 ![Dashboard](docs/screenshots/dashboard-ar.png)
 
 ## What it does
