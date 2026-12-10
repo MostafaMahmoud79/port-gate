@@ -8,7 +8,7 @@ type T = (k: string, v?: Record<string, string | number>) => string;
 export default function Login({ t, lang, setLang, onLogin }: {
   t: T; lang: Lang; setLang: (l: Lang) => void; onLogin: (u: User) => void;
 }) {
-  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState('');
@@ -20,17 +20,20 @@ export default function Login({ t, lang, setLang, onLogin }: {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!username || !password) { setError(t('login.required')); return; }
+    if (!email || !password) { setError(t('login.required')); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email.trim())) { setError(t('login.emailInvalid')); return; }
     setBusy(true);
     setError('');
     try {
-      const r = await api.login(username, password);
+      const r = await api.login(email.trim(), password);
       onLogin(r.user);
     } catch (err) {
       const apiErr = err as ApiError;
       if (apiErr?.status === 429) {
         const minutes = Math.max(1, Math.ceil((apiErr.retryAfter || 300) / 60));
         setError(t('login.rateLimited', { n: minutes }));
+      } else if (apiErr?.code === 'invalid_email') {
+        setError(t('login.emailInvalid'));
       } else {
         setError(t('login.error'));
       }
@@ -39,7 +42,7 @@ export default function Login({ t, lang, setLang, onLogin }: {
     }
   };
 
-  const use = (u: string) => { setUsername(u); setPassword('gate2026'); setError(''); };
+  const use = (mail: string) => { setEmail(mail); setPassword('gate2026'); setError(''); };
 
   return (
     <div className="pg-login">
@@ -66,15 +69,22 @@ export default function Login({ t, lang, setLang, onLogin }: {
             <label className="pg-label" htmlFor="u">{t('login.user')}</label>
             <input
               id="u"
-              className="pg-input pg-input-mono"
-              value={username}
-              autoComplete="username"
+              className="pg-input"
+              type="email"
+              inputMode="email"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              dir="ltr"
+              value={email}
+              autoComplete="email"
+              placeholder="guard@portgate.demo"
               autoFocus
               required
               aria-required="true"
               aria-invalid={error ? 'true' : undefined}
               aria-describedby={error ? 'login-error' : undefined}
-              onChange={(e) => setUsername(e.target.value)}
+              onChange={(e) => setEmail(e.target.value)}
             />
           </div>
           <div className="pg-field">
@@ -108,8 +118,8 @@ export default function Login({ t, lang, setLang, onLogin }: {
             <div className="pg-demo-title">{t('login.demo')}</div>
             {(['guard', 'supervisor', 'manager'] as const).map((role) => (
               <div className="pg-demo-row" key={role}>
-                <span>{t('role.' + role)} <code>{role} / gate2026</code></span>
-                <button type="button" className="pg-demo-use" onClick={() => use(role)} disabled={busy}>
+                <span>{t('role.' + role)} <code dir="ltr">{role}@portgate.demo</code> <code>gate2026</code></span>
+                <button type="button" className="pg-demo-use" onClick={() => use(role + '@portgate.demo')} disabled={busy}>
                   {t('login.submit')}
                 </button>
               </div>

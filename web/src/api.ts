@@ -88,6 +88,7 @@ export type Dashboard = {
 
 export type Profile = {
   username: string;
+  email?: string;
   role: string;
   name: { ar: string; en: string };
   phone: string;
@@ -185,7 +186,7 @@ export type CustomsSummary = {
 
 export type CustomsDetail = { file: CustomsFile; summary: CustomsSummary; standing: CustomsStanding };
 
-export type User = { username: string; role: 'guard' | 'supervisor' | 'manager'; name: Bi };
+export type User = { username: string; email?: string; role: 'guard' | 'supervisor' | 'manager'; name: Bi };
 
 export class ApiError extends Error {
   status: number;
@@ -235,8 +236,8 @@ export const api = {
     req<{ profile: Profile }>('/api/profile', { method: 'PUT', body: JSON.stringify(patch) }),
   changePassword: (current: string, next: string) =>
     req<{ ok: boolean }>('/api/profile/password', { method: 'POST', body: JSON.stringify({ current, next }) }),
-  login: (username: string, password: string) =>
-    req<{ user: User; sessionTtlMinutes: number }>('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
+  login: (email: string, password: string) =>
+    req<{ user: User; sessionTtlMinutes: number }>('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
   logout: () => req<{ ok: true }>('/api/auth/logout', { method: 'POST' }),
   bookings: (params: { q?: string; status?: string; page?: number; pageSize?: number } = {}) =>
     req<BookingsPage>('/api/bookings' + qs(params)),
