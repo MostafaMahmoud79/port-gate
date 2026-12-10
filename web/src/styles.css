@@ -277,7 +277,7 @@ table.pg-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   .pg-exc-body { grid-template-columns: minmax(0, 1fr); }
   .pg-main { padding: 16px; }
   .pg-topbar-inner { padding: 10px 16px 0; }
-  .pg-nav { order: 3; width: 100%; flex-wrap: wrap; overflow: visible; }
+  .pg-nav { order: 3; flex: 1 1 100%; width: 100%; min-width: 100%; flex-wrap: wrap; overflow: visible; }
 }
 
 /* ---------- attachments ---------- */
@@ -742,7 +742,10 @@ body.pg-modal-open { overflow: hidden; }
    so no tab hides behind a swipe and no word is ever cut at the edge. */
 @media (max-width: 640px) {
   .pg-nav {
-    order: 3; width: 100%; flex-wrap: wrap; overflow: visible;
+    /* flex: 1 1 100% is what actually gives the tabs their own row: a bare
+       width: 100% loses to the flex-basis set by the desktop flex: 1. */
+    order: 3; flex: 1 1 100%; width: 100%; min-width: 100%;
+    flex-wrap: wrap; overflow: visible;
     padding-block-end: 8px; padding-inline-end: 0; gap: 2px 4px;
   }
   .pg-nav a, .pg-nav button { flex: 0 0 auto; min-height: 40px; padding: 9px 11px; }
