@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { RevealButton } from '../components/RevealButton';
 import { api, ApiError, User, Lang } from '../api';
 import { useMeta } from '../components/ui';
 
@@ -9,6 +10,7 @@ export default function Login({ t, lang, setLang, onLogin }: {
 }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -77,10 +79,11 @@ export default function Login({ t, lang, setLang, onLogin }: {
           </div>
           <div className="pg-field">
             <label className="pg-label" htmlFor="p">{t('login.pass')}</label>
+            <div className="pg-pw">
             <input
               id="p"
               className="pg-input pg-input-mono"
-              type="password"
+              type={showPw ? 'text' : 'password'}
               value={password}
               autoComplete="current-password"
               required
@@ -89,6 +92,8 @@ export default function Login({ t, lang, setLang, onLogin }: {
               aria-describedby={error ? 'login-error' : undefined}
               onChange={(e) => setPassword(e.target.value)}
             />
+            <RevealButton shown={showPw} onToggle={() => setShowPw((v) => !v)} labelShow={t('pw.show')} labelHide={t('pw.hide')} />
+            </div>
           </div>
 
           <div id="login-error" role="alert" aria-live="assertive">

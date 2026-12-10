@@ -87,6 +87,9 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'login.submit': { ar: 'دخول', en: 'Sign in' },
   'login.error': { ar: 'اسم المستخدم أو كلمة المرور غلط', en: 'Wrong username or password' },
   'login.demo': { ar: 'حسابات للتجربة', en: 'Demo accounts' },
+  'pw.show': { ar: 'إظهار كلمة المرور', en: 'Show password' },
+  'pw.hide': { ar: 'إخفاء كلمة المرور', en: 'Hide password' },
+  'app.demoNote': { ar: 'نسخة عرض: البيانات تجريبية، وأي تعديل (تصريح، قرار، رفع ملف) بيرجع لأصله لما الخدمة تعيد التشغيل.', en: 'Demo build: the data is seeded, and any change you make (permit, decision, upload) resets when the service restarts.' },
 
   'bookings.title': { ar: 'حجوزات اليوم', en: "Today's bookings" },
   'bookings.search': { ar: 'ابحث بالنمرة أو رقم الحجز أو الشركة أو الحاوية', en: 'Search plate, booking no., company or container' },

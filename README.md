@@ -50,7 +50,7 @@ Environment:
 | `PG_SUPERVISOR_PASSWORD` | `gate2026` | seed password for the supervisor |
 | `PG_MANAGER_PASSWORD` | `gate2026` | seed password for the manager |
 | `PG_API_KEY` | `pg_demo_key_2026` | bearer key for the read-only `/api/v1` endpoints |
-| `PG_TOKEN_SECRET` | random per boot | signing secret for the public trip links; set it so links survive a restart |
+| `PG_TOKEN_SECRET` | random per boot | signing secret for sessions and trip links; **required on Vercel**, otherwise every cold start signs people out |
 | `PG_PUBLIC_URL` | request host | absolute base URL for canonical links and `og:image` |
 | `PG_HTTPS` | on when `NODE_ENV=production` | forces the HSTS header when TLS ends in front of the app |
 
@@ -63,6 +63,25 @@ docker run -p 3000:3000 port-gate
 
 The build produces two artefacts: the browser bundle in `dist/` and the server renderer in
 `dist-ssr/`. The server renders the dashboard for its first paint and hydrates it in the browser.
+
+## Deploy on Vercel
+
+The Express app runs as one serverless function, so the API, the server render and the per-route
+meta all work in production, not just locally:
+
+- `api/index.js` exports the Express app; `server/index.js` only calls `app.listen` when it is not on
+  Vercel.
+- `vercel.json` builds the client and the server bundle, serves `dist/` as static assets and rewrites
+  the API plus every app route to the function. `includeFiles` ships `dist/` and `dist-ssr/` with the
+  function so the renderer and the HTML shell are there at run time.
+- Sessions are **stateless**: the cookie is an HMAC-signed payload, verified on every request, so a
+  cold start or a second instance does not log anyone out. Set `PG_TOKEN_SECRET` in the project's
+  environment variables; without it the secret is generated per instance and sign-ins do not survive.
+
+**The demo store is in memory.** Bookings, decisions, permits, uploaded files and profile edits live in
+the running instance and reset when it is restarted or scaled to a new instance. The app footer says so
+too. Read the numbers, click through the flows, and expect a cold start to put the data back the way it
+was seeded.
 
 ## Stack
 

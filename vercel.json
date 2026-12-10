@@ -1,0 +1,33 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "installCommand": "npm ci",
+  "framework": null,
+  "functions": {
+    "api/index.js": {
+      "memory": 1024,
+      "maxDuration": 30,
+      "includeFiles": "{dist/**,dist-ssr/**,docs/lighthouse.json}"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index" },
+    { "source": "/", "destination": "/api/index" },
+    { "source": "/login", "destination": "/api/index" },
+    { "source": "/bookings", "destination": "/api/index" },
+    { "source": "/checkin", "destination": "/api/index" },
+    { "source": "/dashboard", "destination": "/api/index" },
+    { "source": "/reports", "destination": "/api/index" },
+    { "source": "/supervisor", "destination": "/api/index" },
+    { "source": "/queue", "destination": "/api/index" },
+    { "source": "/appointments", "destination": "/api/index" },
+    { "source": "/docs", "destination": "/api/index" },
+    { "source": "/statement", "destination": "/api/index" },
+    { "source": "/customs", "destination": "/api/index" },
+    { "source": "/profile", "destination": "/api/index" },
+    { "source": "/robots.txt", "destination": "/api/index" },
+    { "source": "/sitemap.xml", "destination": "/api/index" },
+    { "source": "/lighthouse.json", "destination": "/api/index" }
+  ]
+}
