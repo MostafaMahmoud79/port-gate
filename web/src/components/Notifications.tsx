@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bell } from 'lucide-react';
 import { api } from '../api';
+import { fmtTime } from '../i18n';
 
 type Row = { id: string; kind: string; ref: string; bookingId: string; at: string; read: boolean };
 type T = (k: string, v?: Record<string, string | number>) => string;
@@ -17,7 +18,7 @@ const TARGET: Record<string, 'exceptions' | 'customs' | 'bookings'> = {
 
 // Same clock convention as the rest of the app: 24h, Western digits.
 const fmt = (iso: string) =>
-  new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  fmtTime(iso);
 
 export default function Notifications({
   t, lang, onOpen

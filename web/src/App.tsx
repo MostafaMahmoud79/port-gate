@@ -335,7 +335,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
             ))}
           </Suspense>
         </main>
-        <footer className="pg-foot">{t('app.demoNote')}</footer>
+        <footer className="pg-foot">{t('app.demoNote')} · {t('common.tz')}</footer>
       </div>
     );
   })();

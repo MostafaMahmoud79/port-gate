@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { api, ImportFile, ImportPreview, Lang } from '../api';
 import { useMeta, useToast } from '../components/ui';
+import { fmtDateTime } from '../i18n';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 
@@ -30,14 +31,7 @@ async function readSheet(file: File): Promise<ImportFile> {
   return { headers, rows };
 }
 
-const fmtWhen = (iso: string | null, lang: Lang) => {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB', {
-    day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
-  });
-};
+const fmtWhen = (iso: string | null, lang: Lang) => (iso ? fmtDateTime(iso, lang) : '—');
 
 export default function Import({ t, lang, bump, onGoBookings }: {
   t: T; lang: Lang; bump: () => void; onGoBookings: () => void;

@@ -158,7 +158,7 @@ export default function MapScreen({ t, lang, tick }: { t: T; lang: Lang; tick: n
       <div className="pg-page-head">
         <div>
           <h1 className="pg-page-title">{t('map.title')}</h1>
-          <p className="pg-page-sub">{t('map.sub')} · {at ? fmtTime(at) : ''}</p>
+          <p className="pg-page-sub">{t('map.sub')} · {at ? fmtTime(at) : ''} · {t('common.tz')}</p>
         </div>
         <div className="pg-kpi" style={{ minWidth: 150 }}>
           <div className="pg-kpi-label">{t('map.onMap')}</div>
