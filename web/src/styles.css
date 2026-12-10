@@ -928,3 +928,12 @@ body.pg-modal-open { overflow: hidden; }
   .pg-brand-name { font-size: 14px; }
   .pg-lang button { padding: 6px 8px; }
 }
+
+/* At 320 the brand text is what pushes the row past the edge, so the mark
+   carries it alone and the controls keep their full tap size. */
+@media (max-width: 360px) {
+  .pg-brand-text { display: none; }
+  .pg-topbar-inner { gap: 6px; }
+  .pg-topbar-side { gap: 6px; }
+  .pg-topbar-inner { padding-inline: 8px; }
+}
