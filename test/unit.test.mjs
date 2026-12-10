@@ -111,3 +111,70 @@ test('a customs file cannot be released with an outstanding document', () => {
   assert.equal(standing(file).released, true);
   assert.equal(releaseFile(file, 'supervisor').error, 'already_released');
 });
+
+// ---- spreadsheet import ----
+import { mapColumns, validateRows, isValidContainer, isValidPlate, parseArrival, parseWeight } from '../server/import.js';
+
+const importHeader = ['Reference', 'Plate', 'Container', 'Company', 'Driver', 'Phone', 'Weight (kg)', 'Arrival', 'Gate', 'Cargo'];
+const importRow = ['BK-2001', 'ر س ص 9928', 'MSCU4183729', 'الإسكندرية لتداول الحاويات', 'محمود عبد الرحمن', '0100', '22,000', '11/12/2026 09:30', 'G2', 'حاويات'];
+
+test('container numbers are checked with the ISO 6346 check digit', () => {
+  assert.equal(isValidContainer('MSCU4183729'), true);
+  assert.equal(isValidContainer('mscu 4183729'), true);
+  assert.equal(isValidContainer('MSCU4183728'), false);
+  assert.equal(isValidContainer('ABC'), false);
+});
+
+test('plates need letters and digits in any order', () => {
+  assert.equal(isValidPlate('ر س ص 9928'), true);
+  assert.equal(isValidPlate('ABC 1234'), true);
+  assert.equal(isValidPlate('1234'), false);
+  assert.equal(isValidPlate(''), false);
+});
+
+test('import accepts day-first and ISO dates and rejects impossible ones', () => {
+  assert.equal(parseArrival('11/12/2026 09:30').getMonth(), 11);
+  assert.equal(parseArrival('2026-12-11').getDate(), 11);
+  assert.equal(parseArrival('31/02/2026'), null);
+  assert.equal(parseArrival('not a date'), null);
+});
+
+test('weight cells may carry separators and Arabic digits', () => {
+  assert.equal(parseWeight('22,000'), 22000);
+  assert.equal(parseWeight('٢٢٠٠٠'), 22000);
+  assert.equal(parseWeight('0'), null);
+  assert.equal(parseWeight('heavy'), null);
+});
+
+test('column mapping accepts English and Arabic headers and names the missing ones', () => {
+  assert.deepEqual(mapColumns(importHeader).missing, []);
+  const arabic = mapColumns(['رقم الحجز', 'النمرة', 'رقم الحاوية', 'الشركة', 'السائق', 'الوزن', 'الوصول']);
+  assert.deepEqual(arabic.missing, []);
+  assert.equal(arabic.columns.ref, 0);
+  const short = mapColumns(['Reference', 'Plate', 'Notes']);
+  assert.deepEqual(short.missing.sort(), ['arrival', 'company', 'container', 'driver', 'weightKg']);
+  assert.equal(short.unknown[0].header, 'Notes');
+});
+
+test('a clean row imports, duplicates and bad values are refused with a reason', () => {
+  const { columns } = mapColumns(importHeader);
+  const rows = [
+    importRow,
+    [...importRow],                                        // same reference again
+    ['BK-1182', 'س ط ص 4521', 'MSCU4183729', 'شركة', 'سائق', '', '0', '2026-12-11', 'G9', ''],
+    ['BK-3001', '12', 'BAD', '', '', '', 'x', 'nope', 'G1', '']
+  ];
+  const out = validateRows(rows, columns, { existingRefs: ['BK-1182'] });
+  assert.equal(out[0].status, 'ok');
+  assert.equal(out[0].data.weightKg, 22000);
+  assert.deepEqual(out[1].errors.map((e) => e.code), ['ref_duplicate_file', 'row_duplicate_file']);
+  assert.equal(out[2].status, 'error');
+  assert.ok(out[2].errors.map((e) => e.code).includes('ref_duplicate_existing'));
+  assert.ok(out[2].errors.map((e) => e.code).includes('weight_bad'));
+  assert.equal(out[2].data.gate, 'G1');
+  assert.ok(out[2].notes.map((n) => n.code).includes('gate_unknown'));
+  const codes = out[3].errors.map((e) => e.code);
+  for (const c of ['plate_bad', 'container_bad', 'company_missing', 'driver_missing', 'weight_bad', 'date_bad']) {
+    assert.ok(codes.includes(c), c);
+  }
+});
