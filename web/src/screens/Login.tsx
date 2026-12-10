@@ -118,7 +118,10 @@ export default function Login({ t, lang, setLang, onLogin }: {
             <div className="pg-demo-title">{t('login.demo')}</div>
             {(['guard', 'supervisor', 'manager'] as const).map((role) => (
               <div className="pg-demo-row" key={role}>
-                <span>{t('role.' + role)} <code dir="ltr">{role}@portgate.demo</code> <code>gate2026</code></span>
+                <span className="pg-demo-who">
+                  <span>{t('role.' + role)}</span>
+                  <span className="pg-demo-creds"><code>{role}@portgate.demo</code><code>gate2026</code></span>
+                </span>
                 <button type="button" className="pg-demo-use" onClick={() => use(role + '@portgate.demo')} disabled={busy}>
                   {t('login.submit')}
                 </button>
