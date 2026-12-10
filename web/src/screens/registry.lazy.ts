@@ -16,7 +16,10 @@ export const SCREEN_IMPORTS: Record<string, () => Promise<unknown>> = {
   map: () => import('./Map')
 };
 
-export const Login = lazy(() => import('./Login'));
+// The sign-in screen is server-rendered, so it is imported eagerly: a lazy
+// chunk cannot be adopted during hydration and React falls back to a full
+// client render (error #421) on the first paint.
+export { default as Login } from './Login';
 export const Bookings = lazy(() => import('./Bookings'));
 export const CheckIn = lazy(() => import('./CheckIn'));
 export const Supervisor = lazy(() => import('./Supervisor'));
