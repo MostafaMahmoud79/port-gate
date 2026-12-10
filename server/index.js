@@ -1192,6 +1192,7 @@ const ROUTE_HINTS = {
   '/checkin': { chunk: 'CheckIn', api: ['/api/auth/me'] },
   '/bookings': { chunk: 'Bookings', api: ['/api/auth/me'] },
   '/customs': { chunk: 'Customs', api: ['/api/auth/me'] },
+  '/import': { chunk: 'Import', api: ['/api/auth/me'] },
   '/exceptions': { chunk: 'Supervisor', api: ['/api/auth/me'] },
   '/reports': { chunk: 'Reports', api: ['/api/auth/me'] },
   '/queue': { chunk: 'Queue', api: ['/api/auth/me'] },
@@ -1283,7 +1284,7 @@ function pageShell({ title, description, robots = 'noindex, nofollow', canonical
 }
 
 const APP_PATHS = new Set(['/', '/login', '/bookings', '/checkin', '/dashboard', '/reports',
-  '/supervisor', '/queue', '/appointments', '/docs', '/statement', '/customs', '/profile']);
+  '/supervisor', '/queue', '/appointments', '/docs', '/statement', '/customs', '/profile', '/import']);
 
 app.use(express.static(dist, {
   index: false,
