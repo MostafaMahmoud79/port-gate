@@ -781,3 +781,8 @@ body.pg-modal-open { overflow: hidden; }
 .pg-import-done .pg-card-title { margin-block-end: 4px; }
 .pg-import-refs { font-size: 12.5px; color: var(--ink-2); margin: 8px 0 14px; overflow-wrap: anywhere; }
 .pg-import-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.pg-import-cols-list { display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: 4px; }
+.pg-import-col {
+  font-family: var(--mono); font-size: 11.5px; background: #eef2f7; color: #24425f;
+  border-radius: 6px; padding: 2px 7px; white-space: nowrap;
+}
