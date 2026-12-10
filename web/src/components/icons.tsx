@@ -1,6 +1,6 @@
 import {
   AlertTriangle, BarChart3, CalendarClock, CheckCircle2, ClipboardList, Clock,
-  FileCheck2, FileSpreadsheet, LayoutDashboard, ListOrdered, ScanLine, Truck,
+  FileCheck2, FileSpreadsheet, LayoutDashboard, ListOrdered, Map as MapIcon, ScanLine, Truck,
   UserRound, XCircle
 } from 'lucide-react';
 
@@ -15,6 +15,7 @@ export const NAV_ICONS: Record<string, typeof Truck> = {
   queue: ListOrdered,
   customs: FileCheck2,
   import: FileSpreadsheet,
+  map: MapIcon,
   profile: UserRound
 };
 

@@ -69,6 +69,10 @@
       "destination": "/api/index"
     },
     {
+      "source": "/map",
+      "destination": "/api/index"
+    },
+    {
       "source": "/profile",
       "destination": "/api/index"
     },
@@ -83,6 +87,26 @@
     {
       "source": "/lighthouse.json",
       "destination": "/api/index"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "source": "/manifest.webmanifest",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
     }
   ]
 }

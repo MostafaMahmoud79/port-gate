@@ -16,3 +16,4 @@ export const NotFound = lazy(() => import('./NotFound'));
 export const Customs = lazy(() => import('./Customs'));
 export const Profile = lazy(() => import('./Profile'));
 export const Import = lazy(() => import('./Import'));
+export const GateMap = lazy(() => import('./Map'));

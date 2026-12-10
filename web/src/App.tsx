@@ -7,18 +7,19 @@ import { Boot } from './boot';
 import { Skeleton, ToastProvider } from './components/ui';
 import Notifications from './components/Notifications';
 
-import { Login, Bookings, CheckIn, Supervisor, Dashboard, Appointments, Queue, Docs, Pass, Status, Statement, Reports, NotFound, Customs, Profile, Import } from './screens/registry';
+import { Login, Bookings, CheckIn, Supervisor, Dashboard, Appointments, Queue, Docs, Pass, Status, Statement, Reports, NotFound, Customs, Profile, Import, GateMap } from './screens/registry';
+import { InstallButton, InstallCard, OfflineBanner } from './components/Pwa';
 
-type Route = 'bookings' | 'checkin' | 'exceptions' | 'reports' | 'dashboard' | 'appointments' | 'queue' | 'customs' | 'profile' | 'import';
+type Route = 'bookings' | 'checkin' | 'exceptions' | 'reports' | 'dashboard' | 'appointments' | 'queue' | 'customs' | 'profile' | 'import' | 'map';
 
 const NAV: Record<string, Route[]> = {
-  guard: ['bookings', 'queue', 'appointments', 'checkin', 'profile'],
-  supervisor: ['customs', 'exceptions', 'bookings', 'import', 'queue', 'appointments', 'reports', 'profile'],
-  manager: ['dashboard', 'customs', 'bookings', 'import', 'queue', 'appointments', 'reports', 'profile']
+  guard: ['bookings', 'map', 'queue', 'appointments', 'checkin', 'profile'],
+  supervisor: ['customs', 'exceptions', 'bookings', 'import', 'map', 'queue', 'appointments', 'reports', 'profile'],
+  manager: ['dashboard', 'customs', 'bookings', 'import', 'map', 'queue', 'appointments', 'reports', 'profile']
 };
 
 const APP_PATHS = ['/', '/login', '/bookings', '/checkin', '/dashboard', '/reports',
-  '/supervisor', '/queue', '/appointments', '/docs', '/statement', '/customs', '/profile', '/import'];
+  '/supervisor', '/queue', '/appointments', '/docs', '/statement', '/customs', '/profile', '/import', '/map'];
 
 const Boot = () => (
   <div className="pg-boot">
@@ -39,7 +40,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
     const map: Record<string, Route> = {
       bookings: 'bookings', checkin: 'checkin', exceptions: 'exceptions', supervisor: 'exceptions',
       reports: 'reports', dashboard: 'dashboard', appointments: 'appointments', queue: 'queue', customs: 'customs',
-      profile: 'profile', import: 'import'
+      profile: 'profile', import: 'import', map: 'map'
     };
     return map[seg] ?? 'bookings';
   });
@@ -141,6 +142,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
 
     return (
       <div className="pg-shell">
+        <OfflineBanner t={t} />
         <header className="pg-topbar">
           <div className="pg-topbar-inner">
             <div className="pg-brand">
@@ -169,6 +171,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
             </nav>
 
             <div className="pg-topbar-side">
+              <InstallButton t={t} />
               <Notifications
                 t={t}
                 lang={lang}
@@ -213,14 +216,18 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
           {shown === 'import' && (
             <Import t={t} lang={lang} bump={bump} onGoBookings={() => setRoute('bookings')} />
           )}
+          {shown === 'map' && <GateMap t={t} lang={lang} tick={tick} />}
           {shown === 'profile' && (
-            <Profile
-              t={t}
-              lang={lang}
-              setLang={setLang}
-              user={user}
-              onSaved={(p) => { setUser({ ...user, name: p.name }); }}
-            />
+            <>
+              <Profile
+                t={t}
+                lang={lang}
+                setLang={setLang}
+                user={user}
+                onSaved={(p) => { setUser({ ...user, name: p.name }); }}
+              />
+              <InstallCard t={t} />
+            </>
           )}
         </main>
         <footer className="pg-foot">{t('app.demoNote')}</footer>
