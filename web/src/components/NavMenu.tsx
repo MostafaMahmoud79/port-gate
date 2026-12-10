@@ -143,7 +143,7 @@ export default function NavMenu({ t, items, more, current, onSelect, lang, setLa
                 <div className="pg-avatar pg-avatar-sm" aria-hidden>{user.name.slice(0, 1)}</div>
                 <div className="pg-sheet-user-text">
                   <span className="pg-sheet-user-name">{user.name}</span>
-                  <span className="pg-sheet-user-role">{user.role}</span>
+                  {user.role !== user.name ? <span className="pg-sheet-user-role">{user.role}</span> : null}
                 </div>
               </div>
 
