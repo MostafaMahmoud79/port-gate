@@ -283,46 +283,19 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
               </div>
             </div>
 
-            <nav className="pg-nav" aria-label={t('nav.label')}>
-              {primary.map((r) => {
-                const Icon = NAV_ICONS[r];
-                return (
-                  <button
-                    key={r}
-                    aria-current={shown === r ? 'page' : undefined}
-                    onClick={() => go(r)}
-                  >
-                    {Icon ? <Icon className="pg-icon" size={16} strokeWidth={1.9} aria-hidden="true" /> : null}
-                    {t('nav.' + r)}
-                    {r === 'exceptions' && pending > 0 && <span className="pg-nav-count">{pending}</span>}
-                  </button>
-                );
-              })}
-            </nav>
-
-            <div className="pg-topbar-side">
-              <InstallButton t={t} />
-              <NavMenu t={t} items={menuItems} current={shown} onSelect={(r) => go(r as Route)} />
-              <Notifications
+            <div className="pg-topbar-actions">
+              <NavMenu
                 t={t}
+                items={primary.map((r) => ({ route: r as string, label: t('nav.' + r), badge: r === 'exceptions' ? pending : 0 }))}
+                more={menuItems.filter((m) => !primary.includes(m.route as Route))}
+                current={shown}
+                onSelect={(r) => go(r as Route)}
                 lang={lang}
-                onOpen={(r) => go(r as Route)}
+                setLang={setLang}
+                notifications={<Notifications t={t} lang={lang} onOpen={(r) => go(r as Route)} />}
+                user={{ name: user.name[lang], role: t('role.' + user.role) }}
+                onLogout={logout}
               />
-              <div className="pg-lang" role="group" aria-label={t('lang.label')}>
-                <button aria-pressed={lang === 'ar'} onClick={() => setLang('ar')}>العربية</button>
-                <button aria-pressed={lang === 'en'} onClick={() => setLang('en')}>EN</button>
-              </div>
-              <div className="pg-user">
-                <div className="pg-avatar pg-avatar-sm" aria-hidden>
-                  {(user as any).avatar ? <img src={(user as any).avatar} alt="" /> : <span>{user.name[lang].slice(0, 1)}</span>}
-                </div>
-                <div className="pg-user-name">{user.name[lang]}</div>
-                <div className="pg-user-role">{t('role.' + user.role)}</div>
-              </div>
-              <button className="pg-btn pg-btn-sm" onClick={logout}>
-                <LogOut className="pg-icon pg-flip-rtl" size={15} strokeWidth={2} aria-hidden="true" />
-                {t('nav.logout')}
-              </button>
             </div>
           </div>
         </header>

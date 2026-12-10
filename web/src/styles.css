@@ -947,3 +947,19 @@ body.pg-modal-open { overflow: hidden; }
 
 
 
+
+/* Header is one compact row: brand and the menu button. Everything else the
+   user needs (screens, language, notifications, account, sign out) lives in
+   the sheet the button opens. */
+.pg-topbar-inner { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pg-topbar-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.pg-sheet-more { border-block-start: 1px solid var(--line-2); margin-block-start: 4px; padding-block-start: 8px; display: grid; gap: 6px; }
+.pg-sheet-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 4px; }
+.pg-sheet-row-label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.pg-sheet-row-notif .pg-notif { margin-inline-start: auto; }
+.pg-sheet-row-notif .pg-bell { width: auto; }
+.pg-sheet-user { display: flex; align-items: center; gap: 10px; padding: 6px 4px; }
+.pg-sheet-user-text { display: flex; flex-direction: column; min-width: 0; }
+.pg-sheet-user-name { font-weight: 600; font-size: 13.5px; }
+.pg-sheet-user-role { font-size: 12px; color: var(--muted); }
+.pg-sheet-logout { width: 100%; justify-content: center; margin-block-start: 2px; }
