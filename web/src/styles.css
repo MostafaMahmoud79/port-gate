@@ -872,3 +872,59 @@ body.pg-modal-open { overflow: hidden; }
   .pg-install-label { display: none; }
   .pg-install-btn { padding: 6px 8px; }
 }
+
+
+/* ---------- one-row header and the screen menu ---------- */
+.pg-icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: 9px; flex: 0 0 auto;
+  background: #fff; border: 1px solid #dde3ea; color: #24425f; cursor: pointer;
+}
+.pg-icon-btn:hover { border-color: #b9c6d4; color: #0f2b46; }
+.pg-icon-btn:focus-visible { outline: 2px solid #1b6fb3; outline-offset: 2px; }
+.pg-menu-btn[aria-expanded="true"] { background: #0f2b46; border-color: #0f2b46; color: #fff; }
+
+.pg-sheet-backdrop { position: fixed; inset: 0; background: rgba(15, 43, 70, 0.42); z-index: 60; animation: pg-fade 0.14s ease-out; }
+.pg-sheet {
+  position: fixed; z-index: 61; inset-block: 0; inset-inline-end: 0;
+  width: min(320px, 88vw); background: #fff;
+  box-shadow: -8px 0 28px rgba(15, 43, 70, 0.18);
+  display: flex; flex-direction: column; padding: 10px;
+  animation: pg-slide 0.16s ease-out;
+}
+[dir="rtl"] .pg-sheet { box-shadow: 8px 0 28px rgba(15, 43, 70, 0.18); animation-name: pg-slide-rtl; }
+@keyframes pg-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pg-slide { from { transform: translateX(16px); opacity: 0.5; } to { transform: none; opacity: 1; } }
+@keyframes pg-slide-rtl { from { transform: translateX(-16px); opacity: 0.5; } to { transform: none; opacity: 1; } }
+.pg-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 10px; border-bottom: 1px solid #eef1f5; }
+.pg-sheet-title { font-weight: 600; color: #0f2b46; font-size: 14px; }
+.pg-sheet-list { display: grid; gap: 2px; padding: 8px 0; overflow-y: auto; }
+.pg-sheet-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 10px;
+  border: 0; background: none; border-radius: 9px; font: inherit; font-size: 14px;
+  color: #24425f; text-align: start; cursor: pointer;
+}
+.pg-sheet-item:hover { background: #f4f7fa; }
+.pg-sheet-item:focus-visible { outline: 2px solid #1b6fb3; outline-offset: -2px; }
+.pg-sheet-item.is-on { background: #eaf2fa; color: #0f2b46; font-weight: 600; }
+.pg-sheet-label { flex: 1 1 auto; }
+.pg-sheet-check { color: #1b6fb3; flex: 0 0 auto; }
+.pg-sheet-item .pg-nav-count { position: static; }
+
+/* A screen that is mounted but not on show must not take up space. */
+.pg-screen[hidden] { display: none !important; }
+
+/* One compact header row on a phone: brand, menu, bell, language, sign out. */
+@media (max-width: 860px) {
+  .pg-topbar-inner { flex-wrap: nowrap; gap: 8px; align-items: center; }
+  .pg-nav { display: none; }
+  .pg-brand-sub { display: none; }
+  .pg-install-btn { display: none; }
+  .pg-user { display: none; }
+  .pg-topbar-side { flex-wrap: nowrap; gap: 8px; }
+}
+@media (max-width: 420px) {
+  .pg-icon-btn { width: 34px; height: 34px; }
+  .pg-brand-name { font-size: 14px; }
+  .pg-lang button { padding: 6px 8px; }
+}

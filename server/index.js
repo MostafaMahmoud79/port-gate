@@ -1291,6 +1291,7 @@ app.use(express.static(dist, {
   index: false,
   setHeaders(res, filePath) {
     if (/\/assets\//.test(filePath)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    else if (/\/fonts\//.test(filePath)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     else if (/\/(sw\.js|manifest\.webmanifest|offline\.html)$/.test(filePath)) res.setHeader('Cache-Control', 'no-cache');
     else res.setHeader('Cache-Control', 'public, max-age=3600');
   }

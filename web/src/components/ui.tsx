@@ -113,8 +113,13 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
 }
 
 /* ---------- per-screen title, description and Open Graph tags ---------- */
+// Screens stay mounted once opened, so only the visible one may own the title.
+export const ScreenActive = createContext(true);
+
 export function useMeta({ title, description }: { title: string; description: string }) {
+  const active = useContext(ScreenActive);
   useEffect(() => {
+    if (!active) return;
     document.title = title;
     const set = (selector: string, attr: 'name' | 'property', key: string, value: string) => {
       let el = document.head.querySelector<HTMLMetaElement>(selector);
@@ -128,5 +133,5 @@ export function useMeta({ title, description }: { title: string; description: st
     set('meta[name="description"]', 'name', 'description', description);
     set('meta[property="og:title"]', 'property', 'og:title', title);
     set('meta[property="og:description"]', 'property', 'og:description', description);
-  }, [title, description]);
+  }, [title, description, active]);
 }

@@ -70,7 +70,7 @@ export default function Supervisor({ t, lang, tick, bump }: { t: T; lang: Lang; 
         </div>
       </div>
 
-      {loading && <div className="pg-card"><div className="pg-empty">{t('common.loading')}</div></div>}
+      {loading && rows.length === 0 && <div className="pg-card"><div className="pg-empty">{t('common.loading')}</div></div>}
       {!loading && rows.length === 0 && <div className="pg-card"><div className="pg-empty">{t('sup.empty')}</div></div>}
 
       {rows.map((b) => {

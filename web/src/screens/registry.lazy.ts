@@ -1,5 +1,21 @@
 import { lazy } from 'react';
 
+// Same specifiers as the lazy() calls below, so a prefetch warms the exact chunk
+// the screen will ask for.
+export const SCREEN_IMPORTS: Record<string, () => Promise<unknown>> = {
+  bookings: () => import('./Bookings'),
+  checkin: () => import('./CheckIn'),
+  exceptions: () => import('./Supervisor'),
+  dashboard: () => import('./Dashboard'),
+  appointments: () => import('./Appointments'),
+  queue: () => import('./Queue'),
+  reports: () => import('./Reports'),
+  customs: () => import('./Customs'),
+  profile: () => import('./Profile'),
+  import: () => import('./Import'),
+  map: () => import('./Map')
+};
+
 export const Login = lazy(() => import('./Login'));
 export const Bookings = lazy(() => import('./Bookings'));
 export const CheckIn = lazy(() => import('./CheckIn'));
