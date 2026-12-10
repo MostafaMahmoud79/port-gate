@@ -92,6 +92,16 @@ export function parseArrival(v) {
   const s = String(v == null ? '' : v).trim()
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
   if (!s) return null;
+  // A spreadsheet saved by Excel can hand the date over as its serial number
+  // (days since 1899-12-30), sometimes as text. Treat a number in the range a
+  // real booking date falls in as a serial, not as a year.
+  if (/^\d{5}(\.\d+)?$/.test(s)) {
+    const serial = Number(s);
+    if (serial > 20000 && serial < 60000) {
+      const d = new Date(Math.round((serial - 25569) * 86400 * 1000));
+      return Number.isNaN(d.getTime()) ? null : d;
+    }
+  }
   const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/);
   if (iso) {
     const d = new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]),
