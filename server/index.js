@@ -1182,11 +1182,19 @@ const dist = path.join(__dirname, '..', 'dist');
 const shellPath = path.join(dist, 'index.html');
 let shell = fs.existsSync(shellPath) ? fs.readFileSync(shellPath, 'utf8') : '<!doctype html><html><body><div id="root"></div></body></html>';
 
-// Inline the stylesheet: one less render-blocking request before first paint.
+// First paint only needs the shell and the sign-in card, so that slice of the
+// stylesheet is inlined and the rest of the app CSS is fetched without
+// blocking paint. A missing critical.css falls back to inlining everything.
 try {
   const assetsDir = path.join(dist, 'assets');
   const cssName = fs.readdirSync(assetsDir).find((f) => f.endsWith('.css'));
-  if (cssName) {
+  const critPath = path.join(dist, 'critical.css');
+  if (cssName && fs.existsSync(critPath)) {
+    const crit = fs.readFileSync(critPath, 'utf8');
+    const rest = '<link rel="stylesheet" href="/assets/' + cssName + '" media="print" onload="this.media=\'all\'" />'
+      + '<noscript><link rel="stylesheet" href="/assets/' + cssName + '" /></noscript>';
+    shell = shell.replace(/<link rel="stylesheet"[^>]*>/, '<style>' + crit + '</style>' + rest);
+  } else if (cssName) {
     const css = fs.readFileSync(path.join(assetsDir, cssName), 'utf8');
     shell = shell.replace(/<link rel="stylesheet"[^>]*>/, '<style>' + css + '</style>');
   }
