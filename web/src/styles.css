@@ -735,3 +735,16 @@ body.pg-modal-open { overflow: hidden; }
   .pg-demo-creds { display: flex; flex-wrap: wrap; white-space: normal; row-gap: 4px; }
   .pg-demo-row code { max-width: 100%; }
 }
+
+/* The nav is a scroller on phones. Fade its far edge so a tab that continues
+   past the screen reads as "swipe for more" instead of a word cut in half. */
+@media (max-width: 640px) {
+  [dir="rtl"] .pg-nav {
+    -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 18px), transparent 100%);
+    mask-image: linear-gradient(to left, #000 calc(100% - 18px), transparent 100%);
+  }
+  [dir="ltr"] .pg-nav {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent 100%);
+  }
+}
