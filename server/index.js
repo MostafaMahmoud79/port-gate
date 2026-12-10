@@ -702,9 +702,17 @@ function shiftNumbers() {
   return { bookings, checkins, permitted, withPermit, permitMinutes, avg, reasonRows };
 }
 
+// Hour buckets are Cairo hours: the server runs in UTC, so getHours() would be
+// three hours off in summer and two in winter.
+const cairoHour = (iso) => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 0;
+  return Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Africa/Cairo' }).format(d));
+};
+
 app.get('/api/reports', auth('supervisor', 'manager'), (req, res) => {
   const { bookings, permitted, withPermit, permitMinutes, avg, reasonRows } = shiftNumbers();
-  const hours = [...new Set(bookings.map((b) => new Date(b.expectedArrival).getHours()))].sort((a, b) => a - b);
+  const hours = [...new Set(bookings.map((b) => cairoHour(b.expectedArrival)))].sort((a, b) => a - b);
   res.json({
     expectedToday: bookings.length,
     enteredToday: permitted.length,
@@ -716,8 +724,8 @@ app.get('/api/reports', auth('supervisor', 'manager'), (req, res) => {
     reasonRows,
     byHour: hours.map((h) => ({
       hour: h,
-      entered: withPermit.filter((c) => new Date(c.permitAt).getHours() === h).length,
-      expected: bookings.filter((b) => new Date(b.expectedArrival).getHours() === h).length
+      entered: withPermit.filter((c) => cairoHour(c.permitAt) === h).length,
+      expected: bookings.filter((b) => cairoHour(b.expectedArrival) === h).length
     })),
     generatedAt: new Date().toISOString()
   });
@@ -748,7 +756,7 @@ function dashboardPayload() {
     }
   }
 
-  const hours = [...new Set(bookings.map((b) => new Date(b.expectedArrival).getHours()))].sort((a, b) => a - b);
+  const hours = [...new Set(bookings.map((b) => cairoHour(b.expectedArrival)))].sort((a, b) => a - b);
   return {
     expectedToday: bookings.length,
     enteredToday: permitted.length,
@@ -765,8 +773,8 @@ function dashboardPayload() {
       .sort((a, b) => b.avgDelayMin - a.avgDelayMin || b.late - a.late),
     hourly: hours.map((h) => ({
       hour: h,
-      expected: bookings.filter((b) => new Date(b.expectedArrival).getHours() === h).length,
-      entered: withPermit.filter((c) => new Date(c.permitAt).getHours() === h).length
+      expected: bookings.filter((b) => cairoHour(b.expectedArrival) === h).length,
+      entered: withPermit.filter((c) => cairoHour(c.permitAt) === h).length
     })),
     generatedAt: new Date().toISOString()
   };

@@ -334,6 +334,7 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'common.back': { ar: 'رجوع', en: 'Back' },
   'common.kg': { ar: 'كجم', en: 'kg' },
   'common.gate': { ar: 'بوابة', en: 'Gate' },
+  'common.tz': { ar: 'كل الأوقات بتوقيت القاهرة', en: 'All times are Cairo time' },
   'common.updated': { ar: 'تم التحديث', en: 'Updated' },
   'common.refresh': { ar: 'تحديث', en: 'Refresh' },
   'attach.view': { ar: 'عرض', en: 'View' },
@@ -597,7 +598,56 @@ export function makeT(lang: Lang) {
 export const bi = (v: { ar: string; en: string } | string | undefined, lang: Lang) =>
   !v ? '' : typeof v === 'string' ? v : v[lang];
 
-export const fmtTime = (iso: string) =>
-  new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+// One clock for the whole app: 12-hour, Africa/Cairo, Western digits with an
+// Arabic meridiem in Arabic and AM/PM in English. Nothing formats a time on its own.
+export const TZ = 'Africa/Cairo';
+export const TZ_LABEL = { ar: 'بتوقيت القاهرة', en: 'Cairo time' };
+
+const activeLang = (): Lang => {
+  if (typeof document !== 'undefined') {
+    const l = document.documentElement.lang;
+    if (l === 'ar' || l === 'en') return l;
+  }
+  if (typeof localStorage !== 'undefined') {
+    const l = localStorage.getItem('pg_lang');
+    if (l === 'ar' || l === 'en') return l;
+  }
+  return 'ar';
+};
+
+const hhmm = (d: Date) => {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    hour: 'numeric', minute: '2-digit', hour12: true, timeZone: TZ
+  }).formatToParts(d);
+  const pick = (type: string) => (parts.find((x) => x.type === type) || {}).value || '';
+  return { h: pick('hour'), m: pick('minute'), pm: pick('dayPeriod').toUpperCase() === 'PM' };
+};
+
+export const fmtTime = (iso: string, lang?: Lang) => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  const { h, m, pm } = hhmm(d);
+  const L = lang || activeLang();
+  return L === 'en' ? h + ':' + m + ' ' + (pm ? 'PM' : 'AM') : h + ':' + m + ' ' + (pm ? 'م' : 'ص');
+};
+
+export const fmtDate = (iso: string, lang?: Lang) => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return new Intl.DateTimeFormat((lang || activeLang()) === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
+    day: '2-digit', month: '2-digit', year: 'numeric', timeZone: TZ
+  }).format(d);
+};
+
+export const fmtDateTime = (iso: string, lang?: Lang) => fmtDate(iso, lang) + ' · ' + fmtTime(iso, lang);
+
+// The hour buckets on the reports screen are Cairo hours, labelled the same way.
+export const fmtHour = (hour: number, lang?: Lang) => {
+  const h24 = ((hour % 24) + 24) % 24;
+  const h = h24 % 12 === 0 ? 12 : h24 % 12;
+  const pm = h24 >= 12;
+  const L = lang || activeLang();
+  return L === 'en' ? h + ':00 ' + (pm ? 'PM' : 'AM') : h + ':00 ' + (pm ? 'م' : 'ص');
+};
 
 export const fmtNum = (n: number) => n.toLocaleString('en-US');

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, Lang } from '../api';
-import { fmtTime } from '../i18n';
+import { fmtHour, fmtTime } from '../i18n';
 import Tabs from '../components/Tabs';
 import { ErrorState, Skeleton, useMeta } from '../components/ui';
 
@@ -96,7 +96,7 @@ export default function Reports({ t, lang, tick }: { t: T; lang: Lang; tick: num
                         <div className="pg-bars">
                           {data.byHour.map((h) => (
                             <div className="pg-bar-row" key={h.hour}>
-                              <span className="pg-bar-hour">{String(h.hour).padStart(2, '0')}:00</span>
+                              <span className="pg-bar-hour">{fmtHour(h.hour, lang)}</span>
                               <div className="pg-bar-track">
                                 <div className="pg-bar pg-bar-entered" style={{ width: (h.entered / maxBar) * 100 + '%' }} title={String(h.entered)} />
                                 <div className="pg-bar pg-bar-expected" style={{ width: (h.expected / maxBar) * 100 + '%' }} title={String(h.expected)} />
