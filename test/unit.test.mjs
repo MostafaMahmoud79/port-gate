@@ -178,3 +178,9 @@ test('a clean row imports, duplicates and bad values are refused with a reason',
     assert.ok(codes.includes(c), c);
   }
 });
+
+test('a header row saved with a byte-order mark still maps its columns', () => {
+  const { columns, missing } = mapColumns(['\uFEFFReference', 'Plate', 'Container', 'Company', 'Driver', 'Weight (kg)', 'Arrival']);
+  assert.deepEqual(missing, []);
+  assert.equal(columns.ref, 0);
+});

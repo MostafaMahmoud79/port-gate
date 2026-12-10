@@ -20,6 +20,7 @@ export const FIELDS = {
 const REQUIRED = ['ref', 'plate', 'container', 'company', 'driver', 'weightKg', 'arrival'];
 
 const fold = (v) => String(v == null ? '' : v)
+  .replace(/\uFEFF/g, '')
   .replace(/[\u064B-\u065F\u0670]/g, '')
   .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
   .replace(/[\s\u00A0]+/g, ' ').trim().toLowerCase();
