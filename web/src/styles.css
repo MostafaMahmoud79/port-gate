@@ -721,10 +721,17 @@ body.pg-modal-open { overflow: hidden; }
 }
 
 /* Under 420px the signed-in name cannot share the bar with the brand, the
-   bell and the language switch without pushing the page wider, so the bar
-   keeps the three controls and the name lives on the Account screen. */
+   bell, the language switch and the sign-out button without pushing the page
+   wider, so the bar keeps those four controls, the language switch becomes a
+   one-button toggle, and the name lives on the Account screen. */
 @media (max-width: 420px) {
   .pg-user { display: none; }
+  .pg-topbar-side { gap: 6px; }
+  /* The page itself shows which language you are in, so only the other
+     language needs a button. */
+  .pg-lang button[aria-pressed="true"] { display: none; }
+  .pg-lang button { padding: 5px 9px; }
+  .pg-topbar-side > .pg-btn { padding: 6px 9px; font-size: 12px; }
 }
 
 /* Demo sign-in rows: the address and the password stack instead of running
