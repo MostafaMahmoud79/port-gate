@@ -1527,17 +1527,10 @@ app.get('*', (req, res, next) => {
       bootData = { lang, route: 'login', user: null, pending: 0 };
       try { boot = ssr.render(bootData); } catch { bootData = null; }
     }
-    if (ssr && session && p === '/dashboard' && session.role === 'manager') {
-      const { bookings } = store.get();
-      bootData = {
-        lang,
-        route: 'dashboard',
-        user: { username: session.username, role: session.role, name: session.name },
-        pending: bookings.filter((b) => b.status === 'exception').length,
-        dashboard: dashboardPayload()
-      };
-      try { boot = ssr.render(bootData); } catch { bootData = null; }
-    }
+    // The dashboard is not server-rendered: its payload carries values computed
+    // from the clock at render time, so the client's first render could not
+    // match the server markup and React threw a hydration mismatch on every
+    // visit. The sign-in screen stays server-rendered because it is static.
     res.setHeader('X-Robots-Tag', p === '/docs' || p === '/login' ? 'index, follow' : 'noindex, nofollow');
     return res.type('html').send(pageShell({
       title: m.title,
