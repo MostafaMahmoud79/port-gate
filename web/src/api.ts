@@ -67,6 +67,7 @@ export type QueueGate = {
   gate: string;
   waiting: number;
   avgWaitMin: number;
+  current: { ref: string; plate: string; company: Bi; driver: Bi; reason: string | null; standingMin: number } | null;
   trucks: { ref: string; plate: string; company: Bi; status: string; waitMin: number }[];
 };
 

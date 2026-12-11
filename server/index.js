@@ -818,9 +818,13 @@ app.get('/api/dashboard', auth('manager'), (req, res) => {
 });
 
 /* ---------------- live gate queue ---------------- */
+// Live gate board: every lane is listed even when it is idle, with the truck
+// standing at it right now and how long it has been there, so a supervisor can
+// read the gate at a glance instead of adding up rows.
 app.get('/api/queue', auth(...ALL_ROLES), (req, res) => {
   const now = Date.now();
   const buckets = new Map();
+  const standing = new Map();
   for (const b of store.get().bookings) {
     if (b.status !== 'expected' && b.status !== 'exception') continue;
     const from = new Date(b.appointmentWindow?.from || b.expectedArrival).getTime();
@@ -829,14 +833,37 @@ app.get('/api/queue', auth(...ALL_ROLES), (req, res) => {
     if (!buckets.has(b.gate)) buckets.set(b.gate, []);
     buckets.get(b.gate).push({ ref: b.ref, plate: b.plate, company: b.company, status: b.status, waitMin });
   }
-  const gates = [...buckets.entries()]
-    .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([gate, trucks]) => ({
+  // Trucks that are physically at a gate: checked in, not yet decided.
+  for (const c of store.get().checkins) {
+    if (c.permitAt || c.decision === 'rejected') continue;
+    const b = store.findBooking(c.bookingId);
+    if (!b) continue;
+    const at = new Date(c.at).getTime();
+    const cur = standing.get(b.gate);
+    if (!cur || at > cur.at) {
+      standing.set(b.gate, {
+        ref: b.ref,
+        plate: b.plate,
+        company: b.company,
+        driver: b.driver,
+        reason: c.reason || null,
+        standingMin: Math.max(0, Math.round((now - at) / 60000)),
+        at: at
+      });
+    }
+  }
+  const gates = GATES.map((gate) => {
+    const trucks = (buckets.get(gate) || []).sort((a, b) => b.waitMin - a.waitMin);
+    const cur = standing.get(gate) || null;
+    if (cur) delete cur.at;
+    return {
       gate,
       waiting: trucks.length,
-      avgWaitMin: Math.round(trucks.reduce((a, t) => a + t.waitMin, 0) / trucks.length),
-      trucks: trucks.sort((a, b) => b.waitMin - a.waitMin)
-    }));
+      avgWaitMin: trucks.length ? Math.round(trucks.reduce((a, t) => a + t.waitMin, 0) / trucks.length) : 0,
+      current: cur,
+      trucks
+    };
+  });
   res.json({ gates, totalWaiting: gates.reduce((a, g) => a + g.waiting, 0), generatedAt: new Date().toISOString() });
 });
 

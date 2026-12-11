@@ -15,6 +15,15 @@ export default function Queue({ t, lang, tick }: { t: T; lang: Lang; tick: numbe
 
   useMeta({ title: t('queue.title') + ' — ' + t('app.name'), description: t('queue.sub') });
 
+  // A gate board is only useful if it is current: poll every 15s while the
+  // screen is visible, and say when it last refreshed.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') setNonce((n) => n + 1);
+    }, 15000);
+    return () => window.clearInterval(id);
+  }, []);
+
   useEffect(() => {
     let alive = true;
     setLoading(true);
@@ -65,6 +74,25 @@ export default function Queue({ t, lang, tick }: { t: T; lang: Lang; tick: numbe
               <span className="pg-count">{t('queue.waiting', { n: g.waiting })}</span>
             </div>
             <div className="pg-card-body" style={{ paddingTop: 12 }}>
+              <div className={'pg-lane-current' + (g.current ? '' : ' is-idle')}>
+                {g.current ? (
+                  <>
+                    <div className="pg-lane-now">
+                      <span className="pg-lane-label">{t('queue.atGate')}</span>
+                      <span className="pg-lane-plate pg-mono">{g.current.plate}</span>
+                    </div>
+                    <div className="pg-lane-meta">
+                      <span>{bi(g.current.company, lang)}</span>
+                      <span className="pg-lane-standing">
+                        {t('queue.standing')} <b>{g.current.standingMin}</b> {t('dash.min')}
+                      </span>
+                      {g.current.reason && <span className="pg-chip pg-chip-exception">{t('reason.' + g.current.reason)}</span>}
+                    </div>
+                  </>
+                ) : (
+                  <div className="pg-lane-meta">{t('queue.idle')}</div>
+                )}
+              </div>
               <div className="pg-gate-avg">
                 <span>{t('queue.avgWait')}</span>
                 <b>{g.avgWaitMin} {t('dash.min')}</b>
