@@ -1013,3 +1013,8 @@ body.pg-modal-open { overflow: hidden; }
 .pg-wb-diff { display: grid; gap: 4px; min-width: 120px; }
 .pg-wb-bad { color: var(--danger); font-weight: 600; }
 .pg-inline-bar-bad { background: var(--danger); }
+
+/* Users and roles matrix */
+.pg-matrix-col { text-align: center; }
+.pg-yes { color: var(--ok); font-weight: 700; }
+.pg-no { color: var(--muted); }

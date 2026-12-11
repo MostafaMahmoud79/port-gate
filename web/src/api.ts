@@ -290,6 +290,7 @@ export const api = {
   audit: (limit = 40) => req<{ entries: AuditEntry[]; chain: AuditChain }>('/api/audit' + qs({ limit })),
   registry: () => req<{ rows: any[]; count: number }>('/api/registry'),
   weighbridge: () => req<{ rows: any[]; summary: any; generatedAt: string }>('/api/weighbridge'),
+  users: () => req<{ users: any[]; roles: string[]; capabilities: any[] }>('/api/users'),
   dashboard: () => req<Dashboard>('/api/dashboard'),
   queue: () => req<{ gates: QueueGate[]; totalWaiting: number; generatedAt: string }>('/api/queue'),
   publicTrip: (token: string) => req<{ trip: Trip; expiresInDays: number }>('/api/public/trip/' + encodeURIComponent(token)),

@@ -988,7 +988,46 @@ app.get('/api/trips/:ref/statement', auth(...ALL_ROLES), (req, res) => {
   });
 });
 
-/* ---------------- weighbridge log ----------------
+/* ---------------- users and roles ----------------
+   The matrix is written from the guards on the routes above, so what the screen
+   says a role can do is what the API actually allows, not a separate opinion. */
+const CAPABILITIES = [
+  { key: 'see_bookings', roles: ['guard', 'supervisor', 'manager'] },
+  { key: 'check_in', roles: ['guard'] },
+  { key: 'issue_permit', roles: ['guard'] },
+  { key: 'raise_exception', roles: ['guard'] },
+  { key: 'decide_exception', roles: ['supervisor'] },
+  { key: 'attach_evidence', roles: ['guard', 'supervisor'] },
+  { key: 'import_bookings', roles: ['supervisor', 'manager'] },
+  { key: 'customs_file', roles: ['supervisor', 'manager'] },
+  { key: 'view_reports', roles: ['supervisor', 'manager'] },
+  { key: 'view_audit', roles: ['supervisor', 'manager'] },
+  { key: 'view_dashboard', roles: ['manager'] },
+  { key: 'edit_own_profile', roles: ['guard', 'supervisor', 'manager'] }
+];
+
+app.get('/api/users', auth('manager'), (req, res) => {
+  const lastSeen = new Map();
+  for (const e of audit.list(500)) {
+    if (e.action === 'login_ok' && !lastSeen.has(e.actor)) lastSeen.set(e.actor, e.at);
+  }
+  const users = USERS.map((u) => ({
+    username: u.username,
+    role: u.role,
+    name: u.name,
+    phone: u.phone || null,
+    lastLoginAt: lastSeen.get(u.username) || null
+  }));
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    users,
+    roles: ['guard', 'supervisor', 'manager'],
+    capabilities: CAPABILITIES,
+    generatedAt: new Date().toISOString()
+  });
+});
+
+
    The weight is typed in at check-in from the printed weighbridge ticket; this
    is the log of those captures and how each one drove the gate decision. */
 app.get('/api/weighbridge', auth(...ALL_ROLES), (req, res) => {
@@ -1315,6 +1354,7 @@ const ROUTE_HINTS = {
   '/audit': { chunk: 'Audit', api: ['/api/auth/me'] },
   '/registry': { chunk: 'Registry', api: ['/api/auth/me'] },
   '/weighbridge': { chunk: 'Weighbridge', api: ['/api/auth/me'] },
+  '/users': { chunk: 'Users', api: ['/api/auth/me'] },
   '/exceptions': { chunk: 'Supervisor', api: ['/api/auth/me'] },
   '/reports': { chunk: 'Reports', api: ['/api/auth/me'] },
   '/queue': { chunk: 'Queue', api: ['/api/auth/me'] },
@@ -1371,7 +1411,8 @@ const META = {
   '/login': { title: 'بوابة الميناء — تسجيل الدخول', en: 'Port Gate — sign in', desc: 'تسجيل دخول أمن البوابة والمشرف ومدير التشغيل.' },
   '/audit': { title: 'بوابة الميناء — سجل التدقيق', en: 'Port Gate — audit trail', desc: 'سجل تدقيق مربوط بالهاش لكل حركة على الحجز: الفاعل والوقت والقرار.' },
   '/registry': { title: 'بوابة الميناء — سجل العربيات والسواقين', en: 'Port Gate — vehicle and driver registry', desc: 'كل نمرة عربية شافتها البوابة: السواق والشركة وعدد الزيارات والاستثناءات.' },
-  '/weighbridge': { title: 'بوابة الميناء — سجل الميزان', en: 'Port Gate — weighbridge log', desc: 'أوزان العربيات والحاويات المسجلة على البوابة، والفرق عن الحجز، وقرار البوابة.' }
+  '/weighbridge': { title: 'بوابة الميناء — سجل الميزان', en: 'Port Gate — weighbridge log', desc: 'أوزان العربيات والحاويات المسجلة على البوابة، والفرق عن الحجز، وقرار البوابة.' },
+  '/users': { title: 'بوابة الميناء — المستخدمين والصلاحيات', en: 'Port Gate — users and roles', desc: 'حسابات الوردية وأدوارها، وصلاحيات كل دور زي ما النظام بيفرضها فعلاً.' }
 };
 
 function pageShell({ title, description, robots = 'noindex, nofollow', canonicalPath = '/', base = '', boot = null, lang = 'ar', bootData = null, nonce = '' }) {
@@ -1421,7 +1462,7 @@ function pageShell({ title, description, robots = 'noindex, nofollow', canonical
 }
 
 const APP_PATHS = new Set(['/', '/login', '/bookings', '/checkin', '/dashboard', '/reports',
-  '/supervisor', '/queue', '/appointments', '/docs', '/statement', '/customs', '/profile', '/import', '/map', '/audit', '/registry', '/weighbridge']);
+  '/supervisor', '/queue', '/appointments', '/docs', '/statement', '/customs', '/profile', '/import', '/map', '/audit', '/registry', '/weighbridge', '/users']);
 
 app.use(express.static(dist, {
   index: false,

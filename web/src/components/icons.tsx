@@ -19,6 +19,7 @@ export const NAV_ICONS: Record<string, typeof Truck> = {
   audit: ShieldCheck,
   registry: Truck,
   weighbridge: Scale,
+  users: UserRound,
   profile: UserRound
 };
 
