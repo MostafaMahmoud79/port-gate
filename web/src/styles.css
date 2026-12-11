@@ -1018,3 +1018,9 @@ body.pg-modal-open { overflow: hidden; }
 .pg-matrix-col { text-align: center; }
 .pg-yes { color: var(--ok); font-weight: 700; }
 .pg-no { color: var(--muted); }
+
+/* Latin and numeric values inside Arabic layout: isolate them and set their own
+   direction, so a phone number, plate, container ID or amount can never have
+   its sign or first character flipped to the wrong end by the bidi algorithm. */
+.pg-mono, .pg-num { direction: ltr; unicode-bidi: isolate; }
+.pg-ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }

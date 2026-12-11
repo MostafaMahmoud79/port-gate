@@ -84,7 +84,7 @@ export default function Users({ t, lang, tick }: { t: T; lang: Lang; tick: numbe
                     <td data-label={t('users.name')} className="pg-strong">{bi(u.name, lang)}</td>
                     <td data-label={t('users.email')} className="pg-mono">{u.username}</td>
                     <td data-label={t('users.role')}><span className="pg-chip pg-chip-checked_in">{t('role.' + u.role)}</span></td>
-                    <td data-label={t('users.phone')} className="pg-mono">{u.phone || '—'}</td>
+                    <td data-label={t('users.phone')} className="pg-mono"><span className="pg-ltr">{u.phone || '—'}</span></td>
                     <td data-label={t('users.lastLogin')}>{u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : t('users.never')}</td>
                   </tr>
                 ))}
