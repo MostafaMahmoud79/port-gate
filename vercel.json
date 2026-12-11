@@ -77,6 +77,10 @@
       "destination": "/api/index"
     },
     {
+      "source": "/audit",
+      "destination": "/api/index"
+    },
+    {
       "source": "/robots.txt",
       "destination": "/api/index"
     },
