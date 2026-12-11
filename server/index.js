@@ -825,8 +825,17 @@ app.get('/api/queue', auth(...ALL_ROLES), (req, res) => {
   const now = Date.now();
   const buckets = new Map();
   const standing = new Map();
+  // A truck with an open check-in is physically at the barrier; it is shown
+  // there and must not also appear in the queue behind it, or the lane counts
+  // twice for the same plate.
+  const atBarrier = new Set(
+    store.get().checkins
+      .filter((c) => !c.permitAt && c.decision !== 'rejected')
+      .map((c) => c.bookingId)
+  );
   for (const b of store.get().bookings) {
     if (b.status !== 'expected' && b.status !== 'exception') continue;
+    if (atBarrier.has(b.id)) continue;
     const from = new Date(b.appointmentWindow?.from || b.expectedArrival).getTime();
     if (from > now) continue;
     const waitMin = Math.max(0, Math.round((now - from) / 60000));
@@ -976,6 +985,48 @@ app.get('/api/trips/:ref/statement', auth(...ALL_ROLES), (req, res) => {
       decidedBy: ci.decidedBy,
       issuedAt: new Date().toISOString()
     }
+  });
+});
+
+/* ---------------- weighbridge log ----------------
+   The weight is typed in at check-in from the printed weighbridge ticket; this
+   is the log of those captures and how each one drove the gate decision. */
+app.get('/api/weighbridge', auth(...ALL_ROLES), (req, res) => {
+  const rows = store.get().checkins.map((c) => {
+    const b = store.findBooking(c.bookingId);
+    const w = (c.checks || []).find((k) => k.key === 'weight') || null;
+    return {
+      at: c.at,
+      ref: b ? b.ref : c.bookingId,
+      plate: c.plate,
+      container: c.container,
+      gate: b ? b.gate : null,
+      expectedKg: w ? w.expected : (b ? b.expectedWeightKg : null),
+      actualKg: c.weightKg ?? null,
+      diffKg: w ? w.diffKg : null,
+      diffPct: w ? w.diffPct : null,
+      within: w ? !!w.ok : false,
+      verdict: c.verdict,
+      decision: c.decision,
+      reason: c.reason,
+      by: c.by
+    };
+  }).sort((x, y) => new Date(y.at) - new Date(x.at));
+  const weighed = rows.length;
+  const within = rows.filter((r) => r.within).length;
+  const outside = weighed - within;
+  const pcts = rows.map((r) => Math.abs(r.diffPct || 0));
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    rows,
+    summary: {
+      weighed,
+      within,
+      outside,
+      avgAbsPct: pcts.length ? Math.round((pcts.reduce((a, b) => a + b, 0) / pcts.length) * 1000) / 10 : 0,
+      tolerancePct: WEIGHT_TOLERANCE * 100
+    },
+    generatedAt: new Date().toISOString()
   });
 });
 
@@ -1263,6 +1314,7 @@ const ROUTE_HINTS = {
   '/map': { chunk: 'Map', api: ['/api/auth/me'] },
   '/audit': { chunk: 'Audit', api: ['/api/auth/me'] },
   '/registry': { chunk: 'Registry', api: ['/api/auth/me'] },
+  '/weighbridge': { chunk: 'Weighbridge', api: ['/api/auth/me'] },
   '/exceptions': { chunk: 'Supervisor', api: ['/api/auth/me'] },
   '/reports': { chunk: 'Reports', api: ['/api/auth/me'] },
   '/queue': { chunk: 'Queue', api: ['/api/auth/me'] },
@@ -1318,7 +1370,8 @@ const META = {
   },
   '/login': { title: 'بوابة الميناء — تسجيل الدخول', en: 'Port Gate — sign in', desc: 'تسجيل دخول أمن البوابة والمشرف ومدير التشغيل.' },
   '/audit': { title: 'بوابة الميناء — سجل التدقيق', en: 'Port Gate — audit trail', desc: 'سجل تدقيق مربوط بالهاش لكل حركة على الحجز: الفاعل والوقت والقرار.' },
-  '/registry': { title: 'بوابة الميناء — سجل العربيات والسواقين', en: 'Port Gate — vehicle and driver registry', desc: 'كل نمرة عربية شافتها البوابة: السواق والشركة وعدد الزيارات والاستثناءات.' }
+  '/registry': { title: 'بوابة الميناء — سجل العربيات والسواقين', en: 'Port Gate — vehicle and driver registry', desc: 'كل نمرة عربية شافتها البوابة: السواق والشركة وعدد الزيارات والاستثناءات.' },
+  '/weighbridge': { title: 'بوابة الميناء — سجل الميزان', en: 'Port Gate — weighbridge log', desc: 'أوزان العربيات والحاويات المسجلة على البوابة، والفرق عن الحجز، وقرار البوابة.' }
 };
 
 function pageShell({ title, description, robots = 'noindex, nofollow', canonicalPath = '/', base = '', boot = null, lang = 'ar', bootData = null, nonce = '' }) {
@@ -1368,7 +1421,7 @@ function pageShell({ title, description, robots = 'noindex, nofollow', canonical
 }
 
 const APP_PATHS = new Set(['/', '/login', '/bookings', '/checkin', '/dashboard', '/reports',
-  '/supervisor', '/queue', '/appointments', '/docs', '/statement', '/customs', '/profile', '/import', '/map', '/audit', '/registry']);
+  '/supervisor', '/queue', '/appointments', '/docs', '/statement', '/customs', '/profile', '/import', '/map', '/audit', '/registry', '/weighbridge']);
 
 app.use(express.static(dist, {
   index: false,

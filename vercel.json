@@ -85,6 +85,10 @@
       "destination": "/api/index"
     },
     {
+      "source": "/weighbridge",
+      "destination": "/api/index"
+    },
+    {
       "source": "/robots.txt",
       "destination": "/api/index"
     },
