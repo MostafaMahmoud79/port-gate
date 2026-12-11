@@ -554,6 +554,38 @@ app.post('/api/exceptions/:bookingId/decision', auth('supervisor'), (req, res) =
 });
 
 /* ---------------- audit trail ---------------- */
+// Master data the gate works from: one row per plate, derived from the
+// bookings it has actually seen, so it can never drift from operations.
+app.get('/api/registry', auth(...ALL_ROLES), (req, res) => {
+  const { bookings } = store.get();
+  const byPlate = new Map();
+  for (const b of bookings) {
+    const row = byPlate.get(b.plate) || {
+      plate: b.plate,
+      driver: b.driver,
+      driverId: b.driverId,
+      company: b.company,
+      visits: 0,
+      exceptions: 0,
+      lastAt: null,
+      lastStatus: null
+    };
+    row.visits += 1;
+    if (b.status === 'exception' || b.status === 'rejected') row.exceptions += 1;
+    const at = b.arrivalExpected || b.createdAt || null;
+    if (at && (!row.lastAt || new Date(at) > new Date(row.lastAt))) {
+      row.lastAt = at;
+      row.lastStatus = b.status;
+      row.driver = b.driver;
+      row.company = b.company;
+    }
+    byPlate.set(b.plate, row);
+  }
+  const rows = [...byPlate.values()].sort((a, b) => b.visits - a.visits || a.plate.localeCompare(b.plate));
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ rows, count: rows.length });
+});
+
 app.get('/api/audit', auth('supervisor', 'manager'), (req, res) => {
   const limit = V.int(req.query.limit ?? 50, { min: 1, max: 200 });
   if (limit === null) return bad(res, 'invalid_limit', 'Limit must be a number between 1 and 200');
@@ -1203,6 +1235,7 @@ const ROUTE_HINTS = {
   '/import': { chunk: 'Import', api: ['/api/auth/me'] },
   '/map': { chunk: 'Map', api: ['/api/auth/me'] },
   '/audit': { chunk: 'Audit', api: ['/api/auth/me'] },
+  '/registry': { chunk: 'Registry', api: ['/api/auth/me'] },
   '/exceptions': { chunk: 'Supervisor', api: ['/api/auth/me'] },
   '/reports': { chunk: 'Reports', api: ['/api/auth/me'] },
   '/queue': { chunk: 'Queue', api: ['/api/auth/me'] },
@@ -1257,7 +1290,8 @@ const META = {
     desc: 'واجهة برمجية بترجع رحلات المكتب مع التصاريح ووقت الانتظار والمستحق. Trips API for the shipping office: permits, waiting minutes and amounts.'
   },
   '/login': { title: 'بوابة الميناء — تسجيل الدخول', en: 'Port Gate — sign in', desc: 'تسجيل دخول أمن البوابة والمشرف ومدير التشغيل.' },
-  '/audit': { title: 'بوابة الميناء — سجل التدقيق', en: 'Port Gate — audit trail', desc: 'سجل تدقيق مربوط بالهاش لكل حركة على الحجز: الفاعل والوقت والقرار.' }
+  '/audit': { title: 'بوابة الميناء — سجل التدقيق', en: 'Port Gate — audit trail', desc: 'سجل تدقيق مربوط بالهاش لكل حركة على الحجز: الفاعل والوقت والقرار.' },
+  '/registry': { title: 'بوابة الميناء — سجل العربيات والسواقين', en: 'Port Gate — vehicle and driver registry', desc: 'كل نمرة عربية شافتها البوابة: السواق والشركة وعدد الزيارات والاستثناءات.' }
 };
 
 function pageShell({ title, description, robots = 'noindex, nofollow', canonicalPath = '/', base = '', boot = null, lang = 'ar', bootData = null, nonce = '' }) {
@@ -1307,7 +1341,7 @@ function pageShell({ title, description, robots = 'noindex, nofollow', canonical
 }
 
 const APP_PATHS = new Set(['/', '/login', '/bookings', '/checkin', '/dashboard', '/reports',
-  '/supervisor', '/queue', '/appointments', '/docs', '/statement', '/customs', '/profile', '/import', '/map', '/audit']);
+  '/supervisor', '/queue', '/appointments', '/docs', '/statement', '/customs', '/profile', '/import', '/map', '/audit', '/registry']);
 
 app.use(express.static(dist, {
   index: false,

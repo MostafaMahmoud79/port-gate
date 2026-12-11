@@ -287,6 +287,7 @@ export const api = {
   decide: (bookingId: string, decision: 'approve' | 'reject', note: string) =>
     req<{ booking: Booking }>('/api/exceptions/' + bookingId + '/decision', { method: 'POST', body: JSON.stringify({ decision, note }) }),
   audit: (limit = 40) => req<{ entries: AuditEntry[]; chain: AuditChain }>('/api/audit' + qs({ limit })),
+  registry: () => req<{ rows: any[]; count: number }>('/api/registry'),
   dashboard: () => req<Dashboard>('/api/dashboard'),
   queue: () => req<{ gates: QueueGate[]; totalWaiting: number; generatedAt: string }>('/api/queue'),
   publicTrip: (token: string) => req<{ trip: Trip; expiresInDays: number }>('/api/public/trip/' + encodeURIComponent(token)),
