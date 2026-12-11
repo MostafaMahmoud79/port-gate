@@ -998,3 +998,13 @@ body.pg-modal-open { overflow: hidden; }
 .pg-chain-badge.is-broken { background: var(--danger-tint); color: var(--danger); }
 .pg-chain-badge .pg-chain-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .pg-chain-badge .pg-btn { margin-inline-start: 4px; }
+
+/* Live gate board: the truck at the barrier, then the queue behind it. */
+.pg-lane-current { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--brand-tint); margin-block-end: 10px; display: grid; gap: 4px; }
+.pg-lane-current.is-idle { background: transparent; border-style: dashed; }
+.pg-lane-now { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.pg-lane-label { font-size: 11.5px; font-weight: 700; color: var(--brand); letter-spacing: .02em; }
+.pg-lane-plate { font-size: 16px; font-weight: 700; }
+.pg-lane-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2); }
+.pg-lane-standing { margin-inline-start: auto; }
+.pg-lane-standing b { font-variant-numeric: tabular-nums; }
