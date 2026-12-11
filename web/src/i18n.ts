@@ -96,7 +96,7 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'reg.driver': { ar: 'السواق', en: 'Driver' },
   'reg.company': { ar: 'الشركة', en: 'Company' },
   'reg.visits': { ar: 'الزيارات', en: 'Visits' },
-  'reg.exceptions': { ar: 'استثناءات', en: 'Exceptions' },
+  'reg.exceptions': { ar: 'استثناء', en: 'Exceptions' },
   'reg.last': { ar: 'آخر زيارة', en: 'Last visit' },
   'reg.empty': { ar: 'مفيش نمر بالبحث ده', en: 'No plates match this search' },
   'reg.emptyHint': { ar: 'جرّب نمرة تانية أو امسح البحث', en: 'Try another plate or clear the search' },
