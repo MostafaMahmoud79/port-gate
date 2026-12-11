@@ -134,16 +134,22 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
     return () => { obs.disconnect(); window.clearTimeout(timer); };
   }, []);
 
+  const changeLang = useCallback((next: Lang) => {
+    document.documentElement.lang = next;
+    document.documentElement.dir = next === 'ar' ? 'rtl' : 'ltr';
+    setLang(next);
+  }, []);
+
   // The language switch lives in the header, the sheet and every detail dialog;
   // the dialog dispatches this event so it does not need lang passed down.
   useEffect(() => {
     const onLang = (e: Event) => {
       const next = (e as CustomEvent).detail;
-      if (next === 'ar' || next === 'en') setLang(next);
+      if (next === 'ar' || next === 'en') changeLang(next);
     };
     window.addEventListener('pg:lang', onLang);
     return () => window.removeEventListener('pg:lang', onLang);
-  }, []);
+  }, [changeLang]);
 
   useEffect(() => {
     localStorage.setItem('pg_lang', lang);
@@ -269,7 +275,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
               <Profile
                 t={t}
                 lang={lang}
-                setLang={setLang}
+                setLang={changeLang}
                 user={user}
                 onSaved={(p) => { setUser({ ...user, name: p.name }); }}
               />
@@ -303,7 +309,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
             <div className="pg-topbar-actions">
               <button
                 className="pg-lang-btn"
-                onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
+                onClick={() => changeLang(lang === 'ar' ? 'en' : 'ar')}
                 aria-label={t('lang.switchTo')}
                 title={t('lang.switchTo')}
               >
