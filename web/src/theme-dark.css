@@ -698,3 +698,7 @@
 [data-theme="dark"] .pg-sheet-user-name { font-weight: 600; font-size: 13.5px; }
 [data-theme="dark"] .pg-sheet-user-role { font-size: 12px; color: var(--muted); }
 [data-theme="dark"] .pg-sheet-logout { width: 100%; justify-content: center; margin-block-start: 2px; }
+
+[data-theme="dark"] .pg-avatar { background: #1e2833; color: #e9eef4; }
+[data-theme="dark"] .pg-avatar img { background: #1e2833; }
+[data-theme="dark"] .pg-pass-plate { background: #1e2833; border-color: #2b3743; }
