@@ -1022,7 +1022,11 @@ body.pg-modal-open { overflow: hidden; }
 /* Latin and numeric values inside Arabic layout: isolate them and set their own
    direction, so a phone number, plate, container ID or amount can never have
    its sign or first character flipped to the wrong end by the bidi algorithm. */
-.pg-mono, .pg-num { direction: ltr; unicode-bidi: isolate; }
+/* Numbers get their own direction so a sign or a decimal point cannot flip.
+   Latin IDs are only isolated, not forced: an Egyptian plate mixes Arabic
+   letters with digits and must keep its natural reading order. */
+.pg-num { direction: ltr; unicode-bidi: isolate; }
+.pg-mono { unicode-bidi: isolate; }
 .pg-ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
 
 /* One compact language switch, reachable from the header and from the sheet.
