@@ -9,14 +9,22 @@ type T = (k: string, v?: Record<string, string | number>) => string;
 // with its raw action code, because an audit trail must not hide records it
 // does not have a translation for.
 const ACTIONS = [
-  'booking.created',
-  'checkin.permitted',
-  'checkin.escalated',
-  'exception.decided',
-  'permit.issued',
-  'import.committed',
-  'appointment.window',
-  'profile.password'
+  'login_ok',
+  'login_failed',
+  'permit_issued',
+  'exception_raised',
+  'exception_approved',
+  'exception_rejected',
+  'bookings_imported',
+  'slot_reserved',
+  'customs_document_received',
+  'customs_amended',
+  'customs_released',
+  'evidence_uploaded',
+  'evidence_removed',
+  'profile_updated',
+  'password_changed',
+  'avatar_updated'
 ];
 
 export default function Audit({ t, lang, tick }: { t: T; lang: Lang; tick: number }) {
