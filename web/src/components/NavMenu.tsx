@@ -144,10 +144,13 @@ export default function NavMenu({ t, items, more, current, onSelect, lang, setLa
 
               <div className="pg-sheet-row">
                 <span className="pg-sheet-row-label">{t('lang.label')}</span>
-                <div className="pg-lang" role="group" aria-label={t('lang.label')}>
-                  <button aria-pressed={lang === 'ar'} onClick={() => setLang('ar')}>العربية</button>
-                  <button aria-pressed={lang === 'en'} onClick={() => setLang('en')}>EN</button>
-                </div>
+                <button
+                  className="pg-lang-btn"
+                  onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
+                  aria-label={t('lang.switchTo')}
+                >
+                  {lang === 'ar' ? 'EN' : 'عربي'}
+                </button>
               </div>
 
               <div className="pg-sheet-row pg-sheet-row-notif">
