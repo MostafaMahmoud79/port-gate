@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, LogOut, Menu, X } from 'lucide-react';
+import { Check, LogOut, Menu, Moon, Sun, X } from 'lucide-react';
 import { NAV_ICONS } from './icons';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
@@ -9,10 +9,11 @@ export type MenuItem = { route: string; label: string; badge?: number };
    aria-expanded opens a sheet; focus moves into it, Tab stays inside, Escape
    and a tap on the backdrop close it and hand focus back to the button. The
    sheet is fixed, so opening it never moves the page. */
-export default function NavMenu({ t, items, more, current, onSelect, lang, setLang, notifications, user, onLogout }: {
+export default function NavMenu({ t, items, more, current, onSelect, lang, setLang, notifications, user, onLogout, theme, onToggleTheme }: {
   t: T; items: MenuItem[]; more: MenuItem[]; current: string; onSelect: (route: string) => void;
   lang: 'ar' | 'en'; setLang: (l: 'ar' | 'en') => void;
   notifications: React.ReactNode; user: { name: string; role: string }; onLogout: () => void;
+  theme: 'light' | 'dark'; onToggleTheme: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -125,6 +126,21 @@ export default function NavMenu({ t, items, more, current, onSelect, lang, setLa
                   );
                 })}
               </nav>
+
+              <div className="pg-sheet-row">
+                <span className="pg-sheet-row-label">{t('theme.label')}</span>
+                <button
+                  className="pg-theme-toggle"
+                  role="switch"
+                  aria-checked={theme === 'dark'}
+                  onClick={onToggleTheme}
+                >
+                  {theme === 'dark'
+                    ? <Moon size={15} strokeWidth={2} aria-hidden="true" />
+                    : <Sun size={15} strokeWidth={2} aria-hidden="true" />}
+                  <span>{theme === 'dark' ? t('theme.dark') : t('theme.light')}</span>
+                </button>
+              </div>
 
               <div className="pg-sheet-row">
                 <span className="pg-sheet-row-label">{t('lang.label')}</span>

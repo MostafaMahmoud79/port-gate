@@ -19,6 +19,29 @@
   --mono: ui-monospace, "DejaVu Sans Mono", "SF Mono", Menlo, monospace;
 }
 
+
+/* Dark palette. Declared with the base sheet so the tokens are right on the
+   first paint; the mapped component rules load in their own file only when
+   the dark theme is actually on. */
+[data-theme="dark"] {
+  --bg: #10161d;
+  --surface: #141a21;
+  --ink: #e9eef4;
+  --ink-2: #b9c6d4;
+  --muted: #9db0c2;
+  --line: #2b3743;
+  --line-2: #1e2833;
+  --brand: #4a9fe0;
+  --brand-dark: #3a8fd0;
+  --brand-tint: #17293a;
+  --ok: #4ec98c;
+  --ok-tint: #16301f;
+  --warn: #e0a44a;
+  --warn-tint: #33270f;
+  --danger: #f07a6c;
+  --danger-tint: #331b1b;
+}
+
 * { box-sizing: border-box; }
 
 html, body, #root { height: 100%; }
@@ -966,3 +989,6 @@ body.pg-modal-open { overflow: hidden; }
 .pg-sheet-user-name { font-weight: 600; font-size: 13.5px; }
 .pg-sheet-user-role { font-size: 12px; color: var(--muted); }
 .pg-sheet-logout { width: 100%; justify-content: center; margin-block-start: 2px; }
+
+.pg-theme-toggle { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 6px 12px; font-size: 12.5px; font-weight: 600; }
+.pg-theme-toggle[aria-checked="true"] { background: #1e2833; color: #e9eef4; border-color: #2b3743; }
