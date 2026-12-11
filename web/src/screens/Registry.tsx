@@ -5,11 +5,13 @@ import { EmptyState, ErrorState, Skeleton, useMeta } from '../components/ui';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 
+const txt = (v: any, lang: Lang) => (typeof v === 'string' ? v : (v?.[lang] ?? v?.ar ?? v?.en ?? ''));
+
 type Row = {
   plate: string;
-  driver: string;
+  driver: any;
   driverId: string;
-  company: { ar: string; en: string };
+  company: any;
   visits: number;
   exceptions: number;
   lastAt: string | null;
@@ -41,9 +43,9 @@ export default function Registry({ t, lang, tick }: { t: T; lang: Lang; tick: nu
     return rows.filter((r) => {
       if (onlyRepeat && r.exceptions === 0) return false;
       if (!needle) return true;
-      return [r.plate, r.driver, r.driverId, r.company.ar, r.company.en].join(' ').toLowerCase().includes(needle);
+      return [r.plate, txt(r.driver, lang), txt(r.company, lang), r.driverId].join(' ').toLowerCase().includes(needle);
     });
-  }, [rows, q, onlyRepeat]);
+  }, [rows, q, onlyRepeat, lang]);
 
   if (error) {
     return (
@@ -108,10 +110,10 @@ export default function Registry({ t, lang, tick }: { t: T; lang: Lang; tick: nu
                   <tr key={r.plate}>
                     <td data-label={t('reg.plate')} className="pg-mono pg-strong">{r.plate}</td>
                     <td data-label={t('reg.driver')}>
-                      {r.driver}
+                      {txt(r.driver, lang)}
                       <div className="pg-cell-sub pg-mono">{r.driverId}</div>
                     </td>
-                    <td data-label={t('reg.company')}>{r.company[lang] || r.company.ar}</td>
+                    <td data-label={t('reg.company')}>{txt(r.company, lang)}</td>
                     <td data-label={t('reg.visits')} className="pg-num">{r.visits}</td>
                     <td data-label={t('reg.exceptions')} className="pg-num">{r.exceptions}</td>
                     <td data-label={t('reg.last')}>{r.lastAt ? fmtDateTime(r.lastAt) : '—'}</td>
