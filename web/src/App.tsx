@@ -7,6 +7,7 @@ import { Boot } from './boot';
 import { ScreenActive, Skeleton, ToastProvider } from './components/ui';
 import Notifications from './components/Notifications';
 import NavMenu from './components/NavMenu';
+import { Theme, initialTheme, toggleTheme } from './theme';
 import { InstallButton, InstallCard, OfflineBanner, UpdateBar } from './components/Pwa';
 
 import {
@@ -73,6 +74,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
   const [checkinId, setCheckinId] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const [pending, setPending] = useState(boot?.pending ?? 0);
+  const [theme, setThemeState] = useState<Theme>(() => (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark' ? 'dark' : typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light' ? 'light' : initialTheme()));
 
   // A screen that has been opened stays mounted: coming back to it paints from
   // its own state, so the switch costs nothing and nothing is fetched twice.
@@ -295,6 +297,8 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
                 notifications={<Notifications t={t} lang={lang} onOpen={(r) => go(r as Route)} />}
                 user={{ name: user.name[lang], role: t('role.' + user.role) }}
                 onLogout={logout}
+                theme={theme}
+                onToggleTheme={() => setThemeState(toggleTheme(theme))}
               />
             </div>
           </div>

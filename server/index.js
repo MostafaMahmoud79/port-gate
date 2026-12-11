@@ -1185,7 +1185,7 @@ let shell = fs.existsSync(shellPath) ? fs.readFileSync(shellPath, 'utf8') : '<!d
 // Inline the stylesheet: one less render-blocking request before first paint.
 try {
   const assetsDir = path.join(dist, 'assets');
-  const cssName = fs.readdirSync(assetsDir).find((f) => f.endsWith('.css'));
+  const cssName = fs.readdirSync(assetsDir).find((f) => f.endsWith('.css') && !f.startsWith('theme-dark'));
   if (cssName) {
     const css = fs.readFileSync(path.join(assetsDir, cssName), 'utf8');
     shell = shell.replace(/<link rel="stylesheet"[^>]*>/, '<style>' + css + '</style>');
@@ -1285,7 +1285,10 @@ function pageShell({ title, description, robots = 'noindex, nofollow', canonical
     .replace(/<html[^>]*>/, '<html lang="' + lang + '" dir="' + (lang === 'ar' ? 'rtl' : 'ltr') + '">')
     .replace(/<title>[\s\S]*?<\/title>/, '<title>' + esc(title) + '</title>')
     .replace(/<meta name="description"[^>]*>\s*/, '')
-    .replace('<!--PG_META-->', tags)
+    .replace('<!--PG_META-->', tags +
+      '<script nonce="' + nonce + '">(function(){try{var t=localStorage.getItem("pg_theme");' +
+      'if(t!=="dark"&&t!=="light"){t=(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light";}' +
+      'document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t;}catch(e){}})();</script>')
     .replace('<div id="root"></div>', '<div id="root">' + (boot || '') + '</div>')
     .replace('</head>', routeHints(canonicalPath) +
       '<script nonce="' + nonce + '">(function(){' +

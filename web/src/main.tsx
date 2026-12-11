@@ -4,6 +4,9 @@ import './fonts.css';
 import './styles.css';
 import App from './App';
 import { setBoot } from './boot';
+import { applyTheme, initialTheme } from './theme';
+
+applyTheme(initialTheme());
 
 const w = window as unknown as { __BOOT__?: any };
 if (w.__BOOT__) setBoot(w.__BOOT__);
