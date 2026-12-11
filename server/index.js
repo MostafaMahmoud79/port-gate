@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import * as store from './store.js';
 import * as audit from './audit.js';
-import { evaluate, REASONS, suggestReason, waiting, WAITING_GRACE_MIN } from './checks.js';
+import { evaluate, REASONS, suggestReason, waiting, WAITING_GRACE_MIN, WEIGHT_TOLERANCE } from './checks.js';
 import { standing, receiveDoc, releaseFile, buildCustomsFile, DOC_KEYS, STEP_KEYS } from './customs.js';
 import { mapColumns, validateRows } from './import.js';
 import {
