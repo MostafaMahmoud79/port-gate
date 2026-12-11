@@ -17,6 +17,7 @@ export const NAV_ICONS: Record<string, typeof Truck> = {
   import: FileSpreadsheet,
   map: MapIcon,
   audit: ShieldCheck,
+  registry: Truck,
   profile: UserRound
 };
 

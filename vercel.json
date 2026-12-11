@@ -81,6 +81,10 @@
       "destination": "/api/index"
     },
     {
+      "source": "/registry",
+      "destination": "/api/index"
+    },
+    {
       "source": "/robots.txt",
       "destination": "/api/index"
     },
