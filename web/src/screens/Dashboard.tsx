@@ -11,6 +11,11 @@ export default function Dashboard({ t, lang, tick }: { t: T; lang: Lang; tick: n
   const [d, setD] = useState<Dash | null>(() => (getBoot()?.dashboard as Dash) ?? null);
   const [error, setError] = useState(false);
   const [nonce, setNonce] = useState(0);
+  // The clock text only renders after mount: the server stamp and the client
+  // fetch are seconds apart, and printing it during hydration is what made
+  // React throw a mismatch on this screen.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
 
   useMeta({ title: t('dash.title') + ' — ' + t('app.name'), description: t('dash.sub') });
 
@@ -41,7 +46,7 @@ export default function Dashboard({ t, lang, tick }: { t: T; lang: Lang; tick: n
       <div className="pg-page-head">
         <div>
           <h1 className="pg-page-title">{t('dash.title')}</h1>
-          <p className="pg-page-sub">{t('dash.sub')} · {fmtTime(d.generatedAt)}</p>
+          <p className="pg-page-sub">{t('dash.sub')}{mounted ? ' · ' + fmtTime(d.generatedAt) : ''}</p>
         </div>
       </div>
 
