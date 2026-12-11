@@ -51,7 +51,7 @@ for (const route of ROUTES) {
       return {
         chars: text.length,
         errorState: /اتقطع|حصل خطأ|Something went wrong|connection lost/i.test(text),
-        notFound: /مش موجودة|doesn't exist|404/i.test(text),
+        notFound: /(this page doesn't exist|الصفحة مش موجودة|404 not found|not_found_page)/i.test(text),
         title: (sc?.querySelector('.pg-page-title')?.textContent || document.title || '').trim(),
         overflow: document.documentElement.scrollWidth - window.innerWidth
       };
