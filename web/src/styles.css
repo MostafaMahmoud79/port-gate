@@ -1008,3 +1008,8 @@ body.pg-modal-open { overflow: hidden; }
 .pg-lane-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2); }
 .pg-lane-standing { margin-inline-start: auto; }
 .pg-lane-standing b { font-variant-numeric: tabular-nums; }
+
+/* Weighbridge log */
+.pg-wb-diff { display: grid; gap: 4px; min-width: 120px; }
+.pg-wb-bad { color: var(--danger); font-weight: 600; }
+.pg-inline-bar-bad { background: var(--danger); }

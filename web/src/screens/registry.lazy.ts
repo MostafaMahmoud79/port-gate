@@ -15,7 +15,8 @@ export const SCREEN_IMPORTS: Record<string, () => Promise<unknown>> = {
   import: () => import('./Import'),
   map: () => import('./Map'),
   audit: () => import('./Audit'),
-  registry: () => import('./Registry')
+  registry: () => import('./Registry'),
+  weighbridge: () => import('./Weighbridge')
 };
 
 // The sign-in screen is server-rendered, so it is imported eagerly: a lazy
@@ -35,6 +36,7 @@ export const Statement = lazy(() => import('./Statement'));
 export const Reports = lazy(() => import('./Reports'));
 export const Audit = lazy(() => import('./Audit'));
 export const Registry = lazy(() => import('./Registry'));
+export const Weighbridge = lazy(() => import('./Weighbridge'));
 export const NotFound = lazy(() => import('./NotFound'));
 export const Customs = lazy(() => import('./Customs'));
 export const Profile = lazy(() => import('./Profile'));

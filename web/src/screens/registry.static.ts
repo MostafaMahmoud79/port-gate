@@ -20,3 +20,4 @@ export { default as Import } from './Import';
 export { default as GateMap } from './Map';
 export { default as Audit } from './Audit';
 export { default as Registry } from './Registry';
+export { default as Weighbridge } from './Weighbridge';
