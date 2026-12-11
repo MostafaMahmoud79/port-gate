@@ -1027,7 +1027,7 @@ app.get('/api/users', auth('manager'), (req, res) => {
   });
 });
 
-
+/* ---------------- weighbridge log ----------------
    The weight is typed in at check-in from the printed weighbridge ticket; this
    is the log of those captures and how each one drove the gate decision. */
 app.get('/api/weighbridge', auth(...ALL_ROLES), (req, res) => {
