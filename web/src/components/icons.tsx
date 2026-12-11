@@ -1,4 +1,4 @@
-import {
+import { ShieldCheck,
   AlertTriangle, BarChart3, CalendarClock, CheckCircle2, ClipboardList, Clock,
   FileCheck2, FileSpreadsheet, LayoutDashboard, ListOrdered, Map as MapIcon, ScanLine, Truck,
   UserRound, XCircle
@@ -16,6 +16,7 @@ export const NAV_ICONS: Record<string, typeof Truck> = {
   customs: FileCheck2,
   import: FileSpreadsheet,
   map: MapIcon,
+  audit: ShieldCheck,
   profile: UserRound
 };
 

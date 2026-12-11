@@ -12,16 +12,16 @@ import { InstallButton, InstallCard, OfflineBanner, UpdateBar } from './componen
 
 import {
   Login, Bookings, CheckIn, Supervisor, Dashboard, Appointments, Queue, Docs, Pass, Status,
-  Statement, Reports, NotFound, Customs, Profile, Import, GateMap, SCREEN_IMPORTS
+  Statement, Reports, NotFound, Customs, Profile, Import, GateMap, Audit, SCREEN_IMPORTS
 } from './screens/registry';
 
-type Route = 'bookings' | 'checkin' | 'exceptions' | 'reports' | 'dashboard' | 'appointments' | 'queue' | 'customs' | 'profile' | 'import' | 'map';
+type Route = 'bookings' | 'checkin' | 'exceptions' | 'reports' | 'dashboard' | 'appointments' | 'queue' | 'customs' | 'profile' | 'import' | 'map' | 'audit';
 
 // Everything a role can reach, in menu order.
 const NAV: Record<string, Route[]> = {
   guard: ['bookings', 'checkin', 'map', 'queue', 'appointments', 'profile'],
-  supervisor: ['exceptions', 'bookings', 'customs', 'import', 'map', 'queue', 'appointments', 'reports', 'profile'],
-  manager: ['dashboard', 'bookings', 'customs', 'import', 'map', 'queue', 'appointments', 'reports', 'profile']
+  supervisor: ['exceptions', 'bookings', 'customs', 'import', 'map', 'queue', 'appointments', 'reports', 'audit', 'profile'],
+  manager: ['dashboard', 'bookings', 'customs', 'import', 'map', 'queue', 'appointments', 'reports', 'audit', 'profile']
 };
 
 // The two or three screens worth a permanent tab; the rest live in the menu.
@@ -34,17 +34,17 @@ const PRIMARY: Record<string, Route[]> = {
 const ROUTE_PATH: Record<Route, string> = {
   bookings: '/bookings', checkin: '/checkin', exceptions: '/supervisor', reports: '/reports',
   dashboard: '/dashboard', appointments: '/appointments', queue: '/queue', customs: '/customs',
-  profile: '/profile', import: '/import', map: '/map'
+  profile: '/profile', import: '/import', map: '/map', audit: '/audit'
 };
 
 const PATH_ROUTE: Record<string, Route> = {
   bookings: 'bookings', checkin: 'checkin', exceptions: 'exceptions', supervisor: 'exceptions',
   reports: 'reports', dashboard: 'dashboard', appointments: 'appointments', queue: 'queue',
-  customs: 'customs', profile: 'profile', import: 'import', map: 'map'
+  customs: 'customs', profile: 'profile', import: 'import', map: 'map', audit: 'audit'
 };
 
 const APP_PATHS = ['/', '/login', '/bookings', '/checkin', '/dashboard', '/reports',
-  '/supervisor', '/queue', '/appointments', '/docs', '/statement', '/customs', '/profile', '/import', '/map'];
+  '/supervisor', '/queue', '/appointments', '/docs', '/statement', '/customs', '/profile', '/import', '/map', '/audit'];
 
 const BootScreen = () => (
   <div className="pg-boot">
@@ -248,6 +248,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
         case 'import':
           return <Import t={t} lang={lang} bump={bump} onGoBookings={() => go('bookings')} />;
         case 'map': return <GateMap t={t} lang={lang} tick={tk} />;
+        case 'audit': return <Audit t={t} lang={lang} tick={tk} />;
         case 'profile':
           return (
             <>

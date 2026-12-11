@@ -992,3 +992,9 @@ body.pg-modal-open { overflow: hidden; }
 
 .pg-theme-toggle { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 6px 12px; font-size: 12.5px; font-weight: 600; }
 .pg-theme-toggle[aria-checked="true"] { background: #1e2833; color: #e9eef4; border-color: #2b3743; }
+
+/* Audit trail */
+.pg-chain-badge { display: inline-flex; align-items: center; gap: 8px; background: var(--ok-tint); color: var(--ok); border: 1px solid transparent; border-radius: 999px; padding: 6px 10px 6px 12px; font-size: 12.5px; font-weight: 600; }
+.pg-chain-badge.is-broken { background: var(--danger-tint); color: var(--danger); }
+.pg-chain-badge .pg-chain-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.pg-chain-badge .pg-btn { margin-inline-start: 4px; }

@@ -18,3 +18,4 @@ export { default as Customs } from './Customs';
 export { default as Profile } from './Profile';
 export { default as Import } from './Import';
 export { default as GateMap } from './Map';
+export { default as Audit } from './Audit';
