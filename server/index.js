@@ -1202,6 +1202,7 @@ const ROUTE_HINTS = {
   '/customs': { chunk: 'Customs', api: ['/api/auth/me'] },
   '/import': { chunk: 'Import', api: ['/api/auth/me'] },
   '/map': { chunk: 'Map', api: ['/api/auth/me'] },
+  '/audit': { chunk: 'Audit', api: ['/api/auth/me'] },
   '/exceptions': { chunk: 'Supervisor', api: ['/api/auth/me'] },
   '/reports': { chunk: 'Reports', api: ['/api/auth/me'] },
   '/queue': { chunk: 'Queue', api: ['/api/auth/me'] },
@@ -1255,7 +1256,8 @@ const META = {
     en: 'Port Gate — trips API docs',
     desc: 'واجهة برمجية بترجع رحلات المكتب مع التصاريح ووقت الانتظار والمستحق. Trips API for the shipping office: permits, waiting minutes and amounts.'
   },
-  '/login': { title: 'بوابة الميناء — تسجيل الدخول', en: 'Port Gate — sign in', desc: 'تسجيل دخول أمن البوابة والمشرف ومدير التشغيل.' }
+  '/login': { title: 'بوابة الميناء — تسجيل الدخول', en: 'Port Gate — sign in', desc: 'تسجيل دخول أمن البوابة والمشرف ومدير التشغيل.' },
+  '/audit': { title: 'بوابة الميناء — سجل التدقيق', en: 'Port Gate — audit trail', desc: 'سجل تدقيق مربوط بالهاش لكل حركة على الحجز: الفاعل والوقت والقرار.' }
 };
 
 function pageShell({ title, description, robots = 'noindex, nofollow', canonicalPath = '/', base = '', boot = null, lang = 'ar', bootData = null, nonce = '' }) {
@@ -1305,7 +1307,7 @@ function pageShell({ title, description, robots = 'noindex, nofollow', canonical
 }
 
 const APP_PATHS = new Set(['/', '/login', '/bookings', '/checkin', '/dashboard', '/reports',
-  '/supervisor', '/queue', '/appointments', '/docs', '/statement', '/customs', '/profile', '/import', '/map']);
+  '/supervisor', '/queue', '/appointments', '/docs', '/statement', '/customs', '/profile', '/import', '/map', '/audit']);
 
 app.use(express.static(dist, {
   index: false,
