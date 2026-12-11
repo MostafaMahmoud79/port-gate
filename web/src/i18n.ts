@@ -183,6 +183,7 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'nav.registry': { ar: 'سجل العربيات', en: 'Vehicle registry' },
   'nav.weighbridge': { ar: 'سجل الميزان', en: 'Weighbridge log' },
   'nav.users': { ar: 'المستخدمين والصلاحيات', en: 'Users and roles' },
+  'lang.switchTo': { ar: 'غيّر اللغة للإنجليزي', en: 'Switch to Arabic' },
   'nav.logout': { ar: 'خروج', en: 'Sign out' },
   'role.guard': { ar: 'أمن البوابة', en: 'Gate guard' },
   'role.supervisor': { ar: 'مشرف الوردية', en: 'Shift supervisor' },

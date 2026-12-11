@@ -83,6 +83,16 @@ export default function Dialog({ open, onClose, title, description, children, fo
       >
         <div className="pg-modal-head">
           <h2 id="pg-modal-title" className="pg-modal-title">{title}</h2>
+          <button
+            type="button"
+            className="pg-lang-btn pg-modal-lang"
+            onClick={() => {
+              const next = document.documentElement.lang === 'ar' ? 'en' : 'ar';
+              window.dispatchEvent(new CustomEvent('pg:lang', { detail: next }));
+            }}
+          >
+            {document.documentElement.lang === 'ar' ? 'EN' : 'عربي'}
+          </button>
           <button type="button" className="pg-modal-x" onClick={onClose} aria-label={closeLabel}>×</button>
         </div>
         {description && <p id="pg-modal-desc" className="pg-modal-desc">{description}</p>}

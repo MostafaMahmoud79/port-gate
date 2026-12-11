@@ -134,6 +134,17 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
     return () => { obs.disconnect(); window.clearTimeout(timer); };
   }, []);
 
+  // The language switch lives in the header, the sheet and every detail dialog;
+  // the dialog dispatches this event so it does not need lang passed down.
+  useEffect(() => {
+    const onLang = (e: Event) => {
+      const next = (e as CustomEvent).detail;
+      if (next === 'ar' || next === 'en') setLang(next);
+    };
+    window.addEventListener('pg:lang', onLang);
+    return () => window.removeEventListener('pg:lang', onLang);
+  }, []);
+
   useEffect(() => {
     localStorage.setItem('pg_lang', lang);
     document.cookie = 'pg_lang=' + lang + '; path=/; max-age=31536000; samesite=lax';
@@ -290,6 +301,14 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
             </div>
 
             <div className="pg-topbar-actions">
+              <button
+                className="pg-lang-btn"
+                onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
+                aria-label={t('lang.switchTo')}
+                title={t('lang.switchTo')}
+              >
+                {lang === 'ar' ? 'EN' : 'عربي'}
+              </button>
               <NavMenu
                 t={t}
                 items={primary.map((r) => ({ route: r as string, label: t('nav.' + r), badge: r === 'exceptions' ? pending : 0 }))}
