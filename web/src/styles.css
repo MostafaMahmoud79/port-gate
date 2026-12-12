@@ -292,7 +292,7 @@ table.pg-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .pg-legend i { width: 14px; height: 10px; border-radius: 3px; display: inline-block; border: 1px solid transparent; }
 .pg-legend span { font-weight: 500; color: var(--ink-2); }
 
-.pg-empty { padding: 40px 20px; text-align: center; color: var(--muted); font-size: 13.5px; }
+.pg-empty { padding: 24px 20px; text-align: center; color: var(--muted); font-size: 13.5px; display: grid; place-items: center; align-content: center; min-height: calc(100vh - 320px); }
 .pg-toast { position: fixed; inset-block-start: 16px; inset-inline-end: 16px; background: #14202b; color: #fff; padding: 10px 16px; border-radius: 9px; font-size: 13px; z-index: 50; box-shadow: 0 8px 24px rgba(0,0,0,.2); }
 
 @media (max-width: 900px) {
@@ -457,12 +457,12 @@ table.pg-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .pg-chip-customs-held { background: #fdeaea; color: #8f2b2b; }
 
 /* ---------- shared UI states ---------- */
-.pg-boot { padding: 32px; max-width: 720px; margin: 0 auto; }
+.pg-boot { padding: 32px; max-width: 720px; margin: 0 auto; min-height: 62vh; display: grid; align-content: center; }
 .pg-skel { background: linear-gradient(90deg, #eef1f5 25%, #e3e8ee 37%, #eef1f5 63%); background-size: 400% 100%; animation: pg-skel 1.4s ease infinite; border-radius: 8px; height: 14px; margin: 10px 0; }
 .pg-skel-title { height: 22px; width: 42%; margin-bottom: 16px; }
 @keyframes pg-skel { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
 @media (prefers-reduced-motion: reduce) { .pg-skel { animation: none; } }
-.pg-state { text-align: center; padding: 26px 16px; display: grid; gap: 8px; justify-items: center; }
+.pg-state { text-align: center; padding: 26px 16px; display: grid; gap: 8px; justify-items: center; align-content: center; min-height: calc(100vh - 300px); }
 .pg-state-icon { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #eef2f7; color: #4b5d70; font-weight: 700; }
 .pg-state-error .pg-state-icon { background: #fdeaea; color: #8f2b2b; }
 .pg-state-title { font-weight: 700; font-size: 16px; margin: 0; }
@@ -1122,3 +1122,7 @@ body.pg-modal-open { overflow: hidden; }
   .pg-exc-quick { padding: 0 12px 12px; }
   .pg-exc-evidence { padding: 0 12px 10px; }
 }
+
+/* A loading screen sits in the middle of the page, not under the header. */
+.pg-skel-card { min-height: calc(100vh - 210px); display: grid; align-content: center; }
+.pg-skel-card .pg-card-body { width: 100%; }

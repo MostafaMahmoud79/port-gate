@@ -316,6 +316,7 @@ export const api = {
     req<ImportPreview>('/api/bookings/import/preview', { method: 'POST', body: JSON.stringify(file) }),
   importCommit: (file: ImportFile) =>
     req<{ ok: boolean; created: string[]; skipped: number }>('/api/bookings/import/commit', { method: 'POST', body: JSON.stringify(file) }),
+  suggest: () => req<{ plates: string[]; containers: string[]; drivers: string[] }>('/api/bookings/suggest'),
   bookings: (params: { q?: string; status?: string; page?: number; pageSize?: number } = {}) =>
     req<BookingsPage>('/api/bookings' + qs(params)),
   booking: (id: string) => req<{ booking: Booking }>('/api/bookings/' + id),

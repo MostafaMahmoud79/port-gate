@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { readCache, writeCache } from '../cache';
 import { api, Booking, BookingsPage, User, Lang } from '../api';
 import { bi, fmtNum, fmtTime } from '../i18n';
 import { EmptyState, ErrorState, Pager, Skeleton, useMeta } from '../components/ui';
@@ -17,7 +18,7 @@ export default function Bookings({ t, lang, user, tick, bump, onOpenCheckin }: {
   const [debounced, setDebounced] = useState('');
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all');
   const [page, setPage] = useState(1);
-  const [data, setData] = useState<BookingsPage | null>(null);
+  const [data, setData] = useState<BookingsPage | null>(() => readCache<BookingsPage>('bookings'));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
@@ -35,7 +36,12 @@ export default function Bookings({ t, lang, user, tick, bump, onOpenCheckin }: {
     setLoading(true);
     setError(false);
     api.bookings({ q: debounced, status: filter === 'all' ? '' : filter, page, pageSize: PAGE_SIZE })
-      .then((r) => { if (alive) { setData(r); setLoading(false); } })
+      .then((r) => {
+        if (!alive) return;
+        setData(r);
+        setLoading(false);
+        if (!debounced && filter === 'all' && page === 1) writeCache('bookings', r);
+      })
       .catch(() => { if (alive) { setError(true); setLoading(false); } });
     return () => { alive = false; };
   }, [debounced, filter, page, tick]);

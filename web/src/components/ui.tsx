@@ -37,7 +37,7 @@ export const useToast = () => useContext(ToastCtx);
 /* ---------- loading / empty / error building blocks ---------- */
 export function Skeleton({ rows = 4, title = true }: { rows?: number; title?: boolean }) {
   return (
-    <div className="pg-card" aria-busy="true" aria-live="polite">
+    <div className="pg-card pg-skel-card" aria-busy="true" aria-live="polite">
       <div className="pg-card-body">
         {title && <div className="pg-skel pg-skel-title" />}
         {Array.from({ length: rows }).map((_, i) => (

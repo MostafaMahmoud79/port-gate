@@ -8,6 +8,7 @@ import { ScreenActive, Skeleton, ToastProvider } from './components/ui';
 import Notifications from './components/Notifications';
 import NavMenu from './components/NavMenu';
 import { Theme, initialTheme, toggleTheme } from './theme';
+import { readCache, writeCache, clearCache } from './cache';
 import { InstallButton, InstallCard, OfflineBanner, UpdateBar } from './components/Pwa';
 
 import {
@@ -69,8 +70,10 @@ const ScreenFallback = () => (
 export default function App({ boot = null }: { boot?: Boot | null }) {
   const [lang, setLang] = useState<Lang>(() =>
     boot?.lang || (typeof localStorage !== 'undefined' && (localStorage.getItem('pg_lang') as Lang)) || 'ar');
-  const [user, setUser] = useState<User | null>((boot?.user as User) ?? null);
-  const [booting, setBooting] = useState(!boot);
+  // The last signed-in profile is on the device, so a cold open paints the
+  // shell and the cached figures immediately; /api/auth/me still decides.
+  const [user, setUser] = useState<User | null>(() => (boot?.user as User) ?? readCache<User>('user'));
+  const [booting, setBooting] = useState(() => !boot && !readCache<User>('user'));
   const [route, setRoute] = useState<Route>(() => {
     if (boot?.route) return boot.route as Route;
     if (typeof window === 'undefined') return 'bookings';
@@ -169,7 +172,14 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
   useEffect(() => {
     // Hydrated from the server render: the session is already known.
     if (boot) return;
-    api.me().then((r) => setUser(r.user ?? null)).catch(() => setUser(null)).finally(() => setBooting(false));
+    api.me()
+      .then((r) => {
+        setUser(r.user ?? null);
+        if (r.user) writeCache('user', r.user);
+        else clearCache();
+      })
+      .catch(() => { /* keep the cached profile while the network is down */ })
+      .finally(() => setBooting(false));
   }, [boot]);
 
   const routes = useMemo(() => (user ? NAV[user.role] || ['bookings'] : ['bookings'] as Route[]), [user]);
@@ -195,7 +205,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
   const role = user?.role;
   useEffect(() => {
     if (!role) return;
-    const list = (NAV[role] || []).filter((r) => SCREEN_IMPORTS[r]);
+    const list = [...new Set([...(PRIMARY[role] || []), (NAV[role] || [])[0]])].filter((r) => SCREEN_IMPORTS[r]);
     const run = () => list.forEach((r) => SCREEN_IMPORTS[r]().catch(() => {}));
     const w = window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
     if (typeof w.requestIdleCallback === 'function') {
@@ -221,6 +231,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
 
   const logout = async () => {
     await api.logout().catch(() => {});
+    clearCache();
     setUser(null);
     setCheckinId(null);
     setVisited(['bookings']);

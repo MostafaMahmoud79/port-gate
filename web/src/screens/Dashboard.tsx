@@ -3,12 +3,13 @@ import { api, Dashboard as Dash, Lang } from '../api';
 import { bi, fmtTime } from '../i18n';
 import { ErrorState, Skeleton, useMeta } from '../components/ui';
 import { getBoot } from '../boot';
+import { readCache, writeCache } from '../cache';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 
 export default function Dashboard({ t, lang, tick }: { t: T; lang: Lang; tick: number }) {
   // Seeded by the server render so the table is the first paint.
-  const [d, setD] = useState<Dash | null>(() => (getBoot()?.dashboard as Dash) ?? null);
+  const [d, setD] = useState<Dash | null>(() => (getBoot()?.dashboard as Dash) ?? readCache<Dash>('dashboard'));
   const [error, setError] = useState(false);
   const [nonce, setNonce] = useState(0);
   // The clock text only renders after mount: the server stamp and the client
@@ -22,7 +23,7 @@ export default function Dashboard({ t, lang, tick }: { t: T; lang: Lang; tick: n
   useEffect(() => {
     let alive = true;
     setError(false);
-    api.dashboard().then((r) => alive && setD(r)).catch(() => alive && setError(true));
+    api.dashboard().then((r) => { if (!alive) return; setD(r); writeCache('dashboard', r); }).catch(() => alive && setError(true));
     return () => { alive = false; };
   }, [tick, t, nonce]);
 

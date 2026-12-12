@@ -325,6 +325,18 @@ app.get('/api/bookings', auth(...ALL_ROLES), (req, res) => {
   });
 });
 
+// The type-ahead lists for the guard's form, without shipping fifty whole
+// bookings (customs file, timeline, attachments) to fill three comboboxes.
+app.get('/api/bookings/suggest', auth(...ALL_ROLES), (req, res) => {
+  const { bookings } = store.get();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    plates: [...new Set(bookings.map((b) => b.plate))],
+    containers: [...new Set(bookings.map((b) => b.container))],
+    drivers: [...new Set(bookings.map((b) => b.driverId).filter(Boolean))]
+  });
+});
+
 app.get('/api/bookings/:id', auth(...ALL_ROLES), (req, res) => {
   const id = V.text(req.params.id, { max: 40, pattern: /^(bk-\d{3}|BK-\d{4,6})$/ });
   if (!id) return bad(res, 'invalid_id', 'Booking id is not valid');

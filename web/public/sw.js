@@ -32,8 +32,12 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
+    // Keep the previous build's assets: a page opened from the cached shell
+    // still points at them until it reloads into the new version.
     const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => !k.startsWith(VERSION)).map((k) => caches.delete(k)));
+    const mine = keys.filter((k) => k.startsWith('pg-'));
+    const previous = mine.filter((k) => !k.startsWith(VERSION)).sort().slice(-4);
+    await Promise.all(mine.filter((k) => !k.startsWith(VERSION) && !previous.includes(k)).map((k) => caches.delete(k)));
     await self.clients.claim();
     // Tell every open page the new version is in charge, so it can reload once.
     const pages = await self.clients.matchAll({ type: 'window' });
@@ -65,16 +69,24 @@ async function networkFirstApi(request) {
   }
 }
 
+// The shell is what makes a cold open feel dead: a serverless function can
+// take seconds to answer, and waiting the whole time shows nothing. The cached
+// shell is served after a short race, while the network copy lands in the
+// background for the next open.
+const SHELL_RACE_MS = 1200;
+
 async function networkFirstPage(request) {
   const cache = await caches.open(SHELL);
   try {
     // no-store: the browser's HTTP cache must never hand back an older shell,
     // which is what leaves someone stuck on a previous build.
     const res = await Promise.race([
-      fetch(request, { cache: 'no-store' }),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('slow')), 6000))
+      fetch(request, { cache: 'no-store' }).then((r) => {
+        if (r && r.ok) cache.put(request, r.clone());
+        return r;
+      }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('slow')), SHELL_RACE_MS))
     ]);
-    if (res && res.ok) cache.put(request, res.clone());
     return res;
   } catch {
     const hit = await cache.match(request);
