@@ -21,6 +21,9 @@ flipping, and the whole flow runs on seeded data with no external services.
 | لوحة التشغيل / Dashboard | manager | the shift in numbers, from the same bookings |
 | التقارير / Reports | supervisor, manager | entries by hour, exceptions by reason |
 | الحساب / Account | every role | own details, language, notification preferences, password |
+| احجز ميعاد / Book a gate slot | carrier | the shipping office books its own slot from the gate's real capacity |
+| الإيراد والاستخدام / Revenue and utilisation | supervisor, manager | what the shift earned and how full each lane ran |
+| لوحة البوابة / Gate board | guard, supervisor, manager | each lane live, plus the trucks that missed their slot |
 
 The waiting clock is the differentiator: a truck that waits past the grace period turns into money at
 the company's hourly rate, and the trip page produces a statement you can send.
@@ -33,7 +36,7 @@ npm run build        # client bundle + server renderer
 npm start            # http://localhost:3000
 ```
 
-Demo accounts (password `gate2026` for all three):
+Demo accounts (password `gate2026` for all four):
 
 Sign in with the email address; every demo account uses the password `gate2026`.
 
@@ -42,6 +45,7 @@ Sign in with the email address; every demo account uses the password `gate2026`.
 | `guard@portgate.demo` | gate guard |
 | `supervisor@portgate.demo` | shift supervisor |
 | `manager@portgate.demo` | operations manager |
+| `carrier@portgate.demo` | carrier booking desk (Transmar Shipping) |
 
 Environment:
 
@@ -51,6 +55,7 @@ Environment:
 | `PG_GUARD_PASSWORD` | `gate2026` | seed password for the guard |
 | `PG_SUPERVISOR_PASSWORD` | `gate2026` | seed password for the supervisor |
 | `PG_MANAGER_PASSWORD` | `gate2026` | seed password for the manager |
+| `PG_CARRIER_PASSWORD` | `gate2026` | seed password for the carrier desk |
 | `PG_API_KEY` | `pg_demo_key_2026` | bearer key for the read-only `/api/v1` endpoints |
 | `PG_TOKEN_SECRET` | random per boot | signing secret for sessions and trip links; **required on Vercel**, otherwise every cold start signs people out |
 | `PG_PUBLIC_URL` | request host | absolute base URL for canonical links and `og:image` |
@@ -176,6 +181,14 @@ GET  /api/files/:id               DELETE /api/attachments/:id
 POST /api/customs/:ref/amend      {note}
 GET  /api/docs/config             what the docs screen shows
 GET  /api/v1/trips                Authorization: Bearer <PG_API_KEY>, read-only
+
+GET  /api/carrier/slots?date=     the gate's slot grid: lanes, half-hour slots, capacity per service
+GET  /api/carrier/bookings        the carrier's own trips
+POST /api/carrier/book            {date,gate,from,plate,container,service,driverName,driverId,driverPhone,weightKg}
+GET  /api/analytics?date=         revenue from waiting and gate fees, per-lane utilisation
+GET  /api/escalations             trucks past their slot, two levels
+POST /api/escalations/:ref/ack    the supervisor clears one
+POST /api/demo/reset              manager only: put the seeded shift back
 ```
 
 Example:
