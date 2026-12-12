@@ -36,7 +36,7 @@ export default function Dashboard({ t, lang, tick }: { t: T; lang: Lang; tick: n
       </div>
     );
   }
-  if (!d) return <Skeleton rows={6} />;
+  if (!d) return <Skeleton rows={5} variant="cards" />;
 
   const pct = d.expectedToday ? Math.round((d.enteredToday / d.expectedToday) * 100) : 0;
   const maxHour = Math.max(1, ...d.hourly.map((h) => Math.max(h.expected, h.entered)));

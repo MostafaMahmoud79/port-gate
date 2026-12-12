@@ -130,6 +130,7 @@ export type Booking = {
   priority?: 'normal' | 'priority';
   passUrl: string;
   statusUrl: string;
+  statementUrl?: string;
   customs?: BookingCustoms | null;
   timeline?: { at: string; key: string; reason?: string; by?: string; note?: string; permitNo?: string }[];
 };
@@ -357,6 +358,7 @@ export const api = {
   queue: () => req<{ gates: QueueGate[]; totalWaiting: number; generatedAt: string }>('/api/queue'),
   publicTrip: (token: string) => req<{ trip: Trip; expiresInDays: number }>('/api/public/trip/' + encodeURIComponent(token)),
   statement: (ref: string) => req<{ trip: Trip; statement: Statement }>('/api/trips/' + ref + '/statement'),
+  publicStatement: (token: string) => req<{ trip: Trip; statement: Statement }>('/api/public/statement/' + encodeURIComponent(token)),
   appointments: () => req<{ appointments: Appointment[]; count: number }>('/api/appointments'),
   reserveWindow: (id: string, from: string) =>
     req<{ ok: true; booking: Booking }>('/api/appointments/' + id + '/window', { method: 'POST', body: JSON.stringify({ from }) }),

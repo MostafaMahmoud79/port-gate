@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, Booking, Check, Checkin, Lang, Waiting } from '../api';
-import { bi, fmtNum, fmtTime } from '../i18n';
+import { bi, fmtNum, fmtTime, latinDigits } from '../i18n';
 import { TruckArt } from '../components/TruckArt';
 import Attachments from '../components/Attachments';
 import { useMeta, useToast } from '../components/ui';
@@ -257,7 +257,7 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
                                     </span>
                                   </div>
                                   <div className="pg-waiting-actions">
-                                    <a className="pg-btn pg-btn-sm" href={'/statement/' + booking.ref} target="_blank" rel="noreferrer">
+                                    <a className="pg-btn pg-btn-sm" href={booking.statementUrl || ('/statement/' + booking.ref)} target="_blank" rel="noreferrer">
                                       {t('waiting.statement')}
                                     </a>
                                     <img className="pg-qr-mini" src={booking.passUrl.replace('/pass/', '/api/public/trip/') + '/qr.svg'} alt={t('pass.qrHint')} />
@@ -346,7 +346,7 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
                                 id="driverId"
                                 label={t('checkin.driverId')}
                                 value={form.driverId}
-                                onChange={(v) => setForm((f) => ({ ...f, driverId: v.replace(/[^0-9٠-٩]/g, '') }))}
+                                onChange={(v) => setForm((f) => ({ ...f, driverId: latinDigits(v).replace(/[^0-9]/g, '') }))}
                                 options={driverList.options}
                                 onRemember={driverList.remember}
                                 placeholder={booking.driverId}
@@ -357,7 +357,7 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
                               <div className="pg-field">
                                 <label className="pg-label" htmlFor="weight">{t('checkin.weight')}</label>
                                 <input id="weight" className="pg-input pg-input-num" inputMode="numeric" placeholder={String(booking.expectedWeightKg)}
-                                  value={form.weightKg} onChange={(e) => setForm({ ...form, weightKg: e.target.value.replace(/[^\d]/g, '') })} />
+                                  value={form.weightKg} onChange={(e) => setForm({ ...form, weightKg: latinDigits(e.target.value).replace(/[^\d]/g, '') })} />
                                 <span className="pg-hint">{t('checkin.checksHint')}</span>
                               </div>
                             </div>

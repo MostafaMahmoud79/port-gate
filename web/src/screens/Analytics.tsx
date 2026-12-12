@@ -27,7 +27,7 @@ export default function AnalyticsScreen({ t, lang, tick }: { t: T; lang: Lang; t
       </div></div>
     );
   }
-  if (!d) return <Skeleton rows={6} />;
+  if (!d) return <Skeleton rows={5} variant="cards" />;
 
   const maxRevenue = Math.max(1, ...d.hours.map((h) => h.revenue));
   const money = (n: number) => fmtNum(Math.round(n)) + ' ' + t('ana.currency');

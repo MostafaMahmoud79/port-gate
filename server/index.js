@@ -16,7 +16,7 @@ import { analytics as analyticsPayload } from './analytics.js';
 import * as escalations from './escalations.js';
 import {
   hashPassword, verifyPassword, signToken, verifyToken, sniffType, safeFilename,
-  ALLOWED_UPLOADS, limiter, securityHeaders, sameOriginWrites, V, bad
+  ALLOWED_UPLOADS, limiter, securityHeaders, sameOriginWrites, latinDigits, V, bad
 } from './security.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -250,7 +250,8 @@ const serializeBooking = (b) => {
     attachments: store.attachmentsFor(b.id),
     waiting: waiting(b, ci),
     passUrl: '/pass/' + tripToken(b.ref),
-    statusUrl: '/status/' + tripToken(b.ref)
+    statusUrl: '/status/' + tripToken(b.ref),
+    statementUrl: '/statement/' + tripToken(b.ref)
   };
 };
 
@@ -468,7 +469,7 @@ function readMeasured(body) {
   const plate = V.text(body?.plate ?? '', { max: 24 });
   const container = V.text(body?.container ?? '', { max: 24 });
   const sealNo = V.text(body?.sealNo ?? '', { max: 40 });
-  const driverId = V.text(body?.driverId ?? '', { max: 24 });
+  const driverId = V.text(latinDigits(body?.driverId ?? ''), { max: 24 });
   const rawWeight = body?.weightKg;
   const weightKg = rawWeight === '' || rawWeight == null ? null : V.num(rawWeight, { min: 1, max: 200000 });
   if (plate === null || container === null || driverId === null || sealNo === null) return null;
@@ -562,7 +563,9 @@ app.post('/api/exceptions/:bookingId/decision', auth('supervisor'), (req, res) =
   if (b.status !== 'exception') return res.status(409).json({ error: 'not_pending', message: 'This trip is not waiting for a decision' });
   const decision = V.oneOf(req.body?.decision, ['approve', 'reject']);
   if (!decision) return bad(res, 'invalid_decision', 'Decision must be approve or reject');
-  const note = V.text(req.body?.note ?? '', { max: 300 }) ?? '';
+  const rawNote = String(req.body?.note ?? '');
+  if (rawNote.length > 300) return bad(res, 'note_too_long', 'Keep the note under 300 characters', { field: 'note', max: 300 });
+  const note = V.text(rawNote, { max: 300 }) ?? '';
   if (decision === 'reject' && !note) return bad(res, 'note_required', 'A reason is required to reject', { field: 'note' });
   const ci = store.checkinFor(b.id);
   if (!ci) return res.status(409).json({ error: 'no_checkin', message: 'No check-in record for this trip' });
@@ -643,7 +646,12 @@ app.put('/api/profile', auth(...ANY_ROLE), (req, res) => {
   if (body.name !== undefined) {
     const ar = V.text(body.name.ar, { max: 60, min: 2 });
     const en = V.text(body.name.en, { max: 60, min: 2 });
-    if (!ar || !en) return bad(res, 'invalid_name', 'Name is required in both languages');
+    if (!ar || !en) {
+      const tooLong = [body.name.ar, body.name.en].some((v) => typeof v === 'string' && v.trim().length > 60);
+      return bad(res, tooLong ? 'name_too_long' : 'invalid_name',
+        tooLong ? 'Keep each name under 60 characters' : 'Name is required in both languages',
+        { field: 'name', max: 60 });
+    }
     patch.name = { ar, en };
   }
   if (body.phone !== undefined) {
@@ -1008,12 +1016,8 @@ app.delete('/api/attachments/:id', auth('guard', 'supervisor'), (req, res) => {
 });
 
 /* ---------------- waiting statement (staff) ---------------- */
-app.get('/api/trips/:ref/statement', auth(...ALL_ROLES), (req, res) => {
-  const b = store.findBooking(V.text(req.params.ref, { max: 20, pattern: /^BK-\d{4,6}$/ }));
-  if (!b) return res.status(404).json({ error: 'not_found', message: 'Booking not found' });
-  const ci = store.checkinFor(b.id);
-  if (!ci || !ci.permitAt) return res.status(409).json({ error: 'no_permit_yet', message: 'No permit yet, nothing to bill' });
-  res.json({
+function statementPayload(b, ci) {
+  return {
     trip: publicTrip(b),
     statement: {
       ...waiting(b, ci),
@@ -1026,7 +1030,15 @@ app.get('/api/trips/:ref/statement', auth(...ALL_ROLES), (req, res) => {
       decidedBy: ci.decidedBy,
       issuedAt: new Date().toISOString()
     }
-  });
+  };
+}
+
+app.get('/api/trips/:ref/statement', auth(...ALL_ROLES), (req, res) => {
+  const b = store.findBooking(V.text(req.params.ref, { max: 20, pattern: /^BK-\d{4,6}$/ }));
+  if (!b) return res.status(404).json({ error: 'not_found', message: 'Booking not found' });
+  const ci = store.checkinFor(b.id);
+  if (!ci || !ci.permitAt) return res.status(409).json({ error: 'no_permit_yet', message: 'No permit yet, nothing to bill' });
+  res.json(statementPayload(b, ci));
 });
 
 /* ---------------- users and roles ----------------
@@ -1277,6 +1289,18 @@ app.get('/api/public/queue/:token', publicRead, (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.json({ company, gates, total: gates.reduce((n, g) => n + g.waiting, 0), generatedAt: new Date().toISOString() });
 });
+
+// The statement is sent to the haulier and printed, so it has to open without a
+// session: the link carries a signed, expiring token like the driver's pass.
+app.get('/api/public/statement/:token', publicRead, (req, res) => {
+  const b = bookingFromToken(V.text(req.params.token, { max: 400 }) || '');
+  if (!b) return res.status(404).json({ error: 'invalid_or_expired_link', message: 'This link is not valid or has expired' });
+  const ci = store.checkinFor(b.id);
+  if (!ci || !ci.permitAt) return res.status(409).json({ error: 'no_permit_yet', message: 'No permit yet, nothing to bill' });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(statementPayload(b, ci));
+});
+
 
 app.get('/api/public/trip/:token', publicRead, (req, res) => {
   const b = bookingFromToken(V.text(req.params.token, { max: 400 }));

@@ -35,14 +35,70 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 export const useToast = () => useContext(ToastCtx);
 
 /* ---------- loading / empty / error building blocks ---------- */
-export function Skeleton({ rows = 4, title = true }: { rows?: number; title?: boolean }) {
+// The skeleton is the shape of the thing that is coming: a table looks like a
+// table, a card grid like a card grid, a list like rows with a leading block.
+// The layout it reserves is the layout the data lands in, so nothing jumps.
+export type SkeletonVariant = 'list' | 'table' | 'cards' | 'detail';
+
+export function Skeleton({ rows = 4, title = true, variant = 'list' }: {
+  rows?: number; title?: boolean; variant?: SkeletonVariant;
+}) {
+  const body = (() => {
+    if (variant === 'cards') {
+      return (
+        <>
+          <div className="pg-skel-kpis">
+            {Array.from({ length: 4 }).map((_, i) => <div className="pg-skel pg-skel-kpi" key={i} />)}
+          </div>
+          <div className="pg-skel pg-skel-block" />
+        </>
+      );
+    }
+    if (variant === 'table') {
+      return (
+        <>
+          <div className="pg-skel pg-skel-row pg-skel-head" />
+          {Array.from({ length: rows }).map((_, i) => (
+            <div className="pg-skel-row pg-skel-tr" key={i}>
+              <span className="pg-skel pg-skel-cell" style={{ width: 18 + (i % 3) * 6 + '%' }} />
+              <span className="pg-skel pg-skel-cell" style={{ width: 26 + (i % 2) * 8 + '%' }} />
+              <span className="pg-skel pg-skel-cell" style={{ width: 12 + (i % 4) * 4 + '%' }} />
+            </div>
+          ))}
+        </>
+      );
+    }
+    if (variant === 'detail') {
+      return (
+        <>
+          <div className="pg-skel pg-skel-facts">
+            {Array.from({ length: 4 }).map((_, i) => <span className="pg-skel pg-skel-fact" key={i} />)}
+          </div>
+          {Array.from({ length: rows }).map((_, i) => (
+            <div className="pg-skel-row pg-skel-tr" key={i}>
+              <span className="pg-skel pg-skel-cell" style={{ width: 40 + (i % 3) * 8 + '%' }} />
+            </div>
+          ))}
+        </>
+      );
+    }
+    return (
+      <>
+        {Array.from({ length: rows }).map((_, i) => (
+          <div className="pg-skel-row pg-skel-li" key={i}>
+            <span className="pg-skel pg-skel-thumb" />
+            <span className="pg-skel pg-skel-cell" style={{ width: 60 - (i % 3) * 12 + '%' }} />
+          </div>
+        ))}
+      </>
+    );
+  })();
+
   return (
     <div className="pg-card pg-skel-card" aria-busy="true" aria-live="polite">
       <div className="pg-card-body">
         {title && <div className="pg-skel pg-skel-title" />}
-        {Array.from({ length: rows }).map((_, i) => (
-          <div className="pg-skel pg-skel-row" key={i} style={{ width: 100 - i * 7 + '%' }} />
-        ))}
+        {body}
       </div>
     </div>
   );

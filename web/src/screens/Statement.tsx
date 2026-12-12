@@ -14,9 +14,18 @@ export default function Statement({ t, lang, setLang, refId }: { t: T; lang: Lan
   useMeta({ title: t('stmt.title') + ' — ' + t('app.name'), description: t('stmt.sub') });
 
   useEffect(() => {
-    api.statement(refId)
+    // A booking reference needs a session; a signed token from a shared link
+    // does not, which is how the statement reaches the haulier at all.
+    const call = /^BK-\d{4,6}$/i.test(refId) ? api.statement(refId) : api.publicStatement(refId);
+    call
       .then(setData)
-      .catch((e) => setError(e?.code === 'no_permit_yet' ? t('waiting.underGrace') : t('common.error')));
+      .catch((e) => {
+        const code = e?.code;
+        setError(code === 'no_permit_yet' ? t('waiting.underGrace')
+          : code === 'invalid_or_expired_link' ? t('stmt.expired')
+          : code === 'unauthorized' ? t('stmt.signIn')
+          : t('common.error'));
+      });
   }, [refId, t]);
 
   return (

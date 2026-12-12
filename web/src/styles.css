@@ -1291,3 +1291,16 @@ body.pg-modal-open { overflow: hidden; }
 .pg-chip-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
 .pg-card-head .pg-count { font-size: 12px; padding: 0 6px; }
 .pg-kpi-warn .pg-kpi-value { color: var(--warn); }
+
+/* ---------- skeletons shaped like the content that is coming ---------- */
+.pg-skel-row { display: flex; gap: 10px; align-items: center; margin: 10px 0; }
+.pg-skel-cell { height: 12px; margin: 0; }
+.pg-skel-thumb { width: 34px; height: 34px; border-radius: 6px; margin: 0; flex: none; }
+.pg-skel-tr { padding-block: 2px; }
+.pg-skel-head { height: 12px; width: 60%; }
+.pg-skel-kpis { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; margin-bottom: 16px; }
+.pg-skel-kpi { height: 74px; border-radius: var(--radius); margin: 0; }
+.pg-skel-block { height: 160px; border-radius: var(--radius); margin: 0; }
+.pg-skel-facts { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; margin-bottom: 14px; }
+.pg-skel-fact { height: 52px; border-radius: 6px; margin: 0; }
+@media (min-width: 720px) { .pg-skel-kpis { grid-template-columns: repeat(4, minmax(0,1fr)); } }
