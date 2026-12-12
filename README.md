@@ -5,9 +5,9 @@
 A working demo of a container-terminal gate: the guard checks a truck in against its booking, the
 system compares the plate, the container and the weight, and anything that does not match becomes an
 exception the supervisor decides. Everything is bilingual Arabic/English with the layout direction
-flipping, and the whole flow runs on seeded data with no external services.
-
-**Live demo:** runs locally with the steps below. 
+flipping, and the whole flow runs on invented demo data with no external services.
+Do not enter real phone numbers, driver IDs or shipment details. A signed waiting statement shows
+only the trip and billing details the haulier needs.
 ![Dashboard](docs/screenshots/375/dashboard-light.png)
 
 ## What it does
