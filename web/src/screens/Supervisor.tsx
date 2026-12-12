@@ -14,6 +14,9 @@ export default function Supervisor({ t, lang, tick, bump }: { t: T; lang: Lang; 
   const [loading, setLoading] = useState(true);
   const [chain, setChain] = useState<AuditChain | null>(null);
   const [active, setActive] = useState<Booking | null>(null);
+  const [rejecting, setRejecting] = useState<Booking | null>(null);
+  const [rejectReason, setRejectReason] = useState('overweight');
+  const [rejectNote, setRejectNote] = useState('');
   const toast = useToast();
 
   useMeta({ title: t('sup.title') + ' — ' + t('app.name'), description: t('sup.count', { n: rows.length }) });
@@ -29,6 +32,42 @@ export default function Supervisor({ t, lang, tick, bump }: { t: T; lang: Lang; 
       .catch(() => {})
       .finally(() => setLoading(false));
   }, [tick]);
+
+  // One tap on the card approves. A refusal needs a reason, so it opens the
+  // small sheet and sends the reason together with the optional note.
+  const approveNow = async (b: Booking) => {
+    setBusyId(b.id);
+    try {
+      await api.decide(b.id, 'approve', '');
+      setRows((r) => r.filter((x) => x.id !== b.id));
+      setActive(null);
+      toast.push(t('toast.decided'));
+      bump();
+    } catch {
+      toast.push(t('common.error'), 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const rejectNow = async () => {
+    if (!rejecting) return;
+    const note = [t('reason.' + rejectReason), rejectNote.trim()].filter(Boolean).join(' — ');
+    setBusyId(rejecting.id);
+    try {
+      await api.decide(rejecting.id, 'reject', note);
+      setRows((r) => r.filter((x) => x.id !== rejecting.id));
+      setRejecting(null);
+      setRejectNote('');
+      setActive(null);
+      toast.push(t('toast.decided'));
+      bump();
+    } catch {
+      toast.push(t('common.error'), 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const decide = async (b: Booking, decision: 'approve' | 'reject') => {
     const note = (notes[b.id] || '').trim();
@@ -88,6 +127,35 @@ export default function Supervisor({ t, lang, tick, bump }: { t: T; lang: Lang; 
               {ci?.reason && <span className="pg-chip pg-chip-exception">{t('reason.' + ci.reason)}</span>}
               <span style={{ flex: 1 }} />
               <span className="pg-cell-sub">{t('col.arrival')} <span className="pg-mono">{fmtTime(b.expectedArrival)}</span></span>
+            </div>
+            {b.attachments && b.attachments.length > 0 && (
+              <div className="pg-exc-evidence">
+                {b.attachments.slice(0, 4).map((a) => (
+                  <a key={a.id} href={'/api/files/' + a.id} target="_blank" rel="noreferrer" className="pg-evidence-thumb" title={a.filename}>
+                    {a.mimeType.startsWith('image/')
+                      ? <img src={'/api/files/' + a.id} alt={a.filename} loading="lazy" />
+                      : <span className="pg-tile-pdf">PDF</span>}
+                  </a>
+                ))}
+              </div>
+            )}
+            <div className="pg-exc-quick">
+              <button
+                type="button"
+                className="pg-btn pg-btn-ok pg-btn-tap"
+                disabled={busyId === b.id}
+                onClick={() => approveNow(b)}
+              >
+                {t('sup.approve')}
+              </button>
+              <button
+                type="button"
+                className="pg-btn pg-btn-danger pg-btn-tap"
+                disabled={busyId === b.id}
+                onClick={() => { setRejecting(b); setRejectReason('overweight'); setRejectNote(''); }}
+              >
+                {t('sup.reject')}
+              </button>
             </div>
             <div className="pg-exc-body">
               <div className="pg-variance">
@@ -150,6 +218,50 @@ export default function Supervisor({ t, lang, tick, bump }: { t: T; lang: Lang; 
       })}
 
       <Dialog
+        open={!!rejecting}
+        onClose={() => setRejecting(null)}
+        title={t('sup.rejectTitle')}
+        description={rejecting ? rejecting.ref + ' · ' + rejecting.plate + ' · ' + bi(rejecting.company, lang) : undefined}
+        closeLabel={t('common.close')}
+        footer={
+          <>
+            <button type="button" className="pg-btn" onClick={() => setRejecting(null)}>{t('common.cancel')}</button>
+            <button type="button" className="pg-btn pg-btn-danger pg-btn-tap" disabled={!!busyId} onClick={rejectNow}>
+              {t('sup.rejectConfirm')}
+            </button>
+          </>
+        }
+      >
+        <div className="pg-field">
+          <span className="pg-label" id="rej-reason">{t('sup.rejectReason')}</span>
+          <div className="pg-chips" role="group" aria-labelledby="rej-reason">
+            {(['overweight', 'plate_mismatch', 'container_mismatch', 'driver_mismatch', 'outside_window', 'missing_doc'] as const).map((r) => (
+              <button
+                key={r}
+                type="button"
+                className="pg-chip-btn"
+                aria-pressed={rejectReason === r}
+                onClick={() => setRejectReason(r)}
+              >
+                {t('reason.' + r)}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="pg-field" style={{ marginTop: 12 }}>
+          <label className="pg-label" htmlFor="rej-note">{t('sup.note')}</label>
+          <textarea
+            id="rej-note"
+            className="pg-input"
+            rows={2}
+            placeholder={t('sup.noteHint')}
+            value={rejectNote}
+            onChange={(e) => setRejectNote(e.target.value)}
+          />
+        </div>
+      </Dialog>
+
+      <Dialog
         open={!!active}
         onClose={() => setActive(null)}
         title={active ? t('sup.detailTitle', { ref: active.ref }) : ''}
@@ -161,8 +273,8 @@ export default function Supervisor({ t, lang, tick, bump }: { t: T; lang: Lang; 
             <button type="button" className="pg-btn" onClick={() => setActive(null)}>{t('common.cancel')}</button>
             <button type="button" className="pg-btn pg-btn-danger" disabled={busyId === active.id}
               onClick={() => decide(active, 'reject')}>{t('sup.reject')}</button>
-            <button type="button" className="pg-btn pg-btn-ok" disabled={busyId === active.id}
-              onClick={() => decide(active, 'approve')}>{t('sup.approve')}</button>
+            <button type="button" className="pg-btn pg-btn-ok pg-btn-tap" disabled={busyId === active.id}
+              onClick={() => approveNow(active)}>{t('sup.approve')}</button>
           </>
         ) : null}
       >
