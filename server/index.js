@@ -6,7 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
-import * as store from './store.js';
+import * as store from './store.ts';
 import { DEMO_CARRIER, demoDriverId } from './fixtures.ts';
 import * as audit from './audit.ts';
 import { evaluate, REASONS, suggestReason, waiting, WAITING_GRACE_MIN, WEIGHT_TOLERANCE } from './checks.ts';

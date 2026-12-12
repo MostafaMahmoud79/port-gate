@@ -21,7 +21,7 @@ type CheckSubject = {
 };
 type Measured = { plate: string; container: string; driverId: string; weightKg: string | number | null; sealNo?: string };
 type CheckKey = 'plate' | 'container' | 'driverId' | 'seal' | 'weight' | 'window';
-type Check = { key: CheckKey; ok: boolean; expected: string | number; actual?: string | number | null; lateMin?: number; diffKg?: number | null; diffPct?: number | null };
+export type Check = { key: CheckKey; ok: boolean; expected: string | number; actual?: string | number | null; lateMin?: number; diffKg?: number | null; diffPct?: number | null };
 
 export function evaluate(booking: CheckSubject, input: Measured, now = new Date()) {
   const plateOk = normalizePlate(input.plate) === normalizePlate(booking.plate);

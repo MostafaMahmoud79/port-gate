@@ -1,7 +1,7 @@
 // In-app notifications. Real server state: every entry is derived from what
 // actually happened in the store, keyed so a repeated sync cannot duplicate it,
 // and read state is kept per user so the badge survives a refresh.
-import * as store from './store.js';
+import * as store from './store.ts';
 
 const entries = new Map(); // key -> { id, at, kind, ref, bookingId, roles[], readBy:Set }
 const users = new Map(); // username -> Set(key)

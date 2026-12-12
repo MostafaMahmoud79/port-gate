@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 
 const GENESIS = 'GENESIS';
-type AuditInput = { actor?: string; action?: string; subject?: string; detail?: unknown };
+export type AuditInput = { actor?: string; action?: string; subject?: string; detail?: unknown };
 type AuditEntry = Required<Pick<AuditInput, 'actor' | 'action' | 'subject'>> & {
   seq: number; at: string; detail: unknown; prevHash: string; hash: string;
 };

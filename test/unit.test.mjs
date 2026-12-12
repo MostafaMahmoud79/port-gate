@@ -114,7 +114,7 @@ test('a customs file cannot be released with an outstanding document', () => {
 
 // ---- spreadsheet import ----
 import { mapColumns, validateRows, isValidContainer, isValidPlate, parseArrival, parseWeight } from '../server/import.ts';
-import { buildSeed } from '../server/seed.js';
+import { buildSeed } from '../server/seed.ts';
 
 const importHeader = ['Reference', 'Plate', 'Container', 'Company', 'Driver', 'Phone', 'Weight (kg)', 'Arrival', 'Gate', 'Cargo'];
 // The arrival has to stay in the future or the row imports as a warning, so it
