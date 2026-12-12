@@ -1,7 +1,7 @@
 import { fmtTime } from '../i18n';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
-export type TripEvent = { at: string; key: string; reason?: string; by?: string; note?: string; permitNo?: string };
+export type TripEvent = { at: string; key: string; reason?: string; by?: string | null; note?: string | null; permitNo?: string };
 
 /** What happened on this trip, oldest first, from the booking's own timeline. */
 export default function Timeline({ t, entries }: { t: T; entries: TripEvent[] }) {

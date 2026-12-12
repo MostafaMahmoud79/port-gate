@@ -1,5 +1,6 @@
 import { parseNotifications, parseRegistry, parseUsers, parseWeighbridge } from './api-directory';
 import { type Decoder } from './parse';
+import { schema } from './api-contracts';
 
 export type Lang = 'ar' | 'en';
 export type Bi = { ar: string; en: string };
@@ -8,7 +9,7 @@ export type Check = {
   key: 'plate' | 'container' | 'seal' | 'weight' | 'window' | 'driverId';
   ok: boolean;
   expected: string | number;
-  actual: string | number | null;
+  actual?: string | number | null;
   diffKg?: number | null;
   diffPct?: number | null;
   lateMin?: number;
@@ -32,7 +33,7 @@ export type Checkin = {
   decision: 'auto' | 'approved' | 'rejected' | null;
   decisionNote: string | null;
   decidedAt: string | null;
-  decidedBy?: string;
+  decidedBy?: string | null;
 };
 
 export type Attachment = {
@@ -53,7 +54,7 @@ export type Trip = {
   gate: string; dock?: string; status: string; appointmentWindow: { from: string; to: string };
   expectedArrival: string; cargoReleased: boolean; permitNo: string | null; reason: string | null;
   waiting: Waiting;
-  timeline: { at: string; key: string; reason?: string; by?: string; note?: string; permitNo?: string }[];
+  timeline: { at: string; key: string; reason?: string; by?: string | null; note?: string | null; permitNo?: string }[];
 };
 
 export type Statement = Pick<Waiting, 'minutes' | 'billableMinutes' | 'rate' | 'amount'> & {
@@ -137,7 +138,7 @@ export type Booking = {
   statusUrl: string;
   statementUrl?: string;
   customs?: BookingCustoms | null;
-  timeline?: { at: string; key: string; reason?: string; by?: string; note?: string; permitNo?: string }[];
+  timeline?: { at: string; key: string; reason?: string; by?: string | null; note?: string | null; permitNo?: string }[];
 };
 
 export type BookingsPage = {
@@ -235,7 +236,7 @@ export function parseApiError(status: number, value: unknown, fallbackCode = 're
   return new ApiError(status, code, msg, { retryAfter, field, filename, missing });
 }
 
-async function req<T>(path: string, init?: RequestInit): Promise<T> {
+async function req(path: string, init?: RequestInit): Promise<unknown> {
   const res = await fetch(path, {
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -245,13 +246,17 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     const body: unknown = await res.json().catch(() => null);
     throw parseApiError(res.status, body);
   }
-  return res.json() as Promise<T>;
+  return res.json().catch(() => undefined);
+}
+
+function decodeResponse<T>(decode: Decoder<T>, body: unknown): T {
+  try { return decode(body); }
+  catch { throw new ApiError(502, 'invalid_response', 'The server returned a response this screen could not read.'); }
 }
 
 async function checked<T>(path: string, decode: Decoder<T>, init?: RequestInit): Promise<T> {
-  const body: unknown = await req<unknown>(path, init);
-  try { return decode(body); }
-  catch { throw new ApiError(502, 'invalid_response', 'The server returned a response this screen could not read.'); }
+  const body: unknown = await req(path, init);
+  return decodeResponse(decode, body);
 }
 
 const qs = (params: Record<string, string | number | undefined>) => {
@@ -335,68 +340,66 @@ export type CarrierBookingInput = {
 };
 
 export const api = {
-  me: () => req<{ user: User | null }>('/api/auth/me'),
+  me: () => checked('/api/auth/me', schema.me),
   notifications: () => checked('/api/notifications', parseNotifications),
-  notificationRead: (id: string) => req<{ ok: boolean }>('/api/notifications/' + encodeURIComponent(id) + '/read', { method: 'POST' }),
-  notificationsReadAll: () => req<{ marked: number }>('/api/notifications/read-all', { method: 'POST' }),
-  profile: () => req<{ profile: Profile }>('/api/profile'),
+  notificationRead: (id: string) => checked('/api/notifications/' + encodeURIComponent(id) + '/read', schema.notificationRead, { method: 'POST' }),
+  notificationsReadAll: () => checked('/api/notifications/read-all', schema.notificationsReadAll, { method: 'POST' }),
+  profile: () => checked('/api/profile', schema.profile),
   saveProfile: (patch: Record<string, unknown>) =>
-    req<{ profile: Profile }>('/api/profile', { method: 'PUT', body: JSON.stringify(patch) }),
+    checked('/api/profile', schema.saveProfile, { method: 'PUT', body: JSON.stringify(patch) }),
   changePassword: (current: string, next: string) =>
-    req<{ ok: boolean }>('/api/profile/password', { method: 'POST', body: JSON.stringify({ current, next }) }),
+    checked('/api/profile/password', schema.changePassword, { method: 'POST', body: JSON.stringify({ current, next }) }),
   login: (email: string, password: string) =>
-    req<{ user: User; sessionTtlMinutes: number }>('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
-  logout: () => req<{ ok: true }>('/api/auth/logout', { method: 'POST' }),
+    checked('/api/auth/login', schema.login, { method: 'POST', body: JSON.stringify({ email, password }) }),
+  logout: () => checked('/api/auth/logout', schema.logout, { method: 'POST' }),
   importPreview: (file: ImportFile) =>
-    req<ImportPreview>('/api/bookings/import/preview', { method: 'POST', body: JSON.stringify(file) }),
+    checked('/api/bookings/import/preview', schema.importPreview, { method: 'POST', body: JSON.stringify(file) }),
   importCommit: (file: ImportFile) =>
-    req<{ ok: boolean; created: string[]; skipped: number }>('/api/bookings/import/commit', { method: 'POST', body: JSON.stringify(file) }),
-  suggest: () => req<{ plates: string[]; containers: string[]; drivers: string[] }>('/api/bookings/suggest'),
+    checked('/api/bookings/import/commit', schema.importCommit, { method: 'POST', body: JSON.stringify(file) }),
+  suggest: () => checked('/api/bookings/suggest', schema.suggest),
   bookings: (params: { q?: string; status?: string; page?: number; pageSize?: number } = {}) =>
-    req<BookingsPage>('/api/bookings' + qs(params)),
-  booking: (id: string) => req<{ booking: Booking }>('/api/bookings/' + id),
+    checked('/api/bookings' + qs(params), schema.bookings),
+  booking: (id: string) => checked('/api/bookings/' + id, schema.booking),
   preview: (id: string, body: { plate: string; container: string; driverId: string; weightKg: string; sealNo?: string }) =>
-    req<{ checks: Check[]; failed: string[]; verdict: 'ok' | 'mismatch'; suggestedReason: string | null }>(
-      '/api/bookings/' + id + '/preview', { method: 'POST', body: JSON.stringify(body) }),
+    checked('/api/bookings/' + id + '/preview', schema.preview, { method: 'POST', body: JSON.stringify(body) }),
   checkin: (id: string, body: { plate: string; container: string; driverId: string; weightKg: string; sealNo?: string }) =>
-    req<{ checkin: Checkin; checks: Check[]; verdict: 'ok' | 'mismatch' }>(
-      '/api/bookings/' + id + '/checkin', { method: 'POST', body: JSON.stringify(body) }),
+    checked('/api/bookings/' + id + '/checkin', schema.checkin, { method: 'POST', body: JSON.stringify(body) }),
   permit: (checkinId: string) =>
-    req<{ checkin: Checkin; booking: Booking; waiting: Waiting }>('/api/checkins/' + checkinId + '/permit', { method: 'POST' }),
+    checked('/api/checkins/' + checkinId + '/permit', schema.permit, { method: 'POST' }),
   escalate: (checkinId: string, reason: string) =>
-    req<{ checkin: Checkin }>('/api/checkins/' + checkinId + '/escalate', { method: 'POST', body: JSON.stringify({ reason }) }),
-  exceptions: () => req<{ exceptions: Booking[]; count: number }>('/api/exceptions'),
+    checked('/api/checkins/' + checkinId + '/escalate', schema.escalate, { method: 'POST', body: JSON.stringify({ reason }) }),
+  exceptions: () => checked('/api/exceptions', schema.exceptions),
   decide: (bookingId: string, decision: 'approve' | 'reject', note: string) =>
-    req<{ booking: Booking }>('/api/exceptions/' + bookingId + '/decision', { method: 'POST', body: JSON.stringify({ decision, note }) }),
-  audit: (limit = 40) => req<{ entries: AuditEntry[]; chain: AuditChain }>('/api/audit' + qs({ limit })),
+    checked('/api/exceptions/' + bookingId + '/decision', schema.decide, { method: 'POST', body: JSON.stringify({ decision, note }) }),
+  audit: (limit = 40) => checked('/api/audit' + qs({ limit }), schema.audit),
   registry: () => checked('/api/registry', parseRegistry),
   weighbridge: () => checked('/api/weighbridge', parseWeighbridge),
   users: () => checked('/api/users', parseUsers),
-  dashboard: () => req<Dashboard>('/api/dashboard'),
-  queue: () => req<{ gates: QueueGate[]; totalWaiting: number; generatedAt: string }>('/api/queue'),
-  publicTrip: (token: string) => req<{ trip: Trip; expiresInDays: number }>('/api/public/trip/' + encodeURIComponent(token)),
-  statement: (ref: string) => req<{ trip: StatementTrip; statement: Statement }>('/api/trips/' + ref + '/statement'),
-  publicStatement: (token: string) => req<{ trip: StatementTrip; statement: Statement }>('/api/public/statement/' + encodeURIComponent(token)),
-  appointments: () => req<{ appointments: Appointment[]; count: number }>('/api/appointments'),
+  dashboard: () => checked('/api/dashboard', schema.dashboard),
+  queue: () => checked('/api/queue', schema.queue),
+  publicTrip: (token: string) => checked('/api/public/trip/' + encodeURIComponent(token), schema.publicTrip),
+  statement: (ref: string) => checked('/api/trips/' + ref + '/statement', schema.statement),
+  publicStatement: (token: string) => checked('/api/public/statement/' + encodeURIComponent(token), schema.publicStatement),
+  appointments: () => checked('/api/appointments', schema.appointments),
   reserveWindow: (id: string, from: string) =>
-    req<{ ok: true; booking: Booking }>('/api/appointments/' + id + '/window', { method: 'POST', body: JSON.stringify({ from }) }),
-  docsConfig: () => req<{ apiKey: string; baseUrl: string; tokenTtlDays: number }>('/api/docs/config'),
+    checked('/api/appointments/' + id + '/window', schema.reserveWindow, { method: 'POST', body: JSON.stringify({ from }) }),
+  docsConfig: () => checked('/api/docs/config', schema.docsConfig),
   customs: (params: { status?: string; q?: string } = {}) =>
-    req<{ files: CustomsSummary[]; count: number; counts: Record<string, number> }>('/api/customs' + qs(params)),
-  customsFile: (ref: string) => req<CustomsDetail>('/api/customs/' + ref),
+    checked('/api/customs' + qs(params), schema.customs),
+  customsFile: (ref: string) => checked('/api/customs/' + ref, schema.customsFile),
   receiveDoc: (ref: string, key: string) =>
-    req<{ file: CustomsFile; standing: CustomsStanding }>('/api/customs/' + ref + '/doc', { method: 'POST', body: JSON.stringify({ key }) }),
+    checked('/api/customs/' + ref + '/doc', schema.receiveDoc, { method: 'POST', body: JSON.stringify({ key }) }),
   releaseCustoms: (ref: string) =>
-    req<{ file: CustomsFile; summary: CustomsSummary; standing: CustomsStanding }>('/api/customs/' + ref + '/release', { method: 'POST' }),
+    checked('/api/customs/' + ref + '/release', schema.releaseCustoms, { method: 'POST' }),
   amendCustoms: (ref: string, body: { field: string; value: string; reason: string; from?: string }) =>
-    req<{ file: CustomsFile; standing: CustomsStanding }>('/api/customs/' + ref + '/amend', { method: 'POST', body: JSON.stringify(body) }),
+    checked('/api/customs/' + ref + '/amend', schema.amendCustoms, { method: 'POST', body: JSON.stringify(body) }),
   uploadAvatar: async (file: File) => {
     const fd = new FormData();
     fd.append('file', file);
     const res = await fetch('/api/profile/avatar', { method: 'POST', body: fd, credentials: 'include' });
     const body: unknown = await res.json().catch(() => null);
     if (!res.ok) throw parseApiError(res.status, body, 'upload_failed', 'Upload failed');
-    return body as { profile: Profile };
+    return decodeResponse(schema.profile, body);
   },
   upload: async (bookingId: string, files: File[], stage: 'document' | 'evidence') => {
     const fd = new FormData();
@@ -409,25 +412,19 @@ export const api = {
     if (!res.ok) {
       throw parseApiError(res.status, body, 'upload_failed', 'Upload failed');
     }
-    return body as { attachments: Attachment[]; booking: Booking };
+    return decodeResponse(schema.upload, body);
   },
-  removeAttachment: (id: string) => req<{ ok: true }>('/api/attachments/' + id, { method: 'DELETE' }),
-  resetDemo: () => req<{ ok: boolean; at: string; bookings: number }>('/api/demo/reset', { method: 'POST' }),
-  queueLink: () => req<{ company: Bi; url: string; expiresInDays: number }>('/api/queue/link'),
-  publicQueue: (token: string) => req<PublicQueue>('/api/public/queue/' + encodeURIComponent(token)),
-  escalations: () => req<{ escalations: Escalation[]; graceMin: number; criticalMin: number }>('/api/escalations'),
+  removeAttachment: (id: string) => checked('/api/attachments/' + id, schema.removeAttachment, { method: 'DELETE' }),
+  resetDemo: () => checked('/api/demo/reset', schema.resetDemo, { method: 'POST' }),
+  queueLink: () => checked('/api/queue/link', schema.queueLink),
+  publicQueue: (token: string) => checked('/api/public/queue/' + encodeURIComponent(token), schema.publicQueue),
+  escalations: () => checked('/api/escalations', schema.escalations),
   ackEscalation: (ref: string, note = '') =>
-    req<{ escalation: Escalation }>('/api/escalations/' + encodeURIComponent(ref) + '/ack', { method: 'POST', body: JSON.stringify({ note }) }),
-  analytics: (date?: string) => req<Analytics>('/api/analytics' + qs({ date })),
-  carrierSlots: (date?: string) => req<SlotsDay>('/api/carrier/slots' + qs({ date })),
-  carrierBookings: () => req<{ bookings: Booking[]; company: Bi; count: number; today: string }>('/api/carrier/bookings'),
+    checked('/api/escalations/' + encodeURIComponent(ref) + '/ack', schema.ackEscalation, { method: 'POST', body: JSON.stringify({ note }) }),
+  analytics: (date?: string) => checked('/api/analytics' + qs({ date }), schema.analytics),
+  carrierSlots: (date?: string) => checked('/api/carrier/slots' + qs({ date }), schema.carrierSlots),
+  carrierBookings: () => checked('/api/carrier/bookings', schema.carrierBookings),
   carrierBook: (body: CarrierBookingInput) =>
-    req<{ booking: Booking }>('/api/carrier/book', { method: 'POST', body: JSON.stringify(body) }),
-  reports: () => req<{
-    expectedToday: number; enteredToday: number; waiting: number; exceptionsPending: number; rejectedToday: number;
-    avgCheckinMinutes: number; topReason: string | null;
-    reasonRows: { reason: string; count: number }[];
-    byHour: { hour: number; entered: number; expected: number }[];
-    generatedAt: string;
-  }>('/api/reports')
+    checked('/api/carrier/book', schema.carrierBook, { method: 'POST', body: JSON.stringify(body) }),
+  reports: () => checked('/api/reports', schema.reports)
 };

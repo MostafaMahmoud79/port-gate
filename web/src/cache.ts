@@ -1,11 +1,24 @@
 // Reuse the last screen data within this page only, never across browser sessions.
-const cache = new Map<string, unknown>();
+import { parseAnalytics, parseBooking, parseBookingsPage, parseDashboard, parseEscalation, parseQueueGate, schema } from './api-contracts';
+import { list } from './parse';
 
-export function readCache<T>(key: string): T | null {
-  return (cache.get(key) as T | undefined) ?? null;
+const decoders = {
+  analytics: parseAnalytics, bookings: parseBookingsPage, dashboard: parseDashboard,
+  'checkin:waiting': list(parseBooking), exceptions: list(parseBooking),
+  queue: list(parseQueueGate), escalations: list(parseEscalation), suggest: schema.suggest,
+};
+type Key = keyof typeof decoders;
+type Cached<K extends Key> = ReturnType<(typeof decoders)[K]>;
+const cache = new Map<Key, unknown>();
+
+export function readCache<K extends Key>(key: K): Cached<K> | null;
+export function readCache(key: Key) {
+  if (!cache.has(key)) return null;
+  try { return decoders[key](cache.get(key)); }
+  catch { cache.delete(key); return null; }
 }
 
-export function writeCache<T>(key: string, value: T): void {
+export function writeCache<K extends Key>(key: K, value: Cached<K>): void {
   cache.set(key, value);
 }
 

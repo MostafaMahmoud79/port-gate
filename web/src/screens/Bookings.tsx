@@ -18,7 +18,7 @@ export default function Bookings({ t, lang, user, tick, bump, onOpenCheckin }: {
   const [debounced, setDebounced] = useState('');
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all');
   const [page, setPage] = useState(1);
-  const [data, setData] = useState<BookingsPage | null>(() => readCache<BookingsPage>('bookings'));
+  const [data, setData] = useState<BookingsPage | null>(() => readCache('bookings'));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 

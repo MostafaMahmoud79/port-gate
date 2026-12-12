@@ -184,12 +184,18 @@ export const V = {
     return s;
   },
   int(value: unknown, { min = Number.MIN_SAFE_INTEGER, max = Number.MAX_SAFE_INTEGER } = {}) {
-    const n = typeof value === 'number' ? value : Number(latinDigits(value));
+    if (typeof value !== 'number' && typeof value !== 'string') return null;
+    const scalar = typeof value === 'string' ? latinDigits(value) : value;
+    if (scalar === '') return null;
+    const n = Number(scalar);
     if (!Number.isFinite(n) || !Number.isInteger(n) || n < min || n > max) return null;
     return n;
   },
   num(value: unknown, { min = -Infinity, max = Infinity } = {}) {
-    const n = typeof value === 'number' ? value : Number(latinDigits(value));
+    if (typeof value !== 'number' && typeof value !== 'string') return null;
+    const scalar = typeof value === 'string' ? latinDigits(value) : value;
+    if (scalar === '') return null;
+    const n = Number(scalar);
     if (!Number.isFinite(n) || n < min || n > max) return null;
     return n;
   },

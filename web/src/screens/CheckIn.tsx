@@ -19,7 +19,7 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
   t: T; lang: Lang; bookingId: string | null; tick: number; bump: () => void;
   onSelect: (id: string | null) => void; onGoBookings: () => void;
 }) {
-  const [waiting, setWaiting] = useState<Booking[]>(() => readCache<Booking[]>('checkin:waiting') ?? []);
+  const [waiting, setWaiting] = useState<Booking[]>(() => readCache('checkin:waiting') ?? []);
   const [booking, setBooking] = useState<Booking | null>(null);
   const [form, setForm] = useState({ plate: '', container: '', sealNo: '', driverId: '', weightKg: '' });
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -29,7 +29,7 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
   const [done, setDone] = useState<{ kind: 'permit' | 'escalated'; checkin: Checkin; waiting?: Waiting; statementUrl?: string } | null>(null);
   const toast = useToast();
   const [known, setKnown] = useState<{ plates: string[]; containers: string[]; drivers: string[] }>(
-    () => readCache<{ plates: string[]; containers: string[]; drivers: string[] }>('suggest') ?? { plates: [], containers: [], drivers: [] });
+    () => readCache('suggest') ?? { plates: [], containers: [], drivers: [] });
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
   const scannedContainer = useRef('');

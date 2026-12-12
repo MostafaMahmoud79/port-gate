@@ -8,7 +8,7 @@ import { bi, fmtNum, fmtTime } from '../i18n';
 type T = (k: string, v?: Record<string, string | number>) => string;
 
 export default function Supervisor({ t, lang, tick, bump }: { t: T; lang: Lang; tick: number; bump: () => void }) {
-  const [rows, setRows] = useState<Booking[]>(() => readCache<Booking[]>('exceptions') ?? []);
+  const [rows, setRows] = useState<Booking[]>(() => readCache('exceptions') ?? []);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<Record<string, string>>({});

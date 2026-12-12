@@ -7,13 +7,13 @@ import { EmptyState, ErrorState, Skeleton, useMeta, useToast } from '../componen
 type T = (k: string, v?: Record<string, string | number>) => string;
 
 export default function Queue({ t, lang, tick, role }: { t: T; lang: Lang; tick: number; role?: string }) {
-  const [gates, setGates] = useState<QueueGate[]>(() => readCache<QueueGate[]>('queue') ?? []);
+  const [gates, setGates] = useState<QueueGate[]>(() => readCache('queue') ?? []);
   const [total, setTotal] = useState(0);
   const [at, setAt] = useState('');
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [nonce, setNonce] = useState(0);
-  const [late, setLate] = useState<Escalation[]>(() => readCache<Escalation[]>('escalations') ?? []);
+  const [late, setLate] = useState<Escalation[]>(() => readCache('escalations') ?? []);
   const [busyRef, setBusyRef] = useState('');
   const toast = useToast();
 
