@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import * as store from './store.js';
+import { DEMO_CARRIER, demoDriverId } from './fixtures.js';
 import * as audit from './audit.js';
 import { evaluate, REASONS, suggestReason, waiting, WAITING_GRACE_MIN, WEIGHT_TOLERANCE } from './checks.js';
 import { standing, receiveDoc, releaseFile, buildCustomsFile, fileSummary as customsSummary, DOC_KEYS, STEP_KEYS } from './customs.js';
@@ -54,9 +55,9 @@ const NOTIFY_KINDS = ['exception_raised', 'exception_decided', 'permit_issued', 
 
 const USERS = [
   { username: 'guard@portgate.demo', role: 'guard', name: { ar: 'أمن البوابة', en: 'Gate guard' }, phone: '01000000000' },
-  { username: 'supervisor@portgate.demo', role: 'supervisor', name: { ar: 'مشرف الوردية', en: 'Shift supervisor' }, phone: '+201000000002' },
-  { username: 'manager@portgate.demo', role: 'manager', name: { ar: 'مدير التشغيل', en: 'Operations manager' }, phone: '+201000000003' },
-  { username: 'carrier@portgate.demo', role: 'carrier', name: { ar: 'مكتب ترانسمار للشحن', en: 'Transmar booking desk' }, phone: '+201000000004', company: { ar: 'ترانسمار للشحن', en: 'Transmar Shipping' } }
+  { username: 'supervisor@portgate.demo', role: 'supervisor', name: { ar: 'مشرف الوردية', en: 'Shift supervisor' }, phone: '01000000000' },
+  { username: 'manager@portgate.demo', role: 'manager', name: { ar: 'مدير التشغيل', en: 'Operations manager' }, phone: '01000000000' },
+  { username: 'carrier@portgate.demo', role: 'carrier', name: { ar: 'مكتب الناقل التجريبي', en: 'Demo carrier desk' }, phone: '01000000000', company: DEMO_CARRIER }
 ].map((u) => ({
   ...u,
   lang: 'ar',
@@ -173,9 +174,9 @@ function companyFromQueueToken(token) {
   if (!body || body.k !== 'queue' || typeof body.c !== 'string') return null;
   return body.c;
 }
-function bookingFromToken(token) {
+function bookingFromToken(token, purpose = 'trip') {
   const body = verifyToken(token, TOKEN_SECRET);
-  if (!body || body.k !== 'trip' || typeof body.r !== 'string') return null;
+  if (!body || body.k !== purpose || typeof body.r !== 'string') return null;
   return store.findBooking(body.r);
 }
 function publicBase(req) {
@@ -201,8 +202,8 @@ const publicTrip = (b) => {
   if (ci) {
     timeline.push({ at: ci.at, key: 'arrived' });
     if (ci.reason) timeline.push({ at: ci.at, key: 'exception', reason: ci.reason });
-    if (ci.decision === 'approved') timeline.push({ at: ci.decidedAt, key: 'approved', by: ci.decidedBy, note: ci.decisionNote });
-    if (ci.decision === 'rejected') timeline.push({ at: ci.decidedAt, key: 'rejected', by: ci.decidedBy, note: ci.decisionNote });
+    if (ci.decision === 'approved') timeline.push({ at: ci.decidedAt, key: 'approved' });
+    if (ci.decision === 'rejected') timeline.push({ at: ci.decidedAt, key: 'rejected' });
     if (ci.permitNo) timeline.push({ at: ci.permitAt, key: 'permitted', permitNo: ci.permitNo });
   }
   timeline.sort((x, y) => new Date(x.at) - new Date(y.at));
@@ -251,7 +252,7 @@ const serializeBooking = (b) => {
     waiting: waiting(b, ci),
     passUrl: '/pass/' + tripToken(b.ref),
     statusUrl: '/status/' + tripToken(b.ref),
-    statementUrl: '/statement/' + tripToken(b.ref)
+    ...(ci?.permitAt ? { statementUrl: '/statement/' + signToken({ r: b.ref, k: 'statement' }, TOKEN_SECRET, 7 * 24 * 3600) } : {})
   };
 };
 
@@ -264,6 +265,7 @@ app.use((req, res, next) => {
 });
 app.use(express.json({ limit: '100kb' }));
 app.use(sameOriginWrites);
+app.use('/api', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 app.use('/api', limiter({ windowMs: 60_000, max: 600, name: 'api' }));
 
 /* ---------------- auth ---------------- */
@@ -421,7 +423,7 @@ function bookingFromImport(data, now, seq) {
       from: new Date(arrival.getTime() - 15 * 60000).toISOString(),
       to: new Date(arrival.getTime() + 30 * 60000).toISOString()
     },
-    driverId: '29' + String(100000000000 + seq * 977).slice(0, 12),
+    driverId: demoDriverId(1000 + seq),
     cargoReleased: true,
     hourlyRate: 850,
     gate: data.gate,
@@ -727,7 +729,7 @@ app.get('/api/profile/avatar/:username', auth(...ANY_ROLE), (req, res) => {
   if (!u || !u.avatar) return res.status(404).json({ error: 'not_found' });
   const dir = fs.readdirSync(UPLOAD_DIR).find((f) => f.startsWith(u.avatar + '.'));
   if (!dir) return res.status(404).json({ error: 'not_found' });
-  res.setHeader('Cache-Control', 'private, max-age=300');
+  res.setHeader('Cache-Control', 'no-store');
   res.sendFile(path.join(UPLOAD_DIR, dir));
 });
 
@@ -1022,16 +1024,13 @@ app.delete('/api/attachments/:id', auth('guard', 'supervisor'), (req, res) => {
 /* ---------------- waiting statement (staff) ---------------- */
 function statementPayload(b, ci) {
   return {
-    trip: publicTrip(b),
+    trip: { ref: b.ref, company: b.company, plate: b.plate, container: b.container, gate: b.gate },
     statement: {
       ...waiting(b, ci),
       graceMinutes: WAITING_GRACE_MIN,
       arrivalAt: ci.at,
       permitAt: ci.permitAt,
       permitNo: ci.permitNo,
-      reason: ci.reason,
-      decisionNote: ci.decisionNote,
-      decidedBy: ci.decidedBy,
       issuedAt: new Date().toISOString()
     }
   };
@@ -1297,7 +1296,7 @@ app.get('/api/public/queue/:token', publicRead, (req, res) => {
 // The statement is sent to the haulier and printed, so it has to open without a
 // session: the link carries a signed, expiring token like the driver's pass.
 app.get('/api/public/statement/:token', publicRead, (req, res) => {
-  const b = bookingFromToken(V.text(req.params.token, { max: 400 }) || '');
+  const b = bookingFromToken(V.text(req.params.token, { max: 400 }) || '', 'statement');
   if (!b) return res.status(404).json({ error: 'invalid_or_expired_link', message: 'This link is not valid or has expired' });
   const ci = store.checkinFor(b.id);
   if (!ci || !ci.permitAt) return res.status(409).json({ error: 'no_permit_yet', message: 'No permit yet, nothing to bill' });
@@ -1724,6 +1723,7 @@ app.get('*', (req, res, next) => {
 
   if (p === '/statement' || /^\/statement\/[^/]+$/.test(p)) {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'no-store');
     return res.type('html').send(pageShell({ title: 'بيان انتظار — بوابة الميناء', description: 'بيان انتظار خاص بالوردية.', canonicalPath: p, base: publicBase(req), nonce: res.locals.cspNonce || '' }));
   }
 

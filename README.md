@@ -67,7 +67,7 @@ Sign in with the email address; every demo account uses the password `gate2026`.
 | `guard@portgate.demo` | gate guard |
 | `supervisor@portgate.demo` | shift supervisor |
 | `manager@portgate.demo` | operations manager |
-| `carrier@portgate.demo` | carrier booking desk (Transmar Shipping) |
+| `carrier@portgate.demo` | carrier booking desk (Demo Carrier 06) |
 
 Environment:
 

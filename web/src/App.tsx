@@ -8,7 +8,7 @@ import { ScreenActive, Skeleton, ToastProvider } from './components/ui';
 import Notifications from './components/Notifications';
 import NavMenu from './components/NavMenu';
 import { Theme, initialTheme, toggleTheme } from './theme';
-import { readCache, writeCache, clearCache } from './cache';
+import { clearCache, purgeLegacyCache } from './cache';
 import { InstallCard, InstallPrompt, OfflineBanner, UpdateBar } from './components/Pwa';
 
 import {
@@ -70,10 +70,9 @@ const ScreenFallback = () => (
 export default function App({ boot = null }: { boot?: Boot | null }) {
   const [lang, setLang] = useState<Lang>(() =>
     boot?.lang || (typeof localStorage !== 'undefined' && (localStorage.getItem('pg_lang') as Lang)) || 'ar');
-  // The last signed-in profile is on the device, so a cold open paints the
-  // shell and the cached figures immediately; /api/auth/me still decides.
-  const [user, setUser] = useState<User | null>(() => (boot?.user as User) ?? readCache<User>('user'));
-  const [booting, setBooting] = useState(() => !boot && !readCache<User>('user'));
+  const [user, setUser] = useState<User | null>((boot?.user as User) ?? null);
+  const [booting, setBooting] = useState(!boot);
+  useEffect(purgeLegacyCache, []);
   const [route, setRoute] = useState<Route>(() => {
     if (boot?.route) return boot.route as Route;
     if (typeof window === 'undefined') return 'bookings';
@@ -175,10 +174,9 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
     api.me()
       .then((r) => {
         setUser(r.user ?? null);
-        if (r.user) writeCache('user', r.user);
-        else clearCache();
+        if (!r.user) clearCache();
       })
-      .catch(() => { /* keep the cached profile while the network is down */ })
+      .catch(() => { setUser(null); clearCache(); })
       .finally(() => setBooting(false));
   }, [boot]);
 
@@ -222,6 +220,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
   }, [user, tick]);
 
   const afterLogin = (u: User) => {
+    clearCache();
     setUser(u);
     const first = (NAV[u.role] || ['bookings'])[0];
     setVisited([first]);
@@ -376,7 +375,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
     <ToastProvider>
       <a className="pg-skip" href="#main">{t('a11y.skip')}</a>
       <Suspense fallback={<BootScreen />}>{body}</Suspense>
-      <InstallPrompt t={t} />
+      {!/^\/(now|pass|status|statement)(\/|$)/.test(path) && <InstallPrompt t={t} />}
     </ToastProvider>
   );
 }
