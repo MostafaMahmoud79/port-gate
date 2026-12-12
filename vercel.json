@@ -13,6 +13,10 @@
   },
   "rewrites": [
     {
+      "source": "/now/(.*)",
+      "destination": "/api/index"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/index"
     },

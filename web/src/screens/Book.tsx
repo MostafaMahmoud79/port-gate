@@ -37,6 +37,8 @@ export default function Book({ t, lang, tick, bump }: { t: T; lang: Lang; tick: 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [link, setLink] = useState('');
   const toast = useToast();
 
   useMeta({ title: t('book.title') + ' — ' + t('app.name'), description: t('book.sub') });
@@ -154,7 +156,16 @@ export default function Book({ t, lang, tick, bump }: { t: T; lang: Lang; tick: 
           <h1 className="pg-page-title">{t('book.title')}</h1>
           <p className="pg-page-sub">{t('book.sub')}</p>
         </div>
-        <button className="pg-btn pg-btn-sm" onClick={() => { loadSlots(day.date); loadMine(); }}>{t('common.refresh')}</button>
+        <div className="pg-actions" style={{ margin: 0 }}>
+          <button className="pg-btn pg-btn-sm" onClick={async () => {
+            try {
+              const r = await api.queueLink();
+              setLink(window.location.origin + r.url);
+              setLinkOpen(true);
+            } catch { toast.push(t('common.error'), 'error'); }
+          }}>{t('queue.share')}</button>
+          <button className="pg-btn pg-btn-sm" onClick={() => { loadSlots(day.date); loadMine(); }}>{t('common.refresh')}</button>
+        </div>
       </div>
 
       {done && (
@@ -383,6 +394,34 @@ export default function Book({ t, lang, tick, bump }: { t: T; lang: Lang; tick: 
           </table>
         </div>
       </div>
+
+      <Dialog
+        open={linkOpen}
+        onClose={() => setLinkOpen(false)}
+        title={t('queue.share')}
+        description={t('now.sub')}
+        closeLabel={t('common.close')}
+        footer={
+          <>
+            <button type="button" className="pg-btn" onClick={() => setLinkOpen(false)}>{t('common.close')}</button>
+            <button type="button" className="pg-btn pg-btn-primary" data-autofocus onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(link);
+                toast.push(t('queue.shareCopied'));
+              } catch {
+                const el = document.getElementById('queue-link') as HTMLInputElement | null;
+                el?.select();
+              }
+            }}>{t('common.copy')}</button>
+          </>
+        }
+      >
+        <div className="pg-field">
+          <label className="pg-label" htmlFor="queue-link">{t('queue.share')}</label>
+          <input id="queue-link" className="pg-input pg-input-mono" dir="ltr" readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
+          <span className="pg-hint">{t('now.foot', { time: '—' })}</span>
+        </div>
+      </Dialog>
 
       <Dialog
         open={confirm}

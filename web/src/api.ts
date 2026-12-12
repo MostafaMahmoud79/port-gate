@@ -270,6 +270,13 @@ export type ImportPreview = {
 export type ImportFile = { headers: string[]; rows: string[][] };
 
 
+export type PublicQueue = {
+  company: Bi;
+  gates: { gate: string; waiting: number; trucks: { ref: string; plate: string; status: string; waitMin: number; windowTo: string; late: boolean; position: number }[] }[];
+  total: number;
+  generatedAt: string;
+};
+
 export type Analytics = {
   date: string; currency: string; gateFee: number; capacity: number;
   expected: number; entered: number; utilisation: number;
@@ -386,6 +393,8 @@ export const api = {
   },
   removeAttachment: (id: string) => req<{ ok: true }>('/api/attachments/' + id, { method: 'DELETE' }),
   resetDemo: () => req<{ ok: boolean; at: string; bookings: number }>('/api/demo/reset', { method: 'POST' }),
+  queueLink: () => req<{ company: Bi; url: string; expiresInDays: number }>('/api/queue/link'),
+  publicQueue: (token: string) => req<PublicQueue>('/api/public/queue/' + encodeURIComponent(token)),
   escalations: () => req<{ escalations: Escalation[]; graceMin: number; criticalMin: number }>('/api/escalations'),
   ackEscalation: (ref: string, note = '') =>
     req<{ escalation: Escalation }>('/api/escalations/' + encodeURIComponent(ref) + '/ack', { method: 'POST', body: JSON.stringify({ note }) }),

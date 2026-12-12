@@ -44,6 +44,7 @@ export const Registry = lazy(() => import('./Registry'));
 export const Weighbridge = lazy(() => import('./Weighbridge'));
 export const Users = lazy(() => import('./Users'));
 export const NotFound = lazy(() => import('./NotFound'));
+export const Now = lazy(() => import('./Now'));
 export const Customs = lazy(() => import('./Customs'));
 export const Profile = lazy(() => import('./Profile'));
 export const Import = lazy(() => import('./Import'));

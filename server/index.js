@@ -165,6 +165,14 @@ function tripToken(ref) {
   tokenCache.set(ref, { token, expiresAt: now + TOKEN_TTL_SECONDS * 1000 });
   return token;
 }
+function queueToken(company) {
+  return signToken({ c: company, k: 'queue' }, TOKEN_SECRET, 7 * 24 * 3600);
+}
+function companyFromQueueToken(token) {
+  const body = verifyToken(token, TOKEN_SECRET);
+  if (!body || body.k !== 'queue' || typeof body.c !== 'string') return null;
+  return body.c;
+}
 function bookingFromToken(token) {
   const body = verifyToken(token, TOKEN_SECRET);
   if (!body || body.k !== 'trip' || typeof body.r !== 'string') return null;
@@ -1213,6 +1221,19 @@ app.post('/api/demo/reset', auth('manager'), (req, res) => {
   res.json({ ok: true, at: new Date().toISOString(), bookings: store.get().bookings.length });
 });
 
+/* ---------------- dispatcher queue link ----------------
+   A haulier's dispatcher does not install an app and does not have a login.
+   The office gets a signed link it can send on WhatsApp; the page behind it
+   shows only that company's trucks, where they stand in the lane and how long
+   they have been waiting, and nothing else. */
+app.get('/api/queue/link', auth('carrier', 'supervisor', 'manager'), (req, res) => {
+  const me = findUser(req.user.username);
+  const company = me.company ? me.company.en : null;
+  if (!company) return bad(res, 'no_company', 'This account has no company');
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ company: me.company, url: '/now/' + queueToken(company), expiresInDays: 7 });
+});
+
 /* ---------------- trucks past their slot ---------------- */
 app.get('/api/escalations', auth(...ALL_ROLES), (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -1231,6 +1252,31 @@ app.post('/api/escalations/:ref/ack', auth('supervisor', 'manager'), (req, res) 
 
 /* ---------------- public: driver pass, cargo status, QR ---------------- */
 const publicRead = limiter({ windowMs: 60_000, max: 120, name: 'public' });
+
+app.get('/api/public/queue/:token', publicRead, (req, res) => {
+  const company = companyFromQueueToken(V.text(req.params.token, { max: 400 }) || '');
+  if (!company) return res.status(404).json({ error: 'invalid_or_expired_link', message: 'This link is not valid or has expired' });
+  const now = Date.now();
+  const gates = GATES.map((gate) => {
+    const rows = store.get().bookings
+      .filter((b) => b.gate === gate && b.company.en === company && (b.status === 'expected' || b.status === 'exception'))
+      .map((b) => {
+        const from = new Date(b.appointmentWindow?.from || b.expectedArrival).getTime();
+        return {
+          ref: b.ref,
+          plate: b.plate,
+          status: b.status,
+          waitMin: Math.max(0, Math.round((now - from) / 60000)),
+          windowTo: b.appointmentWindow?.to || b.expectedArrival,
+          late: now > new Date(b.appointmentWindow?.to || b.expectedArrival).getTime()
+        };
+      })
+      .sort((a, b) => b.waitMin - a.waitMin);
+    return { gate, waiting: rows.length, trucks: rows.map((t, i) => ({ ...t, position: i + 1 })) };
+  });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ company, gates, total: gates.reduce((n, g) => n + g.waiting, 0), generatedAt: new Date().toISOString() });
+});
 
 app.get('/api/public/trip/:token', publicRead, (req, res) => {
   const b = bookingFromToken(V.text(req.params.token, { max: 400 }));
@@ -1568,7 +1614,7 @@ function pageShell({ title, description, robots = 'noindex, nofollow', canonical
     '<meta name="twitter:title" content="' + esc(title) + '" />',
     '<meta name="twitter:description" content="' + esc(description) + '" />',
     '<meta name="twitter:image" content="' + esc(base + '/og.png') + '" />',
-    '<meta name="theme-color" content="#0f2b46" />'
+    '<meta name="theme-color" content="#0b3a66" />'
   ].join('\n    ');
   return shell
     .replace(/<html[^>]*>/, '<html lang="' + lang + '" dir="' + (lang === 'ar' ? 'rtl' : 'ltr') + '">')
@@ -1623,6 +1669,19 @@ app.get('*', (req, res, next) => {
   if (req.path.startsWith('/api/')) return next();
   const p = req.path.replace(/\/+$/, '') || '/';
 
+  const queueMatch = p.match(/^\/now\/([A-Za-z0-9_.-]{20,400})$/);
+  if (queueMatch) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(200).type('html').send(pageShell({
+      title: 'طابور البوابة — بوابة الميناء',
+      description: 'طابور عربيات شركتك على البوابة، من غير تسجيل دخول.',
+      canonicalPath: p,
+      base: publicBase(req),
+      nonce: res.locals.cspNonce || ''
+    }));
+  }
+
   const tokenMatch = p.match(/^\/(pass|status)\/([A-Za-z0-9_.-]{20,400})$/);
   if (tokenMatch) {
     const b = bookingFromToken(tokenMatch[2]);
@@ -1632,12 +1691,12 @@ app.get('*', (req, res, next) => {
       : 'صفحة خاصة بالرابط، مش للفهرسة.';
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     res.setHeader('Cache-Control', 'no-store');
-    return res.status(200).type('html').send(pageShell({ title, description, canonicalPath: p, base: publicBase(req) }));
+    return res.status(200).type('html').send(pageShell({ title, description, canonicalPath: p, base: publicBase(req), nonce: res.locals.cspNonce || '' }));
   }
 
   if (p === '/statement' || /^\/statement\/[^/]+$/.test(p)) {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-    return res.type('html').send(pageShell({ title: 'بيان انتظار — بوابة الميناء', description: 'بيان انتظار خاص بالوردية.', canonicalPath: p, base: publicBase(req) }));
+    return res.type('html').send(pageShell({ title: 'بيان انتظار — بوابة الميناء', description: 'بيان انتظار خاص بالوردية.', canonicalPath: p, base: publicBase(req), nonce: res.locals.cspNonce || '' }));
   }
 
   if (APP_PATHS.has(p)) {
