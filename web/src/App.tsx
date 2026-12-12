@@ -295,12 +295,12 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
         case 'weighbridge': return <Weighbridge t={t} lang={lang} tick={tk} />;
         case 'users': return <Users t={t} lang={lang} tick={tk} />;
         case 'profile':
-          return <Profile t={t} lang={lang} setLang={changeLang} user={user} onSaved={(p) => setUser({ ...user, name: p.name })} />;
+          return <Profile t={t} lang={lang} setLang={changeLang} user={user} theme={theme} onToggleTheme={() => setThemeState(toggleTheme(theme))} onSaved={(p) => setUser({ ...user, name: p.name })} />;
         default: return null;
       }
     };
 
-    const menuItems = routes.map((r) => ({
+    const menuItems = routes.filter((route) => route !== 'profile').map((r) => ({
       route: r as string,
       label: t('nav.' + r),
       badge: r === 'exceptions' ? pending : 0
@@ -319,31 +319,12 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
                 more={menuItems.slice(4)}
                 current={shown}
                 onSelect={(r) => go(r as Route)}
-                lang={lang}
-                setLang={setLang}
                 user={{ name: user.name[lang], role: t('role.' + user.role) }}
                 onLogout={logout}
-                theme={theme}
-                onToggleTheme={() => setThemeState(toggleTheme(theme))}
               />
-            <div className="pg-brand">
-              <img className="pg-mark" src="/icon.svg" alt="" width={36} height={36} />
-              <div className="pg-brand-text">
-                <span className="pg-brand-name">{t('app.name')}</span>
-                <span className="pg-brand-sub">{t('app.sub')}</span>
-              </div>
-            </div>
-
+              <span className="pg-header-title">{t('app.name')}</span>
             </div>
             <div className="pg-topbar-actions">
-              <button
-                className="pg-lang-btn"
-                onClick={() => changeLang(lang === 'ar' ? 'en' : 'ar')}
-                aria-label={(lang === 'ar' ? 'EN' : 'عربي') + ': ' + t('lang.switchTo')}
-                title={t('lang.switchTo')}
-              >
-                {lang === 'ar' ? 'EN' : 'عربي'}
-              </button>
               {user.role !== 'carrier' && <Notifications t={t} lang={lang} onOpen={(r) => go(r as Route)} />}
             </div>
           </div>

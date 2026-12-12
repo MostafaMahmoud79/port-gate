@@ -1,13 +1,13 @@
 import { Scale, ShieldCheck,
   AlertTriangle, BarChart3, CalendarClock, CheckCircle2, ClipboardList, Clock,
-  FileCheck2, FileSpreadsheet, LayoutDashboard, ListOrdered, Map as MapIcon, ScanLine, Truck,
-  UserRound, XCircle
+  FileCheck2, FileSpreadsheet, ChartNoAxesCombined, CalendarPlus, Settings, UsersRound, LayoutDashboard, ListOrdered, Map as MapIcon, ScanLine, Truck,
+  XCircle
 } from 'lucide-react';
 
 // One icon per screen, so the tabs read the same in both languages.
 export const NAV_ICONS: Record<string, typeof Truck> = {
-  book: CalendarClock,
-  analytics: BarChart3,
+  book: CalendarPlus,
+  analytics: ChartNoAxesCombined,
   bookings: ClipboardList,
   checkin: ScanLine,
   exceptions: AlertTriangle,
@@ -21,8 +21,8 @@ export const NAV_ICONS: Record<string, typeof Truck> = {
   audit: ShieldCheck,
   registry: Truck,
   weighbridge: Scale,
-  users: UserRound,
-  profile: UserRound
+  users: UsersRound,
+  profile: Settings
 };
 
 export const STATUS_ICONS: Record<string, typeof Truck> = {

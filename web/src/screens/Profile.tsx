@@ -4,6 +4,7 @@ import { api, Lang, Profile, User } from '../api';
 import { bi } from '../i18n';
 import { useMeta, useToast } from '../components/ui';
 import Dialog from '../components/Dialog';
+import type { Theme } from '../theme';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 
@@ -12,8 +13,8 @@ const SHIFTS = ['morning', 'evening', 'night'];
 const GATES = ['G1', 'G2', 'G3'];
 
 export default function ProfileScreen({
-  t, lang, setLang, user, onSaved
-}: { t: T; lang: Lang; setLang: (l: Lang) => void; user: User; onSaved: (p: Profile) => void }) {
+  t, lang, setLang, user, theme, onToggleTheme, onSaved
+}: { t: T; lang: Lang; setLang: (l: Lang) => void; user: User; theme: Theme; onToggleTheme: () => void; onSaved: (p: Profile) => void }) {
   const [p, setP] = useState<Profile | null>(null);
   const [showCur, setShowCur] = useState(false);
   const [showNew, setShowNew] = useState(false);
@@ -161,9 +162,15 @@ export default function ProfileScreen({
               <span className="pg-label">{t('profile.role')}</span>
               <input className="pg-input" value={t('role.' + p.role)} readOnly aria-readonly />
             </label>
+            <div className="pg-field pg-settings-appearance">
+              <span className="pg-label" id="pg-settings-theme-label">{t('theme.label')}</span>
+              <button type="button" className="pg-btn" role="switch" aria-checked={theme === 'dark'} aria-labelledby="pg-settings-theme-label" onClick={onToggleTheme}>
+                {theme === 'dark' ? t('theme.dark') : t('theme.light')}
+              </button>
+            </div>
             <label className="pg-field">
               <span className="pg-label">{t('profile.language')}</span>
-              <select className="pg-select" value={p.lang} onChange={(e) => set({ lang: e.target.value as Lang })}>
+              <select className="pg-select" value={p.lang} onChange={(e) => { const value = e.target.value; if (value === 'ar' || value === 'en') set({ lang: value }); }}>
                 <option value="ar">العربية</option>
                 <option value="en">English</option>
               </select>

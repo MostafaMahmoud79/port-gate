@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { LogOut, Menu, Moon, Sun, X } from 'lucide-react';
+import { LogOut, X } from 'lucide-react';
 import { NAV_ICONS } from './icons';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
@@ -10,11 +10,9 @@ export type MenuItem = { route: string; label: string; badge?: number };
    aria-expanded opens a sheet; focus moves into it, Tab stays inside, Escape
    and a tap on the backdrop close it and hand focus back to the button. The
    sheet is fixed, so opening it never moves the page. */
-export default function NavMenu({ t, items, more, current, onSelect, lang, setLang, user, onLogout, theme, onToggleTheme }: {
+export default function NavMenu({ t, items, more, current, onSelect, user, onLogout }: {
   t: T; items: MenuItem[]; more: MenuItem[]; current: string; onSelect: (route: string) => void;
-  lang: 'ar' | 'en'; setLang: (l: 'ar' | 'en') => void;
   user: { name: string; role: string }; onLogout: () => void;
-  theme: 'light' | 'dark'; onToggleTheme: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -80,17 +78,16 @@ export default function NavMenu({ t, items, more, current, onSelect, lang, setLa
     <>
       <button
         ref={btnRef}
-        className="pg-icon-btn pg-menu-btn"
+        type="button"
+        className="pg-mark-trigger"
         aria-expanded={open}
         aria-controls="pg-nav-menu"
         aria-haspopup="dialog"
-        aria-label={t('nav.menu')}
+        aria-label={t('nav.openBrand', { name: t('app.name') })}
         title={t('nav.menu')}
-        onClick={() => (open ? close() : setOpen(true))}
+        onClick={(event) => { event.stopPropagation(); if (open) close(); else setOpen(true); }}
       >
-        {open
-          ? <X size={18} strokeWidth={2} aria-hidden="true" />
-          : <Menu size={18} strokeWidth={2} aria-hidden="true" />}
+        <img src="/icon.svg" alt="" width={48} height={48} draggable={false} />
       </button>
 
       {open && createPortal(
@@ -108,32 +105,10 @@ export default function NavMenu({ t, items, more, current, onSelect, lang, setLa
               {group(more, t('nav.group.other'))}
             </div>
             <div className="pg-sheet-settings">
-              <div className="pg-sheet-row">
-                <span className="pg-sheet-row-label">{t('theme.label')}</span>
-                <button
-                  className="pg-theme-toggle"
-                  role="switch"
-                  aria-checked={theme === 'dark'}
-                  onClick={onToggleTheme}
-                >
-                  {theme === 'dark'
-                    ? <Moon size={15} strokeWidth={2} aria-hidden="true" />
-                    : <Sun size={15} strokeWidth={2} aria-hidden="true" />}
-                  <span>{theme === 'dark' ? t('theme.dark') : t('theme.light')}</span>
-                </button>
-              </div>
-
-              <div className="pg-sheet-row">
-                <span className="pg-sheet-row-label">{t('lang.label')}</span>
-                <button
-                  className="pg-lang-btn"
-                  onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
-                  aria-label={t('lang.switchTo')}
-                >
-                  {lang === 'ar' ? 'EN' : 'عربي'}
-                </button>
-              </div>
-
+              <button type="button" className={'pg-sheet-item pg-settings-link' + (current === 'profile' ? ' is-on' : '')} data-route="profile" aria-current={current === 'profile' ? 'page' : undefined} onClick={() => { close(); onSelect('profile'); }}>
+                {(() => { const Icon = NAV_ICONS.profile; return Icon ? <Icon size={19} strokeWidth={current === 'profile' ? 2.2 : 1.7} aria-hidden="true" /> : null; })()}
+                <span className="pg-sheet-label"><span>{t('nav.settings')}</span><span className="pg-sheet-hint">{t('nav.hint.settings')}</span></span>
+              </button>
               <div className="pg-sheet-user">
                 <div className="pg-avatar pg-avatar-sm" aria-hidden>{user.name.slice(0, 1)}</div>
                 <div className="pg-sheet-user-text">
