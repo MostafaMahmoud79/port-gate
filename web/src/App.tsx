@@ -280,7 +280,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
         case 'dashboard': return <Dashboard t={t} lang={lang} tick={tk} />;
         case 'analytics': return <AnalyticsScreen t={t} lang={lang} tick={tk} />;
         case 'appointments': return <Appointments t={t} lang={lang} tick={tk} bump={bump} />;
-        case 'queue': return <Queue t={t} lang={lang} tick={tk} />;
+        case 'queue': return <Queue t={t} lang={lang} tick={tk} role={user.role} />;
         case 'exceptions': return <Supervisor t={t} lang={lang} tick={tk} bump={bump} />;
         case 'reports': return <Reports t={t} lang={lang} tick={tk} />;
         case 'customs': return <Customs t={t} lang={lang} tick={tk} bump={bump} />;

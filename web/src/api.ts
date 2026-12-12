@@ -280,6 +280,11 @@ export type Analytics = {
   generatedAt: string;
 };
 
+export type Escalation = {
+  id: string; bookingId: string; ref: string; plate: string; company: Bi; gate: string;
+  windowTo: string; lateMin: number; level: number; firstAt: string; at: string;
+};
+
 export type GateSlot = {
   gate: string; from: string; to: string; hour: number; minute: number;
   capacity: number; booked: number; available: number; state: 'open' | 'full' | 'past';
@@ -376,6 +381,10 @@ export const api = {
     return body as { attachments: Attachment[]; booking: Booking };
   },
   removeAttachment: (id: string) => req<{ ok: true }>('/api/attachments/' + id, { method: 'DELETE' }),
+  resetDemo: () => req<{ ok: boolean; at: string; bookings: number }>('/api/demo/reset', { method: 'POST' }),
+  escalations: () => req<{ escalations: Escalation[]; graceMin: number; criticalMin: number }>('/api/escalations'),
+  ackEscalation: (ref: string, note = '') =>
+    req<{ escalation: Escalation }>('/api/escalations/' + encodeURIComponent(ref) + '/ack', { method: 'POST', body: JSON.stringify({ note }) }),
   analytics: (date?: string) => req<Analytics>('/api/analytics' + qs({ date })),
   carrierSlots: (date?: string) => req<SlotsDay>('/api/carrier/slots' + qs({ date })),
   carrierBookings: () => req<{ bookings: Booking[]; company: Bi; count: number; today: string }>('/api/carrier/bookings'),

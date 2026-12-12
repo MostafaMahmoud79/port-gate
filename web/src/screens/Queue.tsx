@@ -1,18 +1,21 @@
 import { useEffect, useState } from 'react';
 import { readCache, writeCache } from '../cache';
-import { api, Lang, QueueGate } from '../api';
+import { api, Escalation, Lang, QueueGate } from '../api';
 import { bi, fmtTime } from '../i18n';
-import { EmptyState, ErrorState, Skeleton, useMeta } from '../components/ui';
+import { EmptyState, ErrorState, Skeleton, useMeta, useToast } from '../components/ui';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 
-export default function Queue({ t, lang, tick }: { t: T; lang: Lang; tick: number }) {
+export default function Queue({ t, lang, tick, role }: { t: T; lang: Lang; tick: number; role?: string }) {
   const [gates, setGates] = useState<QueueGate[]>(() => readCache<QueueGate[]>('queue') ?? []);
   const [total, setTotal] = useState(0);
   const [at, setAt] = useState('');
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [nonce, setNonce] = useState(0);
+  const [late, setLate] = useState<Escalation[]>(() => readCache<Escalation[]>('escalations') ?? []);
+  const [busyRef, setBusyRef] = useState('');
+  const toast = useToast();
 
   useMeta({ title: t('queue.title') + ' — ' + t('app.name'), description: t('queue.sub') });
 
@@ -31,6 +34,7 @@ export default function Queue({ t, lang, tick }: { t: T; lang: Lang; tick: numbe
     setError(false);
     api.queue()
       .then((r) => { if (!alive) return; setGates(r.gates); setTotal(r.totalWaiting); setAt(r.generatedAt); setLoading(false); writeCache('queue', r.gates); })
+      .then(() => api.escalations().then((r) => { if (!alive) return; setLate(r.escalations); writeCache('escalations', r.escalations); }).catch(() => {}))
       .catch(() => { if (alive) { setError(true); setLoading(false); } });
     return () => { alive = false; };
   }, [tick, t, nonce]);
@@ -58,6 +62,56 @@ export default function Queue({ t, lang, tick }: { t: T; lang: Lang; tick: numbe
           <div className="pg-kpi-value">{total}</div>
         </div>
       </div>
+
+      {late.length > 0 && (
+        <div className="pg-card pg-late-card" style={{ marginBottom: 16 }}>
+          <div className="pg-card-head">
+            <h2 className="pg-card-title">{t('late.title')}</h2>
+            <span className="pg-count">{t('late.count', { n: late.length })}</span>
+          </div>
+          <div className="pg-card-body" style={{ paddingTop: 10 }}>
+            <p className="pg-hint" style={{ marginTop: 0 }}>{t('late.sub')}</p>
+            <div className="pg-late-list">
+              {late.map((e) => (
+                <div className={'pg-late-row pg-late-l' + e.level} key={e.id}>
+                  <div className="pg-late-main">
+                    <span className="pg-mono pg-strong">{e.ref}</span>
+                    <span className="pg-mono">{e.plate}</span>
+                    <span className="pg-muted">{bi(e.company, lang)}</span>
+                    <span className={'pg-chip ' + (e.level >= 2 ? 'pg-chip-rejected' : 'pg-chip-exception')}>
+                      {t(e.level >= 2 ? 'late.critical' : 'late.late')}
+                    </span>
+                  </div>
+                  <div className="pg-late-meta">
+                    <span>{t('late.slot')} <b className="pg-num">{fmtTime(e.windowTo)}</b></span>
+                    <span className="pg-late-min">{t('late.minutes', { n: e.lateMin })}</span>
+                  </div>
+                  {role !== 'guard' && <button
+                    type="button"
+                    className="pg-btn pg-btn-sm"
+                    disabled={busyRef === e.ref}
+                    onClick={async () => {
+                      setBusyRef(e.ref);
+                      try {
+                        await api.ackEscalation(e.ref);
+                        setLate((list) => list.filter((x) => x.ref !== e.ref));
+                        toast.push(t('late.cleared'));
+                        setNonce((n) => n + 1);
+                      } catch {
+                        toast.push(t('common.error'), 'error');
+                      } finally {
+                        setBusyRef('');
+                      }
+                    }}
+                  >
+                    {t('late.clear')}
+                  </button>}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {gates.length === 0 && (
         <div className="pg-card">

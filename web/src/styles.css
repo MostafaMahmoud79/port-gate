@@ -1138,3 +1138,15 @@ body.pg-modal-open { overflow: hidden; }
 .pg-scan-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .pg-scan-file { position: relative; overflow: hidden; }
 .pg-scan-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+/* ---------- trucks past their slot ---------- */
+.pg-late-list { display: grid; gap: 8px; }
+.pg-late-row { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 10px; align-items: center; border: 1px solid var(--line); border-inline-start: 4px solid var(--warn); border-radius: 9px; padding: 10px 12px; }
+.pg-late-l2 { border-inline-start-color: var(--danger); background: var(--danger-tint); }
+.pg-late-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pg-late-meta { display: flex; gap: 12px; font-size: 12.5px; color: var(--ink-2); }
+.pg-late-min { font-weight: 600; }
+@media (max-width: 640px) {
+  .pg-late-row { grid-template-columns: minmax(0,1fr); }
+  .pg-late-row .pg-btn { width: 100%; }
+}
