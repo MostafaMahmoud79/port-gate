@@ -6,6 +6,8 @@ import { Scale, ShieldCheck,
 
 // One icon per screen, so the tabs read the same in both languages.
 export const NAV_ICONS: Record<string, typeof Truck> = {
+  book: CalendarClock,
+  analytics: BarChart3,
   bookings: ClipboardList,
   checkin: ScanLine,
   exceptions: AlertTriangle,
