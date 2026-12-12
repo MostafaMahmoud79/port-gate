@@ -3,6 +3,7 @@ import { lazy } from 'react';
 // Same specifiers as the lazy() calls below, so a prefetch warms the exact chunk
 // the screen will ask for.
 export const SCREEN_IMPORTS: Record<string, () => Promise<unknown>> = {
+  book: () => import('./Book'),
   bookings: () => import('./Bookings'),
   checkin: () => import('./CheckIn'),
   exceptions: () => import('./Supervisor'),
@@ -24,6 +25,7 @@ export const SCREEN_IMPORTS: Record<string, () => Promise<unknown>> = {
 // chunk cannot be adopted during hydration and React falls back to a full
 // client render (error #421) on the first paint.
 export { default as Login } from './Login';
+export const Book = lazy(() => import('./Book'));
 export const Bookings = lazy(() => import('./Bookings'));
 export const CheckIn = lazy(() => import('./CheckIn'));
 export const Supervisor = lazy(() => import('./Supervisor'));

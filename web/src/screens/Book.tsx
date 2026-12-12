@@ -1,0 +1,375 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { api, Booking, Lang } from '../api';
+import { bi, fmtDate, fmtNum, fmtTime } from '../i18n';
+import { ErrorState, Skeleton, useMeta, useToast } from '../components/ui';
+import Dialog from '../components/Dialog';
+
+type T = (k: string, v?: Record<string, string | number>) => string;
+
+type Slot = {
+  gate: string; from: string; to: string; hour: number; minute: number;
+  capacity: number; booked: number; available: number; state: 'open' | 'full' | 'past';
+};
+type GateDay = { gate: string; slots: Slot[]; open: number; capacity: number };
+type SlotsDay = {
+  date: string; dates: string[]; gates: GateDay[]; slotMinutes: number; capacity: number;
+  openFrom: number; openTo: number; cargo: { key: string; ar: string; en: string }[]; generatedAt: string;
+};
+
+const EMPTY = { plate: '', container: '', driverName: '', driverId: '', driverPhone: '', weightKg: '', cargo: 'containers' };
+
+export default function Book({ t, lang, tick, bump }: { t: T; lang: Lang; tick: number; bump: () => void }) {
+  const [day, setDay] = useState<SlotsDay | null>(null);
+  const [date, setDate] = useState('');
+  const [gate, setGate] = useState('G1');
+  const [picked, setPicked] = useState<Slot | null>(null);
+  const [form, setForm] = useState({ ...EMPTY });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [errorField, setErrorField] = useState('');
+  const [done, setDone] = useState<Booking | null>(null);
+  const [mine, setMine] = useState<Booking[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const toast = useToast();
+
+  useMeta({ title: t('book.title') + ' — ' + t('app.name'), description: t('book.sub') });
+
+  const loadSlots = useCallback((nextDate?: string) => {
+    setLoading(true);
+    setLoadError(false);
+    api.carrierSlots(nextDate)
+      .then((r) => {
+        setDay(r);
+        setDate(r.date);
+        setGate((g) => (r.gates.some((x) => x.gate === g) ? g : r.gates[0].gate));
+      })
+      .catch(() => setLoadError(true))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const loadMine = useCallback(() => {
+    api.carrierBookings().then((r) => setMine(r.bookings)).catch(() => setMine([]));
+  }, []);
+
+  useEffect(() => { loadSlots(); }, [loadSlots]);
+  useEffect(() => { loadMine(); }, [loadMine, tick]);
+
+  const gateDay = useMemo(() => day?.gates.find((g) => g.gate === gate) ?? null, [day, gate]);
+
+  // Two slots per hour, laid out as one row per hour so the grid reads like a
+  // shift sheet instead of 32 loose buttons.
+  const rows = useMemo(() => {
+    if (!gateDay) return [] as { hour: number; slots: Slot[] }[];
+    const byHour = new Map<number, Slot[]>();
+    for (const s of gateDay.slots) {
+      if (!byHour.has(s.hour)) byHour.set(s.hour, []);
+      byHour.get(s.hour)!.push(s);
+    }
+    return [...byHour.entries()].map(([hour, list]) => ({ hour, slots: list }));
+  }, [gateDay]);
+
+  const firstOpen = useMemo(() => gateDay?.slots.find((s) => s.state === 'open') ?? null, [gateDay]);
+
+  const pick = (slot: Slot) => {
+    if (slot.state !== 'open') return;
+    setPicked(slot);
+    setDone(null);
+    setError('');
+    setErrorField('');
+  };
+
+  const submit = async () => {
+    if (!picked || !day) return;
+    setBusy(true);
+    setError('');
+    setErrorField('');
+    try {
+      const r = await api.carrierBook({
+        date: day.date,
+        gate: picked.gate,
+        from: picked.from,
+        plate: form.plate.trim(),
+        container: form.container.trim().toUpperCase(),
+        driverName: form.driverName.trim(),
+        driverId: form.driverId.replace(/\D/g, ''),
+        driverPhone: form.driverPhone.trim(),
+        weightKg: Number(form.weightKg),
+        cargo: form.cargo
+      });
+      setConfirm(false);
+      setDone(r.booking);
+      setPicked(null);
+      setForm({ ...EMPTY });
+      toast.push(t('book.done'));
+      loadSlots(day.date);
+      loadMine();
+      bump();
+    } catch (e: any) {
+      setConfirm(false);
+      setError(t('book.err.' + (e?.code || 'request_failed')));
+      setErrorField(e?.field || '');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const formOk = form.plate.trim() !== '' && form.container.trim() !== '' &&
+    form.driverName.trim().length >= 3 && form.driverId.replace(/\D/g, '').length === 14 &&
+    form.driverPhone.replace(/\D/g, '').length >= 10 &&
+    Number(form.weightKg) >= 1000;
+
+  if (loading && !day) return <Skeleton rows={6} />;
+  if (loadError && !day) {
+    return (
+      <div className="pg-card"><div className="pg-card-body">
+        <ErrorState message={t('common.error')} onRetry={() => loadSlots(date || undefined)} retryLabel={t('common.retry')} />
+      </div></div>
+    );
+  }
+  if (!day) return null;
+
+  const today = day.dates[0];
+  const isToday = day.date === today;
+
+  return (
+    <>
+      <div className="pg-page-head">
+        <div>
+          <h1 className="pg-page-title">{t('book.title')}</h1>
+          <p className="pg-page-sub">{t('book.sub')}</p>
+        </div>
+        <button className="pg-btn pg-btn-sm" onClick={() => { loadSlots(day.date); loadMine(); }}>{t('common.refresh')}</button>
+      </div>
+
+      {done && (
+        <div className="pg-card pg-book-done">
+          <div className="pg-card-body">
+            <div className="pg-done-badge" aria-hidden>✓</div>
+            <div>
+              <h2 className="pg-card-title">{t('book.doneTitle')}</h2>
+              <p className="pg-page-sub" style={{ margin: '2px 0 10px' }}>{t('book.doneSub')}</p>
+              <div className="pg-facts">
+                <div className="pg-fact">
+                  <div className="pg-fact-label">{t('col.ref')}</div>
+                  <div className="pg-fact-value pg-mono">{done.ref}</div>
+                </div>
+                <div className="pg-fact">
+                  <div className="pg-fact-label">{t('book.slot')}</div>
+                  <div className="pg-fact-value pg-num">{fmtDate(done.expectedArrival, lang)} · {fmtTime(done.expectedArrival, lang)}</div>
+                </div>
+                <div className="pg-fact">
+                  <div className="pg-fact-label">{t('common.gate')}</div>
+                  <div className="pg-fact-value pg-mono">{done.gate}</div>
+                </div>
+                <div className="pg-fact">
+                  <div className="pg-fact-label">{t('checkin.container')}</div>
+                  <div className="pg-fact-value pg-mono" dir="ltr">{done.container}</div>
+                </div>
+              </div>
+              <div className="pg-actions" style={{ marginTop: 14 }}>
+                <a className="pg-btn pg-btn-primary" href={done.passUrl} target="_blank" rel="noreferrer">{t('book.openPass')}</a>
+                <button className="pg-btn" onClick={() => setDone(null)}>{t('book.another')}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="pg-card">
+        <div className="pg-card-head pg-book-head">
+          <div className="pg-field" style={{ margin: 0, minWidth: 190 }}>
+            <label className="pg-label" htmlFor="book-date">{t('book.date')}</label>
+            <select id="book-date" className="pg-input" value={date} onChange={(e) => { setPicked(null); loadSlots(e.target.value); }}>
+              {day.dates.map((d) => (
+                <option key={d} value={d}>
+                  {fmtDate(d + 'T12:00:00', lang)}{d === today ? ' · ' + t('book.today') : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="pg-tabs pg-book-gates" role="tablist" aria-label={t('book.gate')}>
+            {day.gates.map((g) => (
+              <button
+                key={g.gate}
+                type="button"
+                role="tab"
+                aria-selected={gate === g.gate}
+                className="pg-tab"
+                onClick={() => { setGate(g.gate); setPicked(null); }}
+              >
+                {g.gate}
+                <span className="pg-tab-count">{g.open}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="pg-card-body">
+          <div className="pg-book-legend">
+            <span><i className="pg-dot pg-dot-open" /> {t('book.legendOpen')}</span>
+            <span><i className="pg-dot pg-dot-full" /> {t('book.legendFull')}</span>
+            <span><i className="pg-dot pg-dot-past" /> {t('book.legendPast')}</span>
+            <span className="pg-muted">{t('book.capacity', { n: day.capacity })}</span>
+            {firstOpen && (
+              <button type="button" className="pg-btn pg-btn-sm pg-book-next" onClick={() => pick(firstOpen)}>
+                {t('book.nextOpen', { time: fmtTime(firstOpen.from, lang) })}
+              </button>
+            )}
+          </div>
+
+          <div className="pg-book-grid" role="group" aria-label={t('book.slots')}>
+            {rows.map((r) => (
+              <div className="pg-book-row" key={r.hour}>
+                <div className="pg-book-slots">
+                  {r.slots.map((s) => (
+                    <button
+                      key={s.from}
+                      type="button"
+                      className={'pg-slot pg-slot-' + s.state + (picked?.from === s.from ? ' pg-slot-picked' : '')}
+                      aria-pressed={picked?.from === s.from}
+                      disabled={s.state !== 'open'}
+                      onClick={() => pick(s)}
+                    >
+                      <span className="pg-slot-time">{fmtTime(s.from, lang)}</span>
+                      <span className="pg-slot-count">
+                        {s.state === 'full' ? t('book.full') : s.state === 'past' ? t('book.past') : t('book.left', { n: s.available })}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {picked && (
+        <div className="pg-card" style={{ marginTop: 16 }}>
+          <div className="pg-card-head">
+            <h2 className="pg-card-title">{t('book.formTitle')}</h2>
+            <span className="pg-chip pg-chip-permitted">
+              {picked.gate} · {isToday ? t('book.today') : fmtDate(picked.from, lang)} · {fmtTime(picked.from, lang)}
+            </span>
+          </div>
+          <div className="pg-card-body">
+            <div className="pg-form pg-form-2">
+              <div className="pg-field">
+                <label className="pg-label" htmlFor="b-plate">{t('checkin.plate')}</label>
+                <input id="b-plate" className={'pg-input pg-input-mono' + (errorField === 'plate' ? ' pg-input-bad' : '')}
+                  value={form.plate} onChange={(e) => setForm({ ...form, plate: e.target.value })}
+                  placeholder="س ط ص 4521" autoComplete="off" dir="auto" />
+              </div>
+              <div className="pg-field">
+                <label className="pg-label" htmlFor="b-container">{t('checkin.container')}</label>
+                <input id="b-container" className={'pg-input pg-input-mono' + (errorField === 'container' ? ' pg-input-bad' : '')}
+                  value={form.container} onChange={(e) => setForm({ ...form, container: e.target.value.toUpperCase() })}
+                  placeholder="MSCU4183723" autoComplete="off" dir="ltr" maxLength={15} />
+                <span className="pg-hint">{t('book.containerHint')}</span>
+              </div>
+              <div className="pg-field">
+                <label className="pg-label" htmlFor="b-driver">{t('book.driverName')}</label>
+                <input id="b-driver" className={'pg-input' + (errorField === 'driverName' ? ' pg-input-bad' : '')}
+                  value={form.driverName} onChange={(e) => setForm({ ...form, driverName: e.target.value })} autoComplete="off" />
+              </div>
+              <div className="pg-field">
+                <label className="pg-label" htmlFor="b-driverid">{t('book.driverId')}</label>
+                <input id="b-driverid" className={'pg-input pg-input-mono' + (errorField === 'driverId' ? ' pg-input-bad' : '')}
+                  value={form.driverId} onChange={(e) => setForm({ ...form, driverId: e.target.value.replace(/[^0-9٠-٩]/g, '') })}
+                  inputMode="numeric" placeholder="29100000009503" dir="ltr" maxLength={14} autoComplete="off" />
+                <span className="pg-hint">{t('book.driverIdHint')}</span>
+              </div>
+              <div className="pg-field">
+                <label className="pg-label" htmlFor="b-phone">{t('book.driverPhone')}</label>
+                <input id="b-phone" className={'pg-input pg-input-mono' + (errorField === 'driverPhone' ? ' pg-input-bad' : '')}
+                  value={form.driverPhone} onChange={(e) => setForm({ ...form, driverPhone: e.target.value })}
+                  inputMode="tel" placeholder="+20 10 0000 0000" dir="ltr" autoComplete="off" />
+              </div>
+              <div className="pg-field">
+                <label className="pg-label" htmlFor="b-weight">{t('book.weight')}</label>
+                <input id="b-weight" className={'pg-input pg-input-num' + (errorField === 'weightKg' ? ' pg-input-bad' : '')}
+                  value={form.weightKg} onChange={(e) => setForm({ ...form, weightKg: e.target.value.replace(/[^\d]/g, '') })}
+                  inputMode="numeric" placeholder="22000" />
+                <span className="pg-hint">{t('common.kg')}</span>
+              </div>
+              <div className="pg-field">
+                <label className="pg-label" htmlFor="b-cargo">{t('book.cargo')}</label>
+                <select id="b-cargo" className="pg-input" value={form.cargo} onChange={(e) => setForm({ ...form, cargo: e.target.value })}>
+                  {day.cargo.map((c) => <option key={c.key} value={c.key}>{bi(c, lang)}</option>)}
+                </select>
+              </div>
+            </div>
+            {error && <div className="pg-error" role="alert" style={{ marginTop: 12 }}>{error}</div>}
+            <div className="pg-actions" style={{ marginTop: 16 }}>
+              <button className="pg-btn pg-btn-primary" disabled={!formOk || busy} onClick={() => setConfirm(true)}>
+                {t('book.confirm')}
+              </button>
+              <button className="pg-btn" onClick={() => { setPicked(null); setError(''); }}>{t('common.cancel')}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="pg-card" style={{ marginTop: 16 }}>
+        <div className="pg-card-head">
+          <h2 className="pg-card-title">{t('book.mine')}</h2>
+          <span className="pg-count">{t('book.mineCount', { n: mine.length })}</span>
+        </div>
+        <div className="pg-table-wrap">
+          <table className="pg-table">
+            <thead>
+              <tr>
+                <th>{t('col.ref')}</th>
+                <th>{t('col.plate')}</th>
+                <th>{t('checkin.container')}</th>
+                <th>{t('book.slot')}</th>
+                <th>{t('common.gate')}</th>
+                <th>{t('col.status')}</th>
+                <th>{t('col.action')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {mine.length === 0 && <tr><td colSpan={7} className="pg-muted">{t('book.mineEmpty')}</td></tr>}
+              {mine.map((b) => (
+                <tr key={b.id}>
+                  <td className="pg-mono pg-strong">{b.ref}</td>
+                  <td className="pg-mono">{b.plate}</td>
+                  <td className="pg-mono" dir="ltr">{b.container}</td>
+                  <td className="pg-num">{fmtDate(b.expectedArrival, lang)} · {fmtTime(b.expectedArrival, lang)}</td>
+                  <td className="pg-mono">{b.gate}</td>
+                  <td><span className={'pg-chip pg-chip-' + b.status}>{t('status.' + b.status)}</span></td>
+                  <td><a className="pg-btn pg-btn-sm" href={b.passUrl} target="_blank" rel="noreferrer">{t('book.pass')}</a></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <Dialog
+        open={confirm}
+        onClose={() => setConfirm(false)}
+        title={t('book.confirmTitle')}
+        description={picked ? picked.gate + ' · ' + fmtDate(picked.from, lang) + ' · ' + fmtTime(picked.from, lang) : undefined}
+        closeLabel={t('common.close')}
+        footer={
+          <>
+            <button type="button" className="pg-btn" onClick={() => setConfirm(false)}>{t('common.cancel')}</button>
+            <button type="button" className="pg-btn pg-btn-primary" data-autofocus disabled={busy} onClick={submit}>
+              {busy ? t('common.loading') : t('book.confirmYes')}
+            </button>
+          </>
+        }
+      >
+        <dl className="pg-deflist">
+          <div><dt>{t('checkin.plate')}</dt><dd className="pg-mono">{form.plate}</dd></div>
+          <div><dt>{t('checkin.container')}</dt><dd className="pg-mono" dir="ltr">{form.container}</dd></div>
+          <div><dt>{t('book.driverName')}</dt><dd>{form.driverName}</dd></div>
+          <div><dt>{t('book.driverId')}</dt><dd className="pg-mono" dir="ltr">{form.driverId}</dd></div>
+          <div><dt>{t('book.weight')}</dt><dd className="pg-num">{fmtNum(Number(form.weightKg) || 0)} {t('common.kg')}</dd></div>
+          <div><dt>{t('book.cargo')}</dt><dd>{bi(day.cargo.find((c) => c.key === form.cargo), lang)}</dd></div>
+        </dl>
+      </Dialog>
+    </>
+  );
+}

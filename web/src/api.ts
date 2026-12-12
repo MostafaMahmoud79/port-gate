@@ -254,6 +254,26 @@ export type ImportPreview = {
 
 export type ImportFile = { headers: string[]; rows: string[][] };
 
+
+export type GateSlot = {
+  gate: string; from: string; to: string; hour: number; minute: number;
+  capacity: number; booked: number; available: number; state: 'open' | 'full' | 'past';
+};
+
+export type SlotsDay = {
+  date: string; dates: string[];
+  gates: { gate: string; slots: GateSlot[]; open: number; capacity: number }[];
+  slotMinutes: number; capacity: number; openFrom: number; openTo: number;
+  cargo: { key: string; ar: string; en: string }[];
+  generatedAt: string;
+};
+
+export type CarrierBookingInput = {
+  date: string; gate: string; from: string;
+  plate: string; container: string; driverName: string; driverId: string; driverPhone: string;
+  weightKg: number; cargo: string;
+};
+
 export const api = {
   me: () => req<{ user: User | null }>('/api/auth/me'),
   notifications: () => req<{ rows: any[]; unread: number }>('/api/notifications'),
@@ -330,6 +350,10 @@ export const api = {
     return body as { attachments: Attachment[]; booking: Booking };
   },
   removeAttachment: (id: string) => req<{ ok: true }>('/api/attachments/' + id, { method: 'DELETE' }),
+  carrierSlots: (date?: string) => req<SlotsDay>('/api/carrier/slots' + qs({ date })),
+  carrierBookings: () => req<{ bookings: Booking[]; company: Bi; count: number; today: string }>('/api/carrier/bookings'),
+  carrierBook: (body: CarrierBookingInput) =>
+    req<{ booking: Booking }>('/api/carrier/book', { method: 'POST', body: JSON.stringify(body) }),
   reports: () => req<{
     expectedToday: number; enteredToday: number; waiting: number; exceptionsPending: number; rejectedToday: number;
     avgCheckinMinutes: number; topReason: string | null;

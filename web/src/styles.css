@@ -1034,3 +1034,35 @@ body.pg-modal-open { overflow: hidden; }
 .pg-lang-btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 6px 10px; font-size: 12.5px; font-weight: 700; min-height: 34px; }
 .pg-lang-btn:hover { border-color: var(--brand); color: var(--brand); }
 .pg-modal-lang { margin-inline-start: auto; }
+
+/* ---------- carrier self-booking (book a gate slot) ---------- */
+.pg-book-head { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.pg-book-gates { display: flex; gap: 2px; border: 1px solid var(--line); border-radius: 9px; padding: 3px; }
+.pg-book-gates .pg-tab { border-block-end: 0; padding: 6px 12px; border-radius: 6px; }
+.pg-tab-count { margin-inline-start: 6px; font-size: 11px; background: var(--brand-tint); color: var(--brand); border-radius: 999px; padding: 1px 6px; }
+.pg-book-legend { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 12px; color: var(--ink-2); margin-bottom: 12px; }
+.pg-dot { width: 9px; height: 9px; border-radius: 3px; display: inline-block; margin-inline-end: 5px; vertical-align: middle; }
+.pg-dot-open { background: var(--ok-tint); border: 1px solid var(--ok); }
+.pg-dot-full { background: var(--danger-tint); border: 1px solid var(--danger); }
+.pg-dot-past { background: var(--line); border: 1px solid var(--muted); }
+.pg-book-next { margin-inline-start: auto; }
+.pg-book-grid { display: grid; gap: 6px; }
+.pg-book-row { display: grid; grid-template-columns: minmax(0, 1fr); }
+.pg-book-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.pg-slot { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 7px 10px; text-align: start; min-height: 44px; }
+.pg-slot-time { font-size: 12px; font-weight: 600; }
+.pg-slot-count { font-size: 11px; color: var(--muted); }
+.pg-slot-open { border-color: var(--ok); background: var(--ok-tint); }
+.pg-slot-full { background: var(--danger-tint); border-color: var(--danger); color: var(--danger); cursor: not-allowed; }
+.pg-slot-past { background: var(--line-2); color: var(--muted); cursor: not-allowed; }
+.pg-slot[aria-pressed="true"] { outline: 2px solid var(--brand); outline-offset: 1px; }
+.pg-slot:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.pg-form-2 { grid-template-columns: 1fr 1fr; }
+.pg-input-bad { border-color: var(--danger); }
+.pg-book-done .pg-card-body { display: flex; gap: 16px; align-items: flex-start; }
+.pg-done-badge { width: 40px; height: 40px; border-radius: 50%; background: var(--ok-tint); color: var(--ok); display: grid; place-items: center; font-size: 20px; flex: none; }
+@media (max-width: 640px) {
+  .pg-form-2 { grid-template-columns: 1fr; }
+  .pg-book-next { margin-inline-start: 0; }
+  .pg-book-slots { gap: 5px; }
+}
