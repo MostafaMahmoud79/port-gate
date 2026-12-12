@@ -2,7 +2,8 @@ import { RevealButton } from '../components/RevealButton';
 import { useEffect, useRef, useState } from 'react';
 import { api, Lang, Profile, User } from '../api';
 import { bi } from '../i18n';
-import { useMeta } from '../components/ui';
+import { useMeta, useToast } from '../components/ui';
+import Dialog from '../components/Dialog';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 
@@ -21,6 +22,8 @@ export default function ProfileScreen({
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const [resetOpen, setResetOpen] = useState(false);
+  const toast = useToast();
 
   useMeta({ title: t('profile.title') + ' — ' + t('app.name'), description: t('profile.sub') });
 
@@ -28,7 +31,7 @@ export default function ProfileScreen({
     api.profile().then((r) => setP(r.profile)).catch(() => setMsg({ kind: 'err', text: t('common.error') }));
   }, [t]);
 
-  if (!p) return <p className="pg-hint">{t('common.loading')}</p>;
+  if (!p) return <div className="pg-empty">{t('common.loading')}</div>;
 
   const set = (patch: Partial<Profile>) => setP({ ...p, ...patch } as Profile);
 
@@ -81,6 +84,20 @@ export default function ProfileScreen({
       setMsg({ kind: 'ok', text: t('profile.passwordSaved') });
     } catch {
       setMsg({ kind: 'err', text: t('profile.passwordFailed') });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resetDemo = async () => {
+    setBusy(true);
+    try {
+      await api.resetDemo();
+      toast.push(t('demo.done'));
+      setResetOpen(false);
+      window.setTimeout(() => window.location.reload(), 700);
+    } catch {
+      toast.push(t('common.error'), 'error');
     } finally {
       setBusy(false);
     }
@@ -243,6 +260,36 @@ export default function ProfileScreen({
       <div className="pg-actions" style={{ marginTop: 16 }}>
         <button type="button" className="pg-btn pg-btn-primary" disabled={busy} onClick={save}>{t('common.save')}</button>
       </div>
+
+      {user.role === 'manager' && (
+        <div className="pg-card" style={{ marginTop: 16 }}>
+          <div className="pg-card-head">
+            <h2 className="pg-card-title">{t('demo.title')}</h2>
+          </div>
+          <div className="pg-card-body">
+            <p className="pg-hint" style={{ marginTop: 0 }}>{t('demo.sub')}</p>
+            <button type="button" className="pg-btn pg-btn-danger" onClick={() => setResetOpen(true)}>{t('demo.reset')}</button>
+          </div>
+        </div>
+      )}
+
+      <Dialog
+        open={resetOpen}
+        onClose={() => setResetOpen(false)}
+        title={t('demo.confirmTitle')}
+        description={t('demo.confirmBody')}
+        closeLabel={t('common.close')}
+        footer={
+          <>
+            <button type="button" className="pg-btn" onClick={() => setResetOpen(false)}>{t('common.cancel')}</button>
+            <button type="button" className="pg-btn pg-btn-danger" data-autofocus disabled={busy} onClick={resetDemo}>
+              {busy ? t('common.loading') : t('demo.confirm')}
+            </button>
+          </>
+        }
+      >
+        <p className="pg-hint" style={{ margin: 0 }}>{t('demo.confirmList')}</p>
+      </Dialog>
       <p className="pg-hint">{bi({ ar: 'الاسم يظهر في السجل الزمني مع كل إجراء.', en: 'Your name appears on the audit trail with every action.' }, lang)}</p>
     </>
   );

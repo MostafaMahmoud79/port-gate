@@ -13,6 +13,7 @@ import { standing, receiveDoc, releaseFile, buildCustomsFile, fileSummary as cus
 import { mapColumns, validateRows } from './import.js';
 import * as slots from './slots.js';
 import { analytics as analyticsPayload } from './analytics.js';
+import * as escalations from './escalations.js';
 import {
   hashPassword, verifyPassword, signToken, verifyToken, sniffType, safeFilename,
   ALLOWED_UPLOADS, limiter, securityHeaders, sameOriginWrites, V, bad
@@ -540,6 +541,7 @@ app.post('/api/checkins/:id/escalate', auth('guard'), (req, res) => {
 
 /* ---------------- supervisor queue ---------------- */
 app.get('/api/exceptions', auth('supervisor', 'manager'), (req, res) => {
+  escalations.sweep();
   const rows = store.get().bookings.filter((b) => b.status === 'exception').map(serializeBooking);
   res.setHeader('Cache-Control', 'no-store');
   res.json({ exceptions: rows, count: rows.length });
@@ -785,6 +787,7 @@ app.get('/api/reports', auth('supervisor', 'manager'), (req, res) => {
 });
 
 function dashboardPayload() {
+  escalations.sweep();
   const { bookings, checkins, permitted, withPermit, permitMinutes, avg, reasonRows } = shiftNumbers();
   const totalReasons = reasonRows.reduce((a, r) => a + r.count, 0) || 1;
 
@@ -850,6 +853,7 @@ app.get('/api/analytics', auth('supervisor', 'manager'), (req, res) => {
 // standing at it right now and how long it has been there, so a supervisor can
 // read the gate at a glance instead of adding up rows.
 app.get('/api/queue', auth(...ALL_ROLES), (req, res) => {
+  escalations.sweep();
   const now = Date.now();
   const buckets = new Map();
   const standing = new Map();
@@ -1194,6 +1198,34 @@ app.post('/api/carrier/book', auth('carrier'), carrierWriteLimit, (req, res) => 
   audit.append({ actor: req.user.username, action: 'slot_reserved', subject: ref, detail: { gate, from: slot.from, source: 'carrier', company: company.en } });
   notify.raise('booking_created', ref, booking.id);
   res.status(201).json({ booking: serializeBooking(booking) });
+});
+
+/* ---------------- demo reset ---------------- */
+// Puts the seeded shift back: bookings, decisions, permits, customs files,
+// attachments, notifications and escalations. The manager is the only role that
+// can do it, and the reset itself is written to the audit trail.
+app.post('/api/demo/reset', auth('manager'), (req, res) => {
+  store.reset();
+  notify.reset();
+  escalations.reset();
+  audit.append({ actor: req.user.username, action: 'demo_reset', subject: 'demo', detail: { at: new Date().toISOString() } });
+  res.json({ ok: true, at: new Date().toISOString(), bookings: store.get().bookings.length });
+});
+
+/* ---------------- trucks past their slot ---------------- */
+app.get('/api/escalations', auth(...ALL_ROLES), (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ escalations: escalations.list(), graceMin: escalations.GRACE_MIN, criticalMin: escalations.CRITICAL_MIN });
+});
+
+app.post('/api/escalations/:ref/ack', auth('supervisor', 'manager'), (req, res) => {
+  const ref = V.text(req.params.ref, { max: 20 });
+  if (!ref) return bad(res, 'invalid_ref', 'Booking reference is not valid');
+  const note = V.text(req.body?.note ?? '', { max: 200 }) ?? '';
+  const entry = escalations.ack(ref, req.user.username, note);
+  if (!entry) return res.status(404).json({ error: 'not_found', message: 'No open escalation for this trip' });
+  audit.append({ actor: req.user.username, action: 'escalation_cleared', subject: ref, detail: { note, lateMin: entry.lateMin, level: entry.level } });
+  res.json({ escalation: entry });
 });
 
 /* ---------------- public: driver pass, cargo status, QR ---------------- */

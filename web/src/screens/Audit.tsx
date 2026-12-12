@@ -17,6 +17,8 @@ const ACTIONS = [
   'exception_rejected',
   'bookings_imported',
   'slot_reserved',
+  'escalation_cleared',
+  'demo_reset',
   'customs_document_received',
   'customs_amended',
   'customs_released',

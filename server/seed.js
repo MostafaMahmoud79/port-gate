@@ -141,7 +141,11 @@ const EXTRA = [
   [85, 'expected'],
   [110, 'expected'],
   [150, 'expected'],
-  [185, 'expected']
+  [185, 'expected'],
+  // Two that never turned up: past their window, still "expected", so the
+  // supervisor's escalation list has something real to clear.
+  [-95, 'expected'],
+  [-140, 'expected']
 ];
 
 const LINES = [
