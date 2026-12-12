@@ -3,16 +3,15 @@ import { createRoot, hydrateRoot } from 'react-dom/client';
 import './fonts.css';
 import './styles.css';
 import App from './App';
-import { setBoot } from './boot';
+import { parseBoot } from './boot';
 import { applyTheme, initialTheme } from './theme';
 
 applyTheme(initialTheme());
 
-const w = window as unknown as { __BOOT__?: any };
-if (w.__BOOT__) setBoot(w.__BOOT__);
+const boot = parseBoot('__BOOT__' in window ? window.__BOOT__ : null);
 
-// The worker caches the shell and the last API reads, so the app opens with
-// the network off after one visit.
+// The worker caches only static assets and the offline notice. Session pages and
+// shift records always need an internet connection.
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
@@ -29,13 +28,13 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 const el = document.getElementById('root')!;
 const tree = (
   <React.StrictMode>
-    <App boot={w.__BOOT__ || null} />
+    <App boot={boot} />
   </React.StrictMode>
 );
 
 // The server already rendered this route, so adopt that markup instead of
 // throwing it away and repainting.
-if (el.childElementCount > 0 && w.__BOOT__) hydrateRoot(el, tree);
+if (el.childElementCount > 0 && boot) hydrateRoot(el, tree);
 else createRoot(el).render(tree);
 
 // Tell the painted shell the app is alive; if this never runs, the shell

@@ -7,7 +7,7 @@ type T = (k: string, v?: Record<string, string | number>) => string;
    usually before any screen mounts, so it is caught at module load and screens
    subscribe to it rather than racing it. */
 
-type Prompt = { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+type Prompt = { prompt: () => Promise<void>; userChoice: Promise<unknown> };
 
 let deferred: Prompt | null = null;
 const listeners = new Set<() => void>();
@@ -15,8 +15,11 @@ const notify = () => listeners.forEach((fn) => fn());
 
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', (e: Event) => {
+    if (!('prompt' in e) || typeof e.prompt !== 'function' || !('userChoice' in e) || !(e.userChoice instanceof Promise)) return;
     e.preventDefault();
-    deferred = e as unknown as Prompt;
+    const prompt = e.prompt.bind(e);
+    const choice: Promise<unknown> = e.userChoice;
+    deferred = { prompt: async () => { await prompt(); }, userChoice: choice };
     notify();
   });
   window.addEventListener('appinstalled', () => { deferred = null; notify(); });
@@ -28,7 +31,7 @@ const THIRTY_DAYS = 30 * 24 * 3600 * 1000;
 export const isStandalone = () =>
   typeof window !== 'undefined' &&
   (window.matchMedia('(display-mode: standalone)').matches ||
-    (navigator as unknown as { standalone?: boolean }).standalone === true);
+    ('standalone' in navigator && navigator.standalone === true));
 
 export function installDismissed(): boolean {
   try {
@@ -48,7 +51,7 @@ export type InstallDevice = 'ios' | 'android' | 'desktop';
 export function installDevice(): InstallDevice {
   if (typeof navigator === 'undefined') return 'desktop';
   const ua = navigator.userAgent || '';
-  const touchMac = /Macintosh/.test(ua) && (navigator as unknown as { maxTouchPoints?: number }).maxTouchPoints! > 1;
+  const touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
   if (/iPad|iPhone|iPod/.test(ua) || touchMac) return 'ios';
   if (/Android/i.test(ua)) return 'android';
   return 'desktop';

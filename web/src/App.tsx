@@ -68,20 +68,23 @@ const ScreenFallback = () => (
 );
 
 export default function App({ boot = null }: { boot?: Boot | null }) {
-  const [lang, setLang] = useState<Lang>(() =>
-    boot?.lang || (typeof localStorage !== 'undefined' && (localStorage.getItem('pg_lang') as Lang)) || 'ar');
-  const [user, setUser] = useState<User | null>((boot?.user as User) ?? null);
+  const [lang, setLang] = useState<Lang>(() => {
+    if (boot) return boot.lang;
+    try { return localStorage.getItem('pg_lang') === 'en' ? 'en' : 'ar'; }
+    catch { return 'ar'; }
+  });
+  const [user, setUser] = useState<User | null>(null);
   const [booting, setBooting] = useState(!boot);
   useEffect(purgeLegacyCache, []);
   const [route, setRoute] = useState<Route>(() => {
-    if (boot?.route) return boot.route as Route;
+    if (boot) return 'bookings';
     if (typeof window === 'undefined') return 'bookings';
     const seg = window.location.pathname.replace(/^\/+|\/+$/g, '');
     return PATH_ROUTE[seg] ?? 'bookings';
   });
   const [checkinId, setCheckinId] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
-  const [pending, setPending] = useState(boot?.pending ?? 0);
+  const [pending, setPending] = useState<number>(boot?.pending ?? 0);
   const [theme, setThemeState] = useState<Theme>(() => (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark' ? 'dark' : typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light' ? 'light' : initialTheme()));
 
   // A screen that has been opened stays mounted: coming back to it paints from
