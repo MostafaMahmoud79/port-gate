@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, Booking, Check, Checkin, Lang, Waiting } from '../api';
+import { api, ApiError, Booking, Check, Checkin, Lang, Waiting } from '../api';
 import { bi, fmtNum, fmtTime, latinDigits } from '../i18n';
 import { TruckArt } from '../components/TruckArt';
 import Attachments from '../components/Attachments';
@@ -129,8 +129,8 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
         toast.push(t('toast.escalated'), 'info');
       }
       bump();
-    } catch (err: any) {
-      const code = err?.code;
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : undefined;
       setError(code === 'already_processed' ? t('checkin.escalated')
         : code === 'cargo_not_released' ? t('appt.refusedBody')
         : t('common.error'));

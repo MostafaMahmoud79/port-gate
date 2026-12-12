@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { api, ImportFile, ImportPreview, Lang } from '../api';
+import { api, ApiError, ImportFile, ImportPreview, Lang } from '../api';
 import { useMeta, useToast } from '../components/ui';
 import { fmtDateTime } from '../i18n';
 
@@ -83,8 +83,8 @@ export default function Import({ t, lang, bump, onGoBookings }: {
       const result = await api.importPreview(parsed);
       setFile(parsed);
       setPreview(result);
-    } catch (e: any) {
-      setFailure({ code: e?.code || 'network', missing: e?.missing });
+    } catch (e) {
+      setFailure(e instanceof ApiError ? { code: e.code, missing: e.missing } : { code: 'network' });
     } finally {
       setBusy('idle');
     }
@@ -100,8 +100,8 @@ export default function Import({ t, lang, bump, onGoBookings }: {
       setPreview(null);
       bump();
       toast.push(t('import.done', { n: result.created.length }), 'ok');
-    } catch (e: any) {
-      setFailure({ code: e?.code || 'network', missing: e?.missing });
+    } catch (e) {
+      setFailure(e instanceof ApiError ? { code: e.code, missing: e.missing } : { code: 'network' });
     } finally {
       setBusy('idle');
     }

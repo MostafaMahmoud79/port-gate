@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, Booking, Lang } from '../api';
+import { api, ApiError, Booking, Lang } from '../api';
 import { bi, fmtDate, fmtNum, fmtTime, latinDigits } from '../i18n';
 import { ErrorState, Skeleton, useMeta, useToast } from '../components/ui';
 import Dialog from '../components/Dialog';
@@ -122,10 +122,10 @@ export default function Book({ t, lang, tick, bump }: { t: T; lang: Lang; tick: 
       loadSlots(day.date);
       loadMine();
       bump();
-    } catch (e: any) {
+    } catch (e) {
       setConfirm(false);
-      setError(t('book.err.' + (e?.code || 'request_failed')));
-      setErrorField(e?.field || '');
+      setError(t('book.err.' + (e instanceof ApiError ? e.code : 'request_failed')));
+      setErrorField(e instanceof ApiError ? (e.field ?? '') : '');
     } finally {
       setBusy(false);
     }

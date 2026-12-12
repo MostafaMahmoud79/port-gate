@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { api, Attachment, Booking } from '../api';
+import { api, ApiError, Attachment, Booking } from '../api';
 import Dialog from './Dialog';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
@@ -39,10 +39,10 @@ export default function Attachments({ t, booking, stage, onChanged, readOnly }: 
     try {
       const r = await api.upload(booking.id, files, stage);
       onChanged(r.booking);
-    } catch (e: any) {
-      if (e?.code === 'unsupported_type') setError(t('attach.errType') + (e.filename ? ': ' + e.filename : ''));
-      else if (e?.code === 'file_too_large') setError(t('attach.errSize'));
-      else if (e?.code === 'too_many_files') setError(t('attach.errMany'));
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'unsupported_type') setError(t('attach.errType') + (e.filename ? ': ' + e.filename : ''));
+      else if (e instanceof ApiError && e.code === 'file_too_large') setError(t('attach.errSize'));
+      else if (e instanceof ApiError && e.code === 'too_many_files') setError(t('attach.errMany'));
       else setError(t('attach.errGeneral'));
     } finally {
       setBusy(false);
