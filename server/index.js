@@ -12,9 +12,9 @@ import * as audit from './audit.ts';
 import { evaluate, REASONS, suggestReason, waiting, WAITING_GRACE_MIN, WEIGHT_TOLERANCE } from './checks.ts';
 import { standing, receiveDoc, releaseFile, buildCustomsFile, fileSummary as customsSummary, DOC_KEYS, STEP_KEYS } from './customs.ts';
 import { mapColumns, validateRows } from './import.ts';
-import * as slots from './slots.js';
-import { analytics as analyticsPayload } from './analytics.js';
-import * as escalations from './escalations.js';
+import * as slots from './slots.ts';
+import { analytics as analyticsPayload } from './analytics.ts';
+import * as escalations from './escalations.ts';
 import {
   hashPassword, verifyPassword, signToken, verifyToken, sniffType, safeFilename,
   ALLOWED_UPLOADS, limiter, securityHeaders, sameOriginWrites, latinDigits, V, bad
@@ -26,7 +26,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 let ssr = null;
 try { ssr = await import('../dist-ssr/entry-server.js'); } catch { ssr = null; }
 
-import * as notify from './notify.js';
+import * as notify from './notify.ts';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
