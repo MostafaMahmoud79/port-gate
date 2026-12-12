@@ -96,6 +96,7 @@ export default function NavMenu({ t, items, more, current, onSelect, lang, setLa
                 return (
                   <button
                     key={it.route}
+                    data-route={it.route}
                     className={'pg-sheet-item' + (on ? ' is-on' : '')}
                     aria-current={on ? 'page' : undefined}
                     onClick={() => { setOpen(false); onSelect(it.route); }}
@@ -119,6 +120,7 @@ export default function NavMenu({ t, items, more, current, onSelect, lang, setLa
                   return (
                     <button
                       key={it.route}
+                    data-route={it.route}
                       className={'pg-sheet-item' + (on ? ' is-on' : '')}
                       aria-current={on ? 'page' : undefined}
                       onClick={() => { setOpen(false); onSelect(it.route); }}

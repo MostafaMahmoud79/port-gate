@@ -22,7 +22,7 @@ type Route = 'book' | 'analytics' | 'bookings' | 'checkin' | 'exceptions' | 'rep
 const NAV: Record<string, Route[]> = {
   carrier: ['book', 'profile'],
   guard: ['bookings', 'checkin', 'map', 'queue', 'appointments', 'registry', 'weighbridge', 'profile'],
-  supervisor: ['exceptions', 'analytics', 'bookings', 'customs', 'import', 'map', 'queue', 'appointments', 'reports', 'audit', 'registry', 'weighbridge', 'users', 'profile'],
+  supervisor: ['exceptions', 'analytics', 'bookings', 'customs', 'import', 'map', 'queue', 'appointments', 'reports', 'audit', 'registry', 'weighbridge', 'profile'],
   manager: ['dashboard', 'analytics', 'bookings', 'customs', 'import', 'map', 'queue', 'appointments', 'reports', 'audit', 'registry', 'weighbridge', 'users', 'profile']
 };
 
@@ -263,7 +263,6 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
     if (booting) return <BootScreen />;
     if (!user) return <Login t={t} lang={lang} setLang={setLang} onLogin={afterLogin} />;
 
-    const primary = (PRIMARY[user.role] || routes).filter((r) => routes.includes(r));
     const openCheckin = (id: string) => { setCheckinId(id); go('checkin'); };
 
     const screen = (r: Route) => {
@@ -313,6 +312,20 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
         <UpdateBar t={t} />
         <header className="pg-topbar">
           <div className="pg-topbar-inner">
+            <div className="pg-header-start">
+              <NavMenu
+                t={t}
+                items={menuItems.slice(0, 4)}
+                more={menuItems.slice(4)}
+                current={shown}
+                onSelect={(r) => go(r as Route)}
+                lang={lang}
+                setLang={setLang}
+                user={{ name: user.name[lang], role: t('role.' + user.role) }}
+                onLogout={logout}
+                theme={theme}
+                onToggleTheme={() => setThemeState(toggleTheme(theme))}
+              />
             <div className="pg-brand">
               <img className="pg-mark" src="/icon.svg" alt="" width={36} height={36} />
               <div className="pg-brand-text">
@@ -321,6 +334,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
               </div>
             </div>
 
+            </div>
             <div className="pg-topbar-actions">
               <button
                 className="pg-lang-btn"
@@ -331,19 +345,6 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
                 {lang === 'ar' ? 'EN' : 'عربي'}
               </button>
               <Notifications t={t} lang={lang} onOpen={(r) => go(r as Route)} />
-              <NavMenu
-                t={t}
-                items={primary.map((r) => ({ route: r as string, label: t('nav.' + r), badge: r === 'exceptions' ? pending : 0 }))}
-                more={menuItems.filter((m) => !primary.includes(m.route as Route))}
-                current={shown}
-                onSelect={(r) => go(r as Route)}
-                lang={lang}
-                setLang={setLang}
-                user={{ name: user.name[lang], role: t('role.' + user.role) }}
-                onLogout={logout}
-                theme={theme}
-                onToggleTheme={() => setThemeState(toggleTheme(theme))}
-              />
             </div>
           </div>
         </header>
