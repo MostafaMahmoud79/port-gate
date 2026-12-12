@@ -34,7 +34,7 @@ test('shared statements expose only billing fields and accept only statement lin
   assert.deepEqual(Object.keys(data).sort(),['statement','trip']);
   assert.deepEqual(Object.keys(data.trip).sort(),['company','container','gate','plate','ref']);
   assert.deepEqual(Object.keys(data.trip.company).sort(),['ar','en']);
-  assert.deepEqual(Object.keys(data.statement).sort(),['amount','arrivalAt','billableMinutes','graceMinutes','hours','issuedAt','minutes','permitAt','permitNo','rate']);
+  assert.deepEqual(Object.keys(data.statement).sort(),['amount','arrivalAt','billableMinutes','graceMinutes','issuedAt','minutes','permitAt','permitNo','rate']);
   assert.equal((await fetch(base+'/api/public/statement/'+trip)).status,404);
   assert.equal((await fetch(base+'/api/public/trip/'+statement)).status,404);
   const pass=await (await fetch(base+'/api/public/trip/'+trip)).json();
@@ -47,4 +47,26 @@ test('shared statements expose only billing fields and accept only statement lin
   const markup = await html.text();
   assert.ok(!markup.includes(statement), 'bearer token must not appear in share metadata');
   assert.equal((await fetch(base + '/api/trips/' + b.ref + '/statement')).status, 401);
+
+  // Use only the throwaway local service for a newly issued permit.
+  if (!process.env.BASE) {
+    const expected = await (await fetch(base + '/api/bookings?status=expected&pageSize=50', {headers})).json();
+    const booking = expected.bookings.find(row => row.cargoReleased && Date.parse(row.appointmentWindow.to) > Date.now());
+    assert.ok(booking);
+    assert.equal(booking.statementUrl, undefined);
+    const payload = {plate: booking.plate, container: booking.container, driverId: booking.driverId, weightKg: booking.expectedWeightKg};
+    const arrived = await fetch(base + '/api/bookings/' + booking.id + '/checkin', {method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(payload)});
+    assert.equal(arrived.status, 200);
+    const { checkin, verdict } = await arrived.json();
+    assert.equal(verdict, 'ok');
+    const permit = await fetch(base + '/api/checkins/' + checkin.id + '/permit', {method:'POST',headers});
+    assert.equal(permit.status, 200);
+    const result = await permit.json();
+    assert.match(result.booking.statementUrl, /^\/statement\/v1\./);
+    const signed = await fetch(base + '/api/public' + result.booking.statementUrl);
+    assert.equal(signed.status, 200);
+    const after = await signed.json();
+    assert.equal(after.trip.ref, booking.ref);
+    assert.equal(after.statement.permitNo, result.checkin.permitNo);
+  }
 });

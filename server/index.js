@@ -971,10 +971,11 @@ app.delete('/api/attachments/:id', auth('guard', 'supervisor'), (req, res) => {
 
 /* ---------------- waiting statement (staff) ---------------- */
 function statementPayload(b, ci) {
+  const { minutes, billableMinutes, rate, amount } = waiting(b, ci);
   return {
     trip: { ref: b.ref, company: { ar: b.company.ar, en: b.company.en }, plate: b.plate, container: b.container, gate: b.gate },
     statement: {
-      ...waiting(b, ci),
+      minutes, billableMinutes, rate, amount,
       graceMinutes: WAITING_GRACE_MIN,
       arrivalAt: ci.at,
       permitAt: ci.permitAt,
