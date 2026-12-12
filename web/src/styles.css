@@ -1126,3 +1126,15 @@ body.pg-modal-open { overflow: hidden; }
 /* A loading screen sits in the middle of the page, not under the header. */
 .pg-skel-card { min-height: calc(100vh - 210px); display: grid; align-content: center; }
 .pg-skel-card .pg-card-body { width: 100%; }
+
+/* ---------- camera scan of a container label or pass ---------- */
+.pg-scan-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.pg-scan { display: grid; gap: 10px; }
+.pg-scan-stage { position: relative; aspect-ratio: 4 / 3; border-radius: 12px; overflow: hidden; background: #0b1219; display: grid; place-items: center; }
+.pg-scan-video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pg-scan-frame { position: absolute; inset: 14%; border: 2px solid rgba(255,255,255,.85); border-radius: 12px; box-shadow: 0 0 0 9999px rgba(0,0,0,.18); }
+.pg-scan-hint { position: absolute; inset: auto 10px 10px 10px; text-align: center; color: #eaf2f8; font-size: 12.5px; background: rgba(11,18,25,.62); border-radius: 8px; padding: 6px 8px; }
+.pg-scan-canvas { display: none; }
+.pg-scan-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.pg-scan-file { position: relative; overflow: hidden; }
+.pg-scan-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
