@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, LogOut, Menu, Moon, Sun, X } from 'lucide-react';
+import { LogOut, Menu, Moon, Sun, X } from 'lucide-react';
 import { NAV_ICONS } from './icons';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
@@ -54,6 +54,28 @@ export default function NavMenu({ t, items, more, current, onSelect, lang, setLa
     };
   }, [open]);
 
+  useEffect(() => { setOpen(false); }, [current]);
+
+  const group = (links: MenuItem[], heading: string) => links.length > 0 && (
+    <nav className="pg-sheet-list" aria-label={heading}>
+      <h2 className="pg-sheet-group">{heading}</h2>
+      {links.map((it) => {
+        const Icon = NAV_ICONS[it.route];
+        const active = current === it.route;
+        return (
+          <button type="button" key={it.route} data-route={it.route}
+            className={'pg-sheet-item' + (active ? ' is-on' : '')}
+            aria-current={active ? 'page' : undefined}
+            onClick={() => { close(); onSelect(it.route); }}>
+            {Icon && <Icon className="pg-icon" size={19} strokeWidth={active ? 2.2 : 1.7} aria-hidden="true" />}
+            <span className="pg-sheet-label"><span>{it.label}</span><span className="pg-sheet-hint">{t('nav.hint.' + it.route)}</span></span>
+            {it.badge && it.badge > 0 ? <span className="pg-nav-count">{it.badge}</span> : null}
+          </button>
+        );
+      })}
+    </nav>
+  );
+
   return (
     <>
       <button
@@ -72,69 +94,18 @@ export default function NavMenu({ t, items, more, current, onSelect, lang, setLa
       </button>
 
       {open && createPortal(
-        <>
-          <div className="pg-sheet-backdrop" onClick={close} />
-          <div
-            className="pg-sheet"
-            id="pg-nav-menu"
-            role="dialog"
-            aria-modal="true"
-            aria-label={t('nav.menu')}
-            ref={panelRef}
-          >
+        <div className="pg-sheet-overlay" id="pg-nav-menu" role="dialog" aria-modal="true" aria-label={t('nav.menu')}>
+          <button type="button" className="pg-sheet-backdrop" tabIndex={-1} onClick={close} aria-label={t('common.close')} />
+          <div className="pg-sheet" ref={panelRef}>
             <div className="pg-sheet-head">
-              <span className="pg-sheet-title">{t('nav.menu')}</span>
-              <button className="pg-icon-btn" onClick={close} aria-label={t('common.close')} title={t('common.close')}>
-                <X size={16} strokeWidth={2} aria-hidden="true" />
+              <span className="pg-sheet-brand"><img src="/icon.svg" alt="" width={34} height={34} /><span className="pg-sheet-title">{t('app.name')}</span></span>
+              <button type="button" className="pg-icon-btn pg-sheet-close" onClick={close} aria-label={t('common.close')}>
+                <X size={19} strokeWidth={1.7} aria-hidden="true" />
               </button>
             </div>
             <div className="pg-sheet-scroll">
-            <nav className="pg-sheet-list" aria-label={t('nav.label')}>
-              {items.map((it) => {
-                const Icon = NAV_ICONS[it.route];
-                const on = current === it.route;
-                return (
-                  <button
-                    key={it.route}
-                    data-route={it.route}
-                    className={'pg-sheet-item' + (on ? ' is-on' : '')}
-                    aria-current={on ? 'page' : undefined}
-                    onClick={() => { setOpen(false); onSelect(it.route); }}
-                  >
-                    {Icon
-                      ? <Icon className="pg-icon" size={17} strokeWidth={1.9} aria-hidden="true" />
-                      : <span className="pg-icon" aria-hidden="true" />}
-                    <span className="pg-sheet-label">{it.label}</span>
-                    {it.badge && it.badge > 0 ? <span className="pg-nav-count">{it.badge}</span> : null}
-                    {on ? <Check className="pg-sheet-check" size={15} strokeWidth={2.4} aria-hidden="true" /> : null}
-                  </button>
-                );
-              })}
-            </nav>
-
-            <div className="pg-sheet-more">
-              <nav className="pg-sheet-list" aria-label={t('nav.more')}>
-                {more.map((it) => {
-                  const Icon = NAV_ICONS[it.route];
-                  const on = current === it.route;
-                  return (
-                    <button
-                      key={it.route}
-                    data-route={it.route}
-                      className={'pg-sheet-item' + (on ? ' is-on' : '')}
-                      aria-current={on ? 'page' : undefined}
-                      onClick={() => { setOpen(false); onSelect(it.route); }}
-                    >
-                      {Icon
-                        ? <Icon className="pg-icon" size={17} strokeWidth={1.9} aria-hidden="true" />
-                        : <span className="pg-icon" aria-hidden="true" />}
-                      <span className="pg-sheet-label">{it.label}</span>
-                      {on ? <Check className="pg-sheet-check" size={15} strokeWidth={2.4} aria-hidden="true" /> : null}
-                    </button>
-                  );
-                })}
-              </nav>
-            </div>
+              {group(items, t('nav.group.primary'))}
+              {group(more, t('nav.group.other'))}
             </div>
             <div className="pg-sheet-settings">
               <div className="pg-sheet-row">
@@ -177,7 +148,7 @@ export default function NavMenu({ t, items, more, current, onSelect, lang, setLa
               </button>
             </div>
           </div>
-        </>, document.body
+        </div>, document.body
       )}
     </>
   );
