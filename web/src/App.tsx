@@ -1,4 +1,5 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Ellipsis } from 'lucide-react';
 import { NAV_ICONS } from './components/icons';
 import { api, User, Lang } from './api';
 import { makeT } from './i18n';
@@ -25,13 +26,13 @@ const NAV: Record<string, Route[]> = {
   manager: ['dashboard', 'analytics', 'bookings', 'customs', 'import', 'map', 'queue', 'appointments', 'reports', 'audit', 'registry', 'weighbridge', 'users', 'profile']
 };
 
-// The original quick-tab destinations and their per-role order.
-const PRIMARY: Record<string, Route[]> = {
-  carrier: ['book'],
-  guard: ['bookings', 'checkin'],
-  supervisor: ['exceptions', 'bookings', 'customs'],
-  manager: ['dashboard', 'bookings', 'customs']
-};
+// The bar carries at most four destinations. Anything past four lives behind
+// «المزيد», which opens the same drawer as the product mark.
+const MAX_TABS = 4;
+
+// A product's sections in menu order. Settings is pinned in the drawer, not a
+// section of the bar.
+const sectionsOf = (routes: Route[]): Route[] => routes.filter((r) => r !== 'profile');
 
 const ROUTE_PATH: Record<Route, string> = {
   book: '/book',
@@ -84,6 +85,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
   const [checkinId, setCheckinId] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const [pending, setPending] = useState<number>(boot?.pending ?? 0);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [theme, setThemeState] = useState<Theme>(() => (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark' ? 'dark' : typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light' ? 'light' : initialTheme()));
 
   // A screen that has been opened stays mounted: coming back to it paints from
@@ -98,6 +100,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
   const bump = useCallback(() => setTick((n) => n + 1), []);
 
   const go = useCallback((r: Route) => {
+    setMenuOpen(false);
     setRoute(r);
     setVisited((v) => (v.includes(r) ? v : [...v, r]));
     if (r === 'checkin') setCheckinId(null);
@@ -205,8 +208,8 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
   const role = user?.role;
   useEffect(() => {
     if (!role) return;
-    const list = new Set([...(PRIMARY[role] || []), NAV[role]?.[0]]);
-    const run = () => list.forEach((r) => { if (r) SCREEN_IMPORTS[r]?.().catch(() => {}); });
+    const list = sectionsOf(NAV[role] ?? []);
+    const run = () => list.forEach((r) => { SCREEN_IMPORTS[r]?.().catch(() => {}); });
     if (typeof window.requestIdleCallback === 'function') {
       const id = window.requestIdleCallback(run, { timeout: 2500 });
       return () => window.cancelIdleCallback?.(id);
@@ -299,8 +302,10 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
       }
     };
 
-    const tabs = (PRIMARY[user.role] ?? []).filter((r) => routes.includes(r));
-    const menuItems = routes.filter((route) => route !== 'profile').map((r) => ({
+    const sections = sectionsOf(routes);
+    const tabs = sections.slice(0, MAX_TABS);
+    const hasMore = sections.length > MAX_TABS;
+    const menuItems = sections.map((r) => ({
       route: r as string,
       label: t('nav.' + r),
       badge: r === 'exceptions' ? pending : 0
@@ -315,8 +320,10 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
             <div className="pg-header-start">
               <NavMenu
                 t={t}
-                items={menuItems.slice(0, 4)}
-                more={menuItems.slice(4)}
+                open={menuOpen}
+                onOpenChange={setMenuOpen}
+                items={menuItems.slice(0, MAX_TABS)}
+                more={menuItems.slice(MAX_TABS)}
                 current={shown}
                 onSelect={(r) => go(r as Route)}
                 user={{ name: user.name[lang], role: t('role.' + user.role) }}
@@ -341,7 +348,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
           </Suspense>
         </main>
         <footer className="pg-foot">{t('app.demoNote')} · {t('common.tz')}</footer>
-        <nav className="pg-quick-tabs" aria-label={t('nav.quick')}>
+        <nav className="pg-quick-tabs" data-count={tabs.length + (hasMore ? 1 : 0)} aria-label={t('nav.quick')}>
           {tabs.map((r) => {
             const Icon = NAV_ICONS[r];
             const active = shown === r;
@@ -351,6 +358,20 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
               {r === 'exceptions' && pending > 0 && <span className="pg-quick-count" aria-hidden="true">{pending}</span>}
             </button>;
           })}
+          {hasMore && (
+            <button
+              type="button"
+              className="pg-quick-more"
+              data-more="1"
+              aria-haspopup="dialog"
+              aria-expanded={menuOpen}
+              aria-controls="pg-nav-menu"
+              onClick={() => setMenuOpen(true)}
+            >
+              <Ellipsis size={20} strokeWidth={1.7} aria-hidden="true" />
+              <span>{t('nav.more')}</span>
+            </button>
+          )}
         </nav>
       </div>
     );

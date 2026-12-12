@@ -1404,20 +1404,24 @@ html .pg-sheet-overlay .pg-sheet-item.is-on { background: color-mix(in srgb, var
 
 .pg-quick-tabs { display: none; }
 @media (max-width: 767px) {
-  .pg-shell { --pg-tab-space: calc(60px + env(safe-area-inset-bottom, 0px)); padding-block-end: var(--pg-tab-space); }
+  .pg-shell { --pg-tab-space: calc(66px + env(safe-area-inset-bottom, 0px)); padding-block-end: var(--pg-tab-space); }
   .pg-quick-tabs {
     position: fixed; display: flex; z-index: 24; inset: auto 0 0;
-    min-height: calc(60px + env(safe-area-inset-bottom, 0px)); border-block-start: 1px solid var(--line);
+    min-height: calc(64px + env(safe-area-inset-bottom, 0px)); border-block-start: 1px solid var(--line);
     padding-inline: max(8px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-left, 0px));
     padding-block: 4px calc(4px + env(safe-area-inset-bottom, 0px));
     background: var(--surface); box-shadow: 0 -3px 14px rgb(8 25 42 / 9%);
   }
   .pg-quick-tabs button {
     position: relative; display: grid; place-items: center; align-content: center; gap: 2px;
-    flex: 1 1 0; min-height: 48px; min-width: 0; padding: 2px; border: 0;
-    background: none; border-radius: 9px; font: inherit; font-size: 11px; line-height: 1.2;
+    flex: 1 1 0; min-height: 48px; min-width: 0; padding: 2px 1px; border: 0;
+    background: none; border-radius: 9px; font: inherit; font-size: 11px; line-height: 1.15;
     text-align: center; color: var(--ink-2);
   }
+  /* Five items on a 320px phone: the label wraps to two lines inside the bar. */
+  .pg-quick-tabs[data-count="4"] button { font-size: 10.5px; }
+  .pg-quick-tabs[data-count="5"] button { font-size: 9.5px; }
+  .pg-quick-tabs button > span:not(.pg-quick-count) { display: block; max-width: 100%; overflow-wrap: anywhere; }
   .pg-quick-tabs button[aria-current="page"] { color: var(--ink); font-weight: 700; background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
   .pg-quick-tabs button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
   .pg-quick-count { position: absolute; inset-block-start: 1px; inset-inline-start: calc(50% + 8px); min-width: 14px; padding: 2px 3px; border-radius: 8px; color: var(--accent-ink); background: var(--accent); }

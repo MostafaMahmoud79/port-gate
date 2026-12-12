@@ -588,6 +588,7 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'nav.menu': { ar: 'القائمة', en: 'Menu' },
   'nav.openBrand': { ar: '{name}: افتح القائمة', en: '{name}: Open navigation' },
   'nav.quick': { ar: 'الشاشات السريعة', en: 'Quick screens' },
+  'nav.more': { ar: 'المزيد', en: 'More' },
   'nav.settings': { ar: 'الإعدادات', en: 'Settings' },
   'nav.hint.settings': { ar: 'اللغة والمظهر وبيانات حسابك', en: 'Language, appearance, and account' },
   'nav.group.primary': { ar: 'شاشات الشغل', en: 'Main screens' },

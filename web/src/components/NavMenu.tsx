@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { LogOut, X } from 'lucide-react';
 import { NAV_ICONS } from './icons';
@@ -6,25 +6,31 @@ import { NAV_ICONS } from './icons';
 type T = (k: string, v?: Record<string, string | number>) => string;
 export type MenuItem = { route: string; label: string; badge?: number };
 
-/* The screens that are not worth a permanent tab live here. A real button with
-   aria-expanded opens a sheet; focus moves into it, Tab stays inside, Escape
-   and a tap on the backdrop close it and hand focus back to the button. The
-   sheet is fixed, so opening it never moves the page. */
-export default function NavMenu({ t, items, more, current, onSelect, user, onLogout }: {
-  t: T; items: MenuItem[]; more: MenuItem[]; current: string; onSelect: (route: string) => void;
+/* One drawer, two ways in: the product mark in the header and «المزيد» in the
+   bottom bar. The open state lives in App so both triggers drive the same sheet.
+   Focus moves into the sheet; Tab stays inside, Escape and a tap on the backdrop
+   close it and hand focus back to whichever trigger opened it. The sheet is
+   fixed, so opening it never moves the page and never changes the screen. */
+export default function NavMenu({ t, open, onOpenChange, items, more, current, onSelect, user, onLogout }: {
+  t: T; open: boolean; onOpenChange: (open: boolean) => void;
+  items: MenuItem[]; more: MenuItem[]; current: string; onSelect: (route: string) => void;
   user: { name: string; role: string }; onLogout: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
 
   const close = () => {
-    setOpen(false);
-    btnRef.current?.focus();
+    onOpenChange(false);
+    const back = openerRef.current;
+    if (back && back.isConnected) back.focus();
+    else btnRef.current?.focus();
   };
 
   useEffect(() => {
     if (!open) return;
+    const from = document.activeElement;
+    openerRef.current = from instanceof HTMLElement && from !== document.body ? from : btnRef.current;
     const scroll = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const focusables = () => Array.from(
@@ -52,7 +58,13 @@ export default function NavMenu({ t, items, more, current, onSelect, user, onLog
     };
   }, [open]);
 
-  useEffect(() => { setOpen(false); }, [current]);
+  // A route change underneath (tab, browser back) closes the sheet.
+  const prev = useRef(current);
+  useEffect(() => {
+    if (prev.current === current) return;
+    prev.current = current;
+    onOpenChange(false);
+  }, [current, onOpenChange]);
 
   const group = (links: MenuItem[], heading: string) => links.length > 0 && (
     <nav className="pg-sheet-list" aria-label={heading}>
@@ -85,7 +97,7 @@ export default function NavMenu({ t, items, more, current, onSelect, user, onLog
         aria-haspopup="dialog"
         aria-label={t('nav.openBrand', { name: t('app.name') })}
         title={t('nav.menu')}
-        onClick={(event) => { event.stopPropagation(); if (open) close(); else setOpen(true); }}
+        onClick={(event) => { event.stopPropagation(); if (open) close(); else onOpenChange(true); }}
       >
         <img src="/icon.svg" alt="" width={48} height={48} draggable={false} />
       </button>
@@ -117,7 +129,7 @@ export default function NavMenu({ t, items, more, current, onSelect, user, onLog
                 </div>
               </div>
 
-              <button className="pg-btn pg-sheet-logout" onClick={() => { setOpen(false); onLogout(); }}>
+              <button className="pg-btn pg-sheet-logout" onClick={() => { onOpenChange(false); onLogout(); }}>
                 <LogOut className="pg-icon pg-flip-rtl" size={15} strokeWidth={2} aria-hidden="true" />
                 {t('nav.logout')}
               </button>
