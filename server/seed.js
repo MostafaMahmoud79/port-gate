@@ -81,6 +81,17 @@ const CARGO = [
   { ar: 'مواد غذائية', en: 'Foodstuff' }
 ];
 
+// One container is one box: it cannot stand at the gate three times in a day.
+// The seed used to recycle twenty numbers across forty-odd bookings, which read
+// as data that had never been looked at. Each booking gets its own valid ISO
+// 6346 number now, still deterministic.
+function containerFor(i) {
+  const prefix = CONTAINERS[i % CONTAINERS.length].slice(0, 4);
+  const digits = String(100000 + ((i * 7919) % 899999)).slice(-6);
+  const body = prefix + digits;
+  return body + containerCheckDigit(body);
+}
+
 const WEIGHTS = [18400, 22600, 12750, 24800, 15900, 21200, 27600, 13300, 19850, 24100,
                  16700, 25800, 14100, 22350, 17900, 26400, 11600, 20700, 23500, 15250];
 
@@ -180,7 +191,7 @@ export function buildSeed(now = new Date()) {
       driver: DRIVERS[i % DRIVERS.length],
       phone: '+20 10 ' + String(2164 + i * 7) + ' ' + String(5332 + i * 13),
       company: COMPANIES[i % COMPANIES.length],
-      container: CONTAINERS[i % CONTAINERS.length],
+      container: containerFor(i),
       cargo: CARGO[i % CARGO.length],
       expectedWeightKg,
       expectedArrival: expectedArrival.toISOString(),
@@ -215,7 +226,7 @@ export function buildSeed(now = new Date()) {
     const checkinAt = new Date(expectedArrival.getTime() + delayMin * 60000);
     const weightKg = Math.round(expectedWeightKg * (1 + weightDelta));
     const plate = opts.plateDelta ? PLATES[(i + 3) % PLATES.length] : PLATES[i % PLATES.length];
-    const container = opts.containerDelta ? CONTAINERS[(i + 5) % CONTAINERS.length] : CONTAINERS[i % CONTAINERS.length];
+    const container = opts.containerDelta ? containerFor(i + 5) : containerFor(i);
     const driverId = opts.driverDelta ? '29' + String(100000000000 + (i + 9) * 977).slice(0, 12) : booking.driverId;
     const verdict = status === 'permitted' ? 'ok' : 'mismatch';
     const permit = status === 'permitted' || status === 'approved';
@@ -225,7 +236,7 @@ export function buildSeed(now = new Date()) {
     const checks = [
       { key: 'plate', ok: !opts.plateDelta, expected: PLATES[i % PLATES.length], actual: plate },
       { key: 'driverId', ok: !opts.driverDelta, expected: booking.driverId, actual: driverId },
-      { key: 'container', ok: !opts.containerDelta, expected: CONTAINERS[i % CONTAINERS.length], actual: container },
+      { key: 'container', ok: !opts.containerDelta, expected: containerFor(i), actual: container },
       {
         key: 'weight', ok: Math.abs(weightDelta) <= 0.05, expected: expectedWeightKg, actual: weightKg,
         diffKg: weightKg - expectedWeightKg, diffPct: Math.abs(weightDelta)

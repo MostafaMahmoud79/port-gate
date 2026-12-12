@@ -114,6 +114,7 @@ test('a customs file cannot be released with an outstanding document', () => {
 
 // ---- spreadsheet import ----
 import { mapColumns, validateRows, isValidContainer, isValidPlate, parseArrival, parseWeight } from '../server/import.js';
+import { buildSeed } from '../server/seed.js';
 
 const importHeader = ['Reference', 'Plate', 'Container', 'Company', 'Driver', 'Phone', 'Weight (kg)', 'Arrival', 'Gate', 'Cargo'];
 // The arrival has to stay in the future or the row imports as a warning, so it
@@ -194,4 +195,71 @@ test('a date handed over as an Excel serial number is read as a date', () => {
   assert.ok(d instanceof Date);
   assert.equal(d.getFullYear(), 2026);
   assert.equal(d.getMonth(), 11);
+});
+
+/* ---------- data integrity of the seeded shift ----------
+   Screens passing while the data is wrong is the failure this guards: the same
+   container on three trucks in one day read as a demo nobody had opened. Each
+   check below fails if that class of defect comes back. */
+
+const dayKey = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date(iso));
+
+test('the seeded shift has no orphan records', () => {
+  const { bookings, checkins, audit } = buildSeed(new Date());
+  const ids = new Set(bookings.map((b) => b.id));
+  const refs = new Set(bookings.map((b) => b.ref));
+  assert.deepEqual(checkins.filter((c) => !ids.has(c.bookingId)).map((c) => c.id), []);
+  assert.deepEqual(audit.filter((a) => a.subject && a.subject.startsWith('BK-') && !refs.has(a.subject)).map((a) => a.subject), []);
+});
+
+test('no booking reference or id repeats, and no trip has two check-ins', () => {
+  const { bookings, checkins } = buildSeed(new Date());
+  const refs = bookings.map((b) => b.ref);
+  const ids = bookings.map((b) => b.id);
+  assert.equal(new Set(refs).size, refs.length);
+  assert.equal(new Set(ids).size, ids.length);
+  const perTrip = new Map();
+  for (const c of checkins) perTrip.set(c.bookingId, (perTrip.get(c.bookingId) || 0) + 1);
+  assert.deepEqual([...perTrip.entries()].filter(([, n]) => n > 1), []);
+});
+
+test('one container is one box: no container appears twice on the same day', () => {
+  const { bookings } = buildSeed(new Date());
+  const seen = new Map();
+  for (const b of bookings) {
+    assert.ok(isValidContainer(b.container), b.container + ' is not a valid ISO 6346 number');
+    const key = b.container + '@' + dayKey(b.expectedArrival);
+    seen.set(key, (seen.get(key) || 0) + 1);
+  }
+  assert.deepEqual([...seen.entries()].filter(([, n]) => n > 1), []);
+});
+
+test('no lane is booked past its capacity in a half hour', () => {
+  const { bookings } = buildSeed(new Date());
+  const slot = (b) => {
+    const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(b.expectedArrival));
+    const [h, m] = p.split(':').map(Number);
+    return b.gate + '|' + dayKey(b.expectedArrival) + '|' + h + ':' + (m < 30 ? '00' : '30');
+  };
+  const counts = new Map();
+  for (const b of bookings) counts.set(slot(b), (counts.get(slot(b)) || 0) + 1);
+  assert.deepEqual([...counts.entries()].filter(([, n]) => n > 3), []);
+});
+
+test('every permit is after its arrival, every window ends after it starts, and the waiting money is the minutes times the rate', () => {
+  const { bookings, checkins } = buildSeed(new Date());
+  for (const b of bookings) {
+    assert.ok(b.expectedWeightKg > 0, b.ref + ' has no weight');
+    assert.ok(new Date(b.appointmentWindow.to) > new Date(b.appointmentWindow.from), b.ref + ' window runs backwards');
+    if (b.status === 'permitted') {
+      assert.ok(checkins.some((c) => c.bookingId === b.id && c.permitNo), b.ref + ' is permitted with no permit');
+    }
+  }
+  for (const c of checkins) {
+    const b = bookings.find((x) => x.id === c.bookingId);
+    if (c.permitAt) assert.ok(new Date(c.permitAt) >= new Date(c.at), c.id + ' permits before it arrives');
+    const w = waiting(b, c);
+    const expected = Math.round((Math.max(0, w.minutes - 30) / 60) * (b.hourlyRate || 0) * 100) / 100;
+    assert.ok(Math.abs(expected - w.amount) <= 0.005, c.id + ' waiting amount does not match its minutes');
+  }
 });
