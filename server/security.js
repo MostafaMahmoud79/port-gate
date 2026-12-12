@@ -128,7 +128,7 @@ export function securityHeaders({ https = false } = {}) {
     res.setHeader('Content-Security-Policy', CSP.replace("script-src 'self'", "script-src 'self' 'nonce-" + nonce + "'"));
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Referrer-Policy', 'no-referrer');
     // The gate scans container labels with the camera, so the page itself may ask
     // for it; nothing else in the app uses the microphone.
     res.setHeader('Permissions-Policy', 'geolocation=(self), microphone=(), camera=(self), payment=()');

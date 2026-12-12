@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, Lang, Statement as Stmt, Trip } from '../api';
+import { api, Lang, Statement as Stmt, StatementTrip } from '../api';
 import { bi, fmtNum, fmtTime } from '../i18n';
 import { useMeta } from '../components/ui';
 import Dialog from '../components/Dialog';
@@ -7,7 +7,7 @@ import Dialog from '../components/Dialog';
 type T = (k: string, v?: Record<string, string | number>) => string;
 
 export default function Statement({ t, lang, setLang, refId }: { t: T; lang: Lang; setLang: (l: Lang) => void; refId: string }) {
-  const [data, setData] = useState<{ trip: Trip; statement: Stmt } | null>(null);
+  const [data, setData] = useState<{ trip: StatementTrip; statement: Stmt } | null>(null);
   const [error, setError] = useState('');
   const [preview, setPreview] = useState(false);
 
@@ -43,7 +43,7 @@ export default function Statement({ t, lang, setLang, refId }: { t: T; lang: Lan
             <button aria-pressed={lang === 'ar'} onClick={() => setLang('ar')}>العربية</button>
             <button aria-pressed={lang === 'en'} onClick={() => setLang('en')}>EN</button>
           </div>
-          <button className="pg-btn pg-btn-primary pg-btn-sm" onClick={() => setPreview(true)}>{t('stmt.preview')}</button>
+          <button className="pg-btn pg-btn-primary pg-btn-sm" disabled={!data} onClick={() => setPreview(true)}>{t('stmt.preview')}</button>
         </div>
       </div>
 
@@ -64,7 +64,6 @@ export default function Statement({ t, lang, setLang, refId }: { t: T; lang: Lan
             <tbody>
               <tr><th>{t('col.plate')}</th><td className="pg-mono">{data.trip.plate}</td></tr>
               <tr><th>{t('col.container')}</th><td className="pg-mono" dir="ltr">{data.trip.container}</td></tr>
-              <tr><th>{t('col.driver')}</th><td>{bi(data.trip.driver, lang)}</td></tr>
               <tr><th>{t('pass.gate')}</th><td className="pg-mono">{data.trip.gate}</td></tr>
               <tr><th>{t('stmt.arrival')}</th><td className="pg-mono">{fmtTime(data.statement.arrivalAt)}</td></tr>
               <tr><th>{t('stmt.permit')}</th><td className="pg-mono">{fmtTime(data.statement.permitAt)} · {data.statement.permitNo}</td></tr>
@@ -72,7 +71,6 @@ export default function Statement({ t, lang, setLang, refId }: { t: T; lang: Lan
               <tr><th>{t('stmt.grace')}</th><td>{data.statement.graceMinutes} {t('dash.min')}</td></tr>
               <tr><th>{t('stmt.billable')}</th><td>{data.statement.billableMinutes} {t('dash.min')}</td></tr>
               <tr><th>{t('stmt.rate')}</th><td>{fmtNum(data.statement.rate)} {t('waiting.currency')} / {t('dash.min').replace(t('dash.min'), lang === 'ar' ? 'ساعة' : 'hour')}</td></tr>
-              <tr><th>{t('stmt.reason')}</th><td>{data.statement.reason ? t('reason.' + data.statement.reason) : t('stmt.noReason')}</td></tr>
               <tr className="pg-stmt-total"><th>{t('stmt.amount')}</th><td>{fmtNum(data.statement.amount)} {t('waiting.currency')}</td></tr>
             </tbody>
           </table>

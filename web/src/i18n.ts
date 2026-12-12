@@ -697,7 +697,7 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'map.zone.exit': { ar: "على طريق الخروج", en: "On the exit road" },
   'pwa.install': { ar: "ثبّت التطبيق", en: "Install app" },
   'pwa.installTitle': { ar: "ثبّت بوابة الميناء على شاشتك", en: "Put Port Gate on your home screen" },
-  'pwa.installBody': { ar: "التطبيق بيفتح من غير شريط المتصفح، وبيشتغل من غير نت بعد أول زيارة.", en: "It opens without the browser bar and keeps working offline after the first visit." },
+  'pwa.installBody': { ar: "التطبيق بيفتح من غير شريط المتصفح. بيانات الوردية بتحتاج اتصال بالإنترنت.", en: "It opens without the browser bar. Shift data needs an internet connection." },
   'pwa.installed': { ar: "التطبيق مثبّت على الجهاز", en: "Installed on this device" },
   'pwa.installHint': { ar: "من قائمة المتصفح اختار \"إضافة للشاشة الرئيسية\".", en: "From the browser menu choose \"Add to Home Screen\"." },
   'pwa.update': { ar: 'فيه نسخة جديدة من التطبيق جاهزة.', en: 'A new version of the app is ready.' },
@@ -840,7 +840,7 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'queue.share': { ar: 'رابط طابور المندوب', en: 'Dispatcher link' },
   'queue.shareWhatsApp': { ar: 'ابعته على واتساب', en: 'Send on WhatsApp' },
   'queue.shareCopied': { ar: 'الرابط اتنسخ، ابعته للمندوب على واتساب', en: 'Link copied, send it to the dispatcher on WhatsApp' },
-  'pwa.offline': { ar: "مفيش نت دلوقتي — اللي على الشاشة آخر نسخة محفوظة.", en: "No connection — this is the last saved copy." },
+  'pwa.offline': { ar: "مفيش نت دلوقتي. بيانات الوردية مش بتتحدّث.", en: "No connection. Shift data is not updating." },
 };
 
 export function makeT(lang: Lang) {

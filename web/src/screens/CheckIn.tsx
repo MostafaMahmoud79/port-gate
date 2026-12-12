@@ -26,7 +26,7 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
   const [reason, setReason] = useState<string>('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [done, setDone] = useState<{ kind: 'permit' | 'escalated'; checkin: Checkin; waiting?: Waiting } | null>(null);
+  const [done, setDone] = useState<{ kind: 'permit' | 'escalated'; checkin: Checkin; waiting?: Waiting; statementUrl?: string } | null>(null);
   const toast = useToast();
   const [known, setKnown] = useState<{ plates: string[]; containers: string[]; drivers: string[] }>(
     () => readCache<{ plates: string[]; containers: string[]; drivers: string[] }>('suggest') ?? { plates: [], containers: [], drivers: [] });
@@ -40,9 +40,9 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
       .catch(() => { /* keep whatever the device already has */ });
   }, []);
 
-  const plateList = useLearned('plate', known.plates);
-  const containerList = useLearned('container', known.containers);
-  const driverList = useLearned('driverId', known.drivers);
+  const plateList = useLearned(known.plates);
+  const containerList = useLearned(known.containers);
+  const driverList = useLearned(known.drivers);
 
   useMeta({ title: t('checkin.title') + ' — ' + t('app.name'), description: t('checkin.pick') });
 
@@ -121,7 +121,7 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
       const r = await api.checkin(booking.id, form);
       if (action === 'permit') {
         const p = await api.permit(r.checkin.id);
-        setDone({ kind: 'permit', checkin: p.checkin, waiting: p.waiting });
+        setDone({ kind: 'permit', checkin: p.checkin, waiting: p.waiting, statementUrl: p.booking.statementUrl });
         toast.push(t('toast.permitted', { permit: p.checkin.permitNo || '' }));
       } else {
         const e = await api.escalate(r.checkin.id, reason || 'overweight');
@@ -257,7 +257,7 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
                                     </span>
                                   </div>
                                   <div className="pg-waiting-actions">
-                                    <a className="pg-btn pg-btn-sm" href={booking.statementUrl || ('/statement/' + booking.ref)} target="_blank" rel="noreferrer">
+                                    <a className="pg-btn pg-btn-sm" href={done.statementUrl || ('/statement/' + booking.ref)} target="_blank" rel="noreferrer">
                                       {t('waiting.statement')}
                                     </a>
                                     <img className="pg-qr-mini" src={booking.passUrl.replace('/pass/', '/api/public/trip/') + '/qr.svg'} alt={t('pass.qrHint')} />

@@ -55,8 +55,10 @@ export type Trip = {
 
 export type Statement = Waiting & {
   graceMinutes: number; arrivalAt: string; permitAt: string; permitNo: string;
-  reason: string | null; decisionNote: string | null; decidedBy: string | null; issuedAt: string;
+  issuedAt: string;
 };
+
+export type StatementTrip = Pick<Trip, 'ref' | 'company' | 'plate' | 'container' | 'gate'>;
 
 export type Appointment = {
   id: string; ref: string; plate: string; company: Bi; cargo: Bi; gate: string; dock?: string; status: string;
@@ -357,8 +359,8 @@ export const api = {
   dashboard: () => req<Dashboard>('/api/dashboard'),
   queue: () => req<{ gates: QueueGate[]; totalWaiting: number; generatedAt: string }>('/api/queue'),
   publicTrip: (token: string) => req<{ trip: Trip; expiresInDays: number }>('/api/public/trip/' + encodeURIComponent(token)),
-  statement: (ref: string) => req<{ trip: Trip; statement: Statement }>('/api/trips/' + ref + '/statement'),
-  publicStatement: (token: string) => req<{ trip: Trip; statement: Statement }>('/api/public/statement/' + encodeURIComponent(token)),
+  statement: (ref: string) => req<{ trip: StatementTrip; statement: Statement }>('/api/trips/' + ref + '/statement'),
+  publicStatement: (token: string) => req<{ trip: StatementTrip; statement: Statement }>('/api/public/statement/' + encodeURIComponent(token)),
   appointments: () => req<{ appointments: Appointment[]; count: number }>('/api/appointments'),
   reserveWindow: (id: string, from: string) =>
     req<{ ok: true; booking: Booking }>('/api/appointments/' + id + '/window', { method: 'POST', body: JSON.stringify({ from }) }),
