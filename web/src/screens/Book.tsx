@@ -6,22 +6,27 @@ import Dialog from '../components/Dialog';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 
+type ServiceState = { booked: number; capacity: number; available: number; state: 'open' | 'full' | 'past' };
 type Slot = {
   gate: string; from: string; to: string; hour: number; minute: number;
   capacity: number; booked: number; available: number; state: 'open' | 'full' | 'past';
+  services: Record<string, ServiceState>;
 };
-type GateDay = { gate: string; slots: Slot[]; open: number; capacity: number };
+type GateDay = { gate: string; slots: Slot[]; open: number; capacity: number; services: { key: string; capacity: number; open: number }[] };
 type SlotsDay = {
   date: string; dates: string[]; gates: GateDay[]; slotMinutes: number; capacity: number;
+  services: { key: string; ar: string; en: string }[];
   openFrom: number; openTo: number; cargo: { key: string; ar: string; en: string }[]; generatedAt: string;
 };
 
 const EMPTY = { plate: '', container: '', driverName: '', driverId: '', driverPhone: '', weightKg: '', cargo: 'containers' };
+const DEFAULT_SERVICE = 'import';
 
 export default function Book({ t, lang, tick, bump }: { t: T; lang: Lang; tick: number; bump: () => void }) {
   const [day, setDay] = useState<SlotsDay | null>(null);
   const [date, setDate] = useState('');
   const [gate, setGate] = useState('G1');
+  const [service, setService] = useState(DEFAULT_SERVICE);
   const [picked, setPicked] = useState<Slot | null>(null);
   const [form, setForm] = useState({ ...EMPTY });
   const [busy, setBusy] = useState(false);
@@ -70,10 +75,18 @@ export default function Book({ t, lang, tick, bump }: { t: T; lang: Lang; tick: 
     return [...byHour.entries()].map(([hour, list]) => ({ hour, slots: list }));
   }, [gateDay]);
 
-  const firstOpen = useMemo(() => gateDay?.slots.find((s) => s.state === 'open') ?? null, [gateDay]);
+  const serviceOnGate = useMemo(
+    () => (gateDay?.services || []).some((x) => x.key === service),
+    [gateDay, service]
+  );
+  const serviceState = useCallback((s: Slot): ServiceState | null => s.services?.[service] ?? null, [service]);
+  const firstOpen = useMemo(
+    () => gateDay?.slots.find((s) => s.services?.[service]?.state === 'open') ?? null,
+    [gateDay, service]
+  );
 
   const pick = (slot: Slot) => {
-    if (slot.state !== 'open') return;
+    if (slot.services?.[service]?.state !== 'open') return;
     setPicked(slot);
     setDone(null);
     setError('');
@@ -96,7 +109,8 @@ export default function Book({ t, lang, tick, bump }: { t: T; lang: Lang; tick: 
         driverId: form.driverId.replace(/\D/g, ''),
         driverPhone: form.driverPhone.trim(),
         weightKg: Number(form.weightKg),
-        cargo: form.cargo
+        cargo: form.cargo,
+        service
       });
       setConfirm(false);
       setDone(r.booking);
@@ -206,6 +220,26 @@ export default function Book({ t, lang, tick, bump }: { t: T; lang: Lang; tick: 
           </div>
         </div>
         <div className="pg-card-body">
+          <div className="pg-book-services" role="group" aria-label={t('book.service')}>
+            <span className="pg-book-services-label">{t('book.service')}</span>
+            {day.services.map((sv) => {
+              const onGate = (gateDay?.services || []).some((x) => x.key === sv.key);
+              return (
+                <button
+                  key={sv.key}
+                  type="button"
+                  className="pg-chip-btn"
+                  aria-pressed={service === sv.key}
+                  disabled={!onGate}
+                  title={onGate ? undefined : t('book.serviceOtherGate')}
+                  onClick={() => { setService(sv.key); setPicked(null); }}
+                >
+                  {bi(sv, lang)}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="pg-book-legend">
             <span><i className="pg-dot pg-dot-open" /> {t('book.legendOpen')}</span>
             <span><i className="pg-dot pg-dot-full" /> {t('book.legendFull')}</span>
@@ -222,21 +256,25 @@ export default function Book({ t, lang, tick, bump }: { t: T; lang: Lang; tick: 
             {rows.map((r) => (
               <div className="pg-book-row" key={r.hour}>
                 <div className="pg-book-slots">
-                  {r.slots.map((s) => (
-                    <button
-                      key={s.from}
-                      type="button"
-                      className={'pg-slot pg-slot-' + s.state + (picked?.from === s.from ? ' pg-slot-picked' : '')}
-                      aria-pressed={picked?.from === s.from}
-                      disabled={s.state !== 'open'}
-                      onClick={() => pick(s)}
-                    >
-                      <span className="pg-slot-time">{fmtTime(s.from, lang)}</span>
-                      <span className="pg-slot-count">
-                        {s.state === 'full' ? t('book.full') : s.state === 'past' ? t('book.past') : t('book.left', { n: s.available })}
-                      </span>
-                    </button>
-                  ))}
+                  {r.slots.map((s) => {
+                    const st = serviceState(s);
+                    const state = st ? st.state : s.state;
+                    return (
+                      <button
+                        key={s.from}
+                        type="button"
+                        className={'pg-slot pg-slot-' + state + (picked?.from === s.from ? ' pg-slot-picked' : '')}
+                        aria-pressed={picked?.from === s.from}
+                        disabled={state !== 'open'}
+                        onClick={() => pick(s)}
+                      >
+                        <span className="pg-slot-time">{fmtTime(s.from, lang)}</span>
+                        <span className="pg-slot-count">
+                          {state === 'full' ? t('book.full') : state === 'past' ? t('book.past') : t('book.left', { n: st ? st.available : s.available })}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             ))}
@@ -249,7 +287,7 @@ export default function Book({ t, lang, tick, bump }: { t: T; lang: Lang; tick: 
           <div className="pg-card-head">
             <h2 className="pg-card-title">{t('book.formTitle')}</h2>
             <span className="pg-chip pg-chip-permitted">
-              {picked.gate} · {isToday ? t('book.today') : fmtDate(picked.from, lang)} · {fmtTime(picked.from, lang)}
+              {picked.gate} · {bi(day.services.find((x) => x.key === service), lang)} · {isToday ? t('book.today') : fmtDate(picked.from, lang)} · {fmtTime(picked.from, lang)}
             </span>
           </div>
           <div className="pg-card-body">
@@ -368,6 +406,7 @@ export default function Book({ t, lang, tick, bump }: { t: T; lang: Lang; tick: 
           <div><dt>{t('book.driverId')}</dt><dd className="pg-mono" dir="ltr">{form.driverId}</dd></div>
           <div><dt>{t('book.weight')}</dt><dd className="pg-num">{fmtNum(Number(form.weightKg) || 0)} {t('common.kg')}</dd></div>
           <div><dt>{t('book.cargo')}</dt><dd>{bi(day.cargo.find((c) => c.key === form.cargo), lang)}</dd></div>
+          <div><dt>{t('book.service')}</dt><dd>{bi(day.services.find((x) => x.key === service), lang)}</dd></div>
         </dl>
       </Dialog>
     </>

@@ -21,7 +21,7 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
 }) {
   const [waiting, setWaiting] = useState<Booking[]>(() => readCache<Booking[]>('checkin:waiting') ?? []);
   const [booking, setBooking] = useState<Booking | null>(null);
-  const [form, setForm] = useState({ plate: '', container: '', driverId: '', weightKg: '' });
+  const [form, setForm] = useState({ plate: '', container: '', sealNo: '', driverId: '', weightKg: '' });
   const [preview, setPreview] = useState<Preview | null>(null);
   const [reason, setReason] = useState<string>('');
   const [busy, setBusy] = useState(false);
@@ -57,7 +57,7 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
     if (!bookingId) { setBooking(null); return; }
     setDone(null); setPreview(null); setError('');
     // A container scanned at the barrier is already measured: keep it in the form.
-    setForm({ plate: '', container: scannedContainer.current, driverId: '', weightKg: '' });
+    setForm({ plate: '', container: scannedContainer.current, sealNo: '', driverId: '', weightKg: '' });
     scannedContainer.current = '';
     setReason('');
     api.booking(bookingId).then((r) => setBooking(r.booking)).catch(() => setError(t('common.error')));
@@ -83,7 +83,9 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
     }
   };
 
-  const complete = form.plate.trim() !== '' && form.container.trim() !== '' && form.driverId.trim() !== '' && Number(form.weightKg) > 0;
+  const needsSeal = !!(booking?.sealNo && String(booking.sealNo).trim());
+  const complete = form.plate.trim() !== '' && form.container.trim() !== '' && form.driverId.trim() !== '' &&
+    Number(form.weightKg) > 0 && (!needsSeal || form.sealNo.trim() !== '');
 
   useEffect(() => {
     if (!booking || !complete || done) return;
@@ -103,6 +105,7 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
     return [
       { key: 'plate', ok: false, expected: booking.plate, actual: null },
       { key: 'container', ok: false, expected: booking.container, actual: null },
+      ...(booking.sealNo ? [{ key: 'seal' as const, ok: false, expected: booking.sealNo, actual: null }] : []),
       { key: 'weight', ok: false, expected: booking.expectedWeightKg, actual: null },
       { key: 'window', ok: false, expected: booking.expectedArrival, actual: null }
     ];
@@ -325,6 +328,20 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
                                 required
                                 emptyLabel={t('checkin.noMatch')}
                               />
+                              {needsSeal && (
+                                <div className="pg-field">
+                                  <label className="pg-label" htmlFor="seal">{t('checkin.seal')}</label>
+                                  <input
+                                    id="seal"
+                                    className="pg-input pg-input-mono"
+                                    dir="ltr"
+                                    placeholder={booking.sealNo}
+                                    value={form.sealNo}
+                                    onChange={(e) => setForm({ ...form, sealNo: e.target.value.toUpperCase() })}
+                                  />
+                                  <span className="pg-hint">{t('checkin.sealHint')}</span>
+                                </div>
+                              )}
                               <Combobox
                                 id="driverId"
                                 label={t('checkin.driverId')}
@@ -352,7 +369,7 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
                               {checks.map((c) => {
                                 const state = preview ? (c.ok ? 'ok' : 'fail') : 'idle';
                                 let detail = '';
-                                if (c.key === 'plate' || c.key === 'container') {
+                                if (c.key === 'plate' || c.key === 'container' || c.key === 'seal') {
                                   detail = preview && c.actual
                                     ? t('variance.actual') + ': ' + c.actual
                                     : t('variance.expected') + ': ' + c.expected;

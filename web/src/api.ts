@@ -2,7 +2,7 @@ export type Lang = 'ar' | 'en';
 export type Bi = { ar: string; en: string };
 
 export type Check = {
-  key: 'plate' | 'container' | 'weight' | 'window' | 'driverId';
+  key: 'plate' | 'container' | 'seal' | 'weight' | 'window' | 'driverId';
   ok: boolean;
   expected: string | number;
   actual: string | number | null;
@@ -285,15 +285,19 @@ export type Escalation = {
   windowTo: string; lateMin: number; level: number; firstAt: string; at: string;
 };
 
+export type ServiceState = { booked: number; capacity: number; available: number; state: 'open' | 'full' | 'past' };
+
 export type GateSlot = {
   gate: string; from: string; to: string; hour: number; minute: number;
   capacity: number; booked: number; available: number; state: 'open' | 'full' | 'past';
+  services: Record<string, ServiceState>;
 };
 
 export type SlotsDay = {
   date: string; dates: string[];
-  gates: { gate: string; slots: GateSlot[]; open: number; capacity: number }[];
+  gates: { gate: string; slots: GateSlot[]; open: number; capacity: number; services: { key: string; capacity: number; open: number }[] }[];
   slotMinutes: number; capacity: number; openFrom: number; openTo: number;
+  services: { key: string; ar: string; en: string }[];
   cargo: { key: string; ar: string; en: string }[];
   generatedAt: string;
 };
@@ -301,7 +305,7 @@ export type SlotsDay = {
 export type CarrierBookingInput = {
   date: string; gate: string; from: string;
   plate: string; container: string; driverName: string; driverId: string; driverPhone: string;
-  weightKg: number; cargo: string;
+  weightKg: number; cargo: string; service: string;
 };
 
 export const api = {
@@ -325,10 +329,10 @@ export const api = {
   bookings: (params: { q?: string; status?: string; page?: number; pageSize?: number } = {}) =>
     req<BookingsPage>('/api/bookings' + qs(params)),
   booking: (id: string) => req<{ booking: Booking }>('/api/bookings/' + id),
-  preview: (id: string, body: { plate: string; container: string; driverId: string; weightKg: string }) =>
+  preview: (id: string, body: { plate: string; container: string; driverId: string; weightKg: string; sealNo?: string }) =>
     req<{ checks: Check[]; failed: string[]; verdict: 'ok' | 'mismatch'; suggestedReason: string | null }>(
       '/api/bookings/' + id + '/preview', { method: 'POST', body: JSON.stringify(body) }),
-  checkin: (id: string, body: { plate: string; container: string; driverId: string; weightKg: string }) =>
+  checkin: (id: string, body: { plate: string; container: string; driverId: string; weightKg: string; sealNo?: string }) =>
     req<{ checkin: Checkin; checks: Check[]; verdict: 'ok' | 'mismatch' }>(
       '/api/bookings/' + id + '/checkin', { method: 'POST', body: JSON.stringify(body) }),
   permit: (checkinId: string) =>

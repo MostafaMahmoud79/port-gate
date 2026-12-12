@@ -811,6 +811,14 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'demo.confirm': { ar: 'أيوه، اضبط', en: 'Yes, reset' },
   'demo.done': { ar: 'الديمو رجع زي الأول', en: 'The demo is back to its first state' },
   'trail.action.demo_reset': { ar: 'إعادة ضبط الديمو', en: 'Demo reset' },
+  'book.service': { ar: 'نوع الحركة', en: 'Service' },
+  'book.serviceOtherGate': { ar: 'البوابة دي مش بتخدم نوع الحركة ده', en: 'This lane does not serve that service' },
+  'book.err.invalid_service': { ar: 'اختار نوع الحركة.', en: 'Pick the service type.' },
+  'book.err.service_not_on_gate': { ar: 'البوابة دي مش بتخدم نوع الحركة ده، اختار بوابة تانية.', en: 'That lane does not serve this service. Pick another lane.' },
+  'book.err.service_slot_full': { ar: 'الميعاد ده اكتمل لنوع الحركة ده، اختار ميعاد تاني.', en: 'That slot is full for this service. Pick another one.' },
+  'checkin.seal': { ar: 'رقم الرصاص (السيل)', en: 'Seal number' },
+  'checkin.sealHint': { ar: 'الرقم اللي على رصاص باب الحاوية، بيتطابق مع الحجز.', en: 'The number on the container door seal; it is matched against the booking.' },
+  'check.seal': { ar: 'الرصاص', en: 'Seal' },
   'pwa.offline': { ar: "مفيش نت دلوقتي — اللي على الشاشة آخر نسخة محفوظة.", en: "No connection — this is the last saved copy." },
 };
 
