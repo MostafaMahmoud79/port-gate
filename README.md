@@ -28,6 +28,28 @@ flipping, and the whole flow runs on seeded data with no external services.
 The waiting clock is the differentiator: a truck that waits past the grace period turns into money at
 the company's hourly rate, and the trip page produces a statement you can send.
 
+## Screens
+
+Every capture is 375 px wide, taken from the seeded demo workspace with no real data, in both themes.
+
+| Screen | What it shows |
+| --- | --- |
+| ![Dashboard](docs/screenshots/375/dashboard-light.png) | **لوحة التشغيل / Dashboard** — the shift in numbers: expected against entered, exceptions by reason, the busiest hours. |
+| ![Revenue](docs/screenshots/375/analytics-light.png) | **الإيراد والاستخدام / Revenue and utilisation** — what the shift earned from waiting charges and gate fees, and each lane against its day capacity. |
+| ![Bookings](docs/screenshots/375/bookings-light.png) | **حجوزات اليوم / Today's bookings** — every truck expected today, its state, and whether its cargo is released. |
+| ![Check-in](docs/screenshots/375/checkin-light.png) | **تسجيل وصول / Arrival check-in** — the guard's list; a truck whose customs file is held shows it before the guard opens the trip. |
+| ![Exceptions](docs/screenshots/375/exceptions-light.png) | **الاستثناءات / Exceptions** — the supervisor's queue with the evidence photo and one tap to approve or refuse. |
+| ![Gate board](docs/screenshots/375/gate-board-light.png) | **لوحة البوابة / Gate board** — each lane live, and the trucks that missed their slot. |
+| ![Customs](docs/screenshots/375/customs-light.png) | **الملفات الجمركية / Customs files** — one file per shipment: where it stands and what is still missing. |
+| ![Book a slot](docs/screenshots/375/book-slot-light.png) | **احجز ميعاد / Book a gate slot** — the shipping office books its own slot from the gate's real capacity, per lane and per service. |
+| ![Sign in](docs/screenshots/375/login-light.png) | **تسجيل الدخول / Sign in** — the demo accounts are one tap away. |
+
+Dark theme, same screens:
+
+| | | |
+| --- | --- | --- |
+| ![Dashboard, dark](docs/screenshots/375/dashboard-dark.png) | ![Exceptions, dark](docs/screenshots/375/exceptions-dark.png) | ![Book a slot, dark](docs/screenshots/375/book-slot-dark.png) |
+
 ## Run it
 
 ```bash

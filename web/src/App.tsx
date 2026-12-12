@@ -9,7 +9,7 @@ import Notifications from './components/Notifications';
 import NavMenu from './components/NavMenu';
 import { Theme, initialTheme, toggleTheme } from './theme';
 import { readCache, writeCache, clearCache } from './cache';
-import { InstallButton, InstallCard, OfflineBanner, UpdateBar } from './components/Pwa';
+import { InstallCard, InstallPrompt, OfflineBanner, UpdateBar } from './components/Pwa';
 
 import {
   Login, Bookings, CheckIn, Supervisor, Dashboard, Appointments, Queue, Docs, Pass, Status,
@@ -373,6 +373,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
     <ToastProvider>
       <a className="pg-skip" href="#main">{t('a11y.skip')}</a>
       <Suspense fallback={<BootScreen />}>{body}</Suspense>
+      <InstallPrompt t={t} />
     </ToastProvider>
   );
 }
