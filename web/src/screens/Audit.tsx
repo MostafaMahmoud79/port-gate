@@ -137,7 +137,7 @@ export default function Audit({ t, lang, tick }: { t: T; lang: Lang; tick: numbe
                     <td data-label={t('trail.who')}>{e.actor}</td>
                     <td data-label={t('trail.what')}>
                       <span className="pg-strong">{actionLabel(e.action)}</span>
-                      {e.detail && (e.detail as any).reason ? <div className="pg-cell-sub">{(e.detail as any).reason}</div> : null}
+                      {typeof e.detail?.reason === 'string' && e.detail.reason ? <div className="pg-cell-sub">{e.detail.reason}</div> : null}
                     </td>
                     <td data-label={t('trail.subject')} className="pg-mono">{e.subject}</td>
                     <td data-label={t('trail.hash')} className="pg-mono pg-muted">{e.hash.slice(0, 10)}</td>
