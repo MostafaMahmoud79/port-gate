@@ -385,9 +385,6 @@ table.pg-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   .pg-statement-bar .pg-brand-name { font-size: 13px; }
   .pg-statement-bar .pg-mark { width: 32px; height: 32px; }
 }
-@media (max-width: 360px) {
-  .pg-statement-bar .pg-brand-text { display: none; }
-}
 
 .pg-stmt { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 28px; box-shadow: 0 6px 20px rgba(16,24,40,.06); }
 .pg-stmt-head { display: flex; align-items: flex-start; justify-content: space-between; border-block-end: 2px solid var(--brand); padding-block-end: 12px; }
@@ -398,6 +395,7 @@ table.pg-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .pg-stmt-table tbody tr + tr:not(.pg-stmt-total) { border-block-start: 1px solid var(--line); }
 .pg-stmt-table th { font-weight: 600; color: var(--ink-2); padding-inline-end: 12px; text-align: start; }
 .pg-stmt-table td { text-align: end; }
+.pg-stmt-table th { white-space: nowrap; }
 .pg-stmt-table [dir="ltr"] { text-align: right; }
 [dir="rtl"] .pg-stmt-table [dir="ltr"] { text-align: left; }
 .pg-stmt-total th, .pg-stmt-total td { background: var(--brand-tint); padding-block: 12px; font-weight: 700; font-size: 15px; color: #0c2b45; }
