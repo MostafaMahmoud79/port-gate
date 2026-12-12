@@ -29,16 +29,16 @@ export default function Statement({ t, lang, setLang, refId }: { t: T; lang: Lan
   }, [refId, t]);
 
   return (
-    <div className="pg-public">
-      <div className="pg-public-bar pg-noprint">
+    <div className="pg-public pg-statement">
+      <div className="pg-public-bar pg-statement-bar pg-noprint">
         <div className="pg-brand">
-          <div className="pg-mark">PG</div>
+          <div className="pg-mark" aria-hidden="true">PG</div>
           <div className="pg-brand-text">
             <span className="pg-brand-name">{t('stmt.title')}</span>
             <span className="pg-brand-sub">{t('stmt.sub')}</span>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        <div className="pg-statement-actions">
           <div className="pg-lang">
             <button aria-pressed={lang === 'ar'} onClick={() => setLang('ar')}>العربية</button>
             <button aria-pressed={lang === 'en'} onClick={() => setLang('en')}>EN</button>
@@ -57,21 +57,21 @@ export default function Statement({ t, lang, setLang, refId }: { t: T; lang: Lan
               <div className="pg-stmt-title">{t('stmt.title')}</div>
               <div className="pg-stmt-ref">{data.trip.ref} · {bi(data.trip.company, lang)}</div>
             </div>
-            <div className="pg-mark">PG</div>
+            <div className="pg-mark" aria-hidden="true">PG</div>
           </div>
 
           <table className="pg-stmt-table">
             <tbody>
-              <tr><th>{t('col.plate')}</th><td className="pg-mono">{data.trip.plate}</td></tr>
-              <tr><th>{t('col.container')}</th><td className="pg-mono" dir="ltr">{data.trip.container}</td></tr>
-              <tr><th>{t('pass.gate')}</th><td className="pg-mono">{data.trip.gate}</td></tr>
-              <tr><th>{t('stmt.arrival')}</th><td className="pg-mono">{fmtTime(data.statement.arrivalAt)}</td></tr>
-              <tr><th>{t('stmt.permit')}</th><td className="pg-mono">{fmtTime(data.statement.permitAt)} · {data.statement.permitNo}</td></tr>
-              <tr><th>{t('stmt.waiting')}</th><td>{t('waiting.minutes', { n: data.statement.minutes })}</td></tr>
-              <tr><th>{t('stmt.grace')}</th><td>{data.statement.graceMinutes} {t('dash.min')}</td></tr>
-              <tr><th>{t('stmt.billable')}</th><td>{data.statement.billableMinutes} {t('dash.min')}</td></tr>
-              <tr><th>{t('stmt.rate')}</th><td>{fmtNum(data.statement.rate)} {t('waiting.currency')} / {t('dash.min').replace(t('dash.min'), lang === 'ar' ? 'ساعة' : 'hour')}</td></tr>
-              <tr className="pg-stmt-total"><th>{t('stmt.amount')}</th><td>{fmtNum(data.statement.amount)} {t('waiting.currency')}</td></tr>
+              <tr><th scope="row">{t('col.plate')}</th><td className="pg-mono">{data.trip.plate}</td></tr>
+              <tr><th scope="row">{t('col.container')}</th><td className="pg-mono" dir="ltr">{data.trip.container}</td></tr>
+              <tr><th scope="row">{t('pass.gate')}</th><td className="pg-mono">{data.trip.gate}</td></tr>
+              <tr><th scope="row">{t('stmt.arrival')}</th><td className="pg-mono">{fmtTime(data.statement.arrivalAt)}</td></tr>
+              <tr><th scope="row">{t('stmt.permit')}</th><td className="pg-mono">{fmtTime(data.statement.permitAt)} · {data.statement.permitNo}</td></tr>
+              <tr><th scope="row">{t('stmt.waiting')}</th><td>{t('waiting.minutes', { n: data.statement.minutes })}</td></tr>
+              <tr><th scope="row">{t('stmt.grace')}</th><td>{data.statement.graceMinutes} {t('dash.min')}</td></tr>
+              <tr><th scope="row">{t('stmt.billable')}</th><td>{data.statement.billableMinutes} {t('dash.min')}</td></tr>
+              <tr><th scope="row">{t('stmt.rate')}</th><td>{fmtNum(data.statement.rate)} {t('waiting.currency')} / {t('dash.min').replace(t('dash.min'), lang === 'ar' ? 'ساعة' : 'hour')}</td></tr>
+              <tr className="pg-stmt-total"><th scope="row">{t('stmt.amount')}</th><td>{fmtNum(data.statement.amount)} {t('waiting.currency')}</td></tr>
             </tbody>
           </table>
 
@@ -100,11 +100,11 @@ export default function Statement({ t, lang, setLang, refId }: { t: T; lang: Lan
         {data && (
           <table className="pg-stmt-table">
             <tbody>
-              <tr><th>{t('col.ref')}</th><td className="pg-mono">{data.trip.ref}</td></tr>
-              <tr><th>{t('col.plate')}</th><td className="pg-mono">{data.trip.plate}</td></tr>
-              <tr><th>{t('stmt.waiting')}</th><td>{t('waiting.minutes', { n: data.statement.minutes })}</td></tr>
-              <tr><th>{t('stmt.billable')}</th><td>{data.statement.billableMinutes} {t('dash.min')}</td></tr>
-              <tr className="pg-stmt-total"><th>{t('stmt.amount')}</th><td>{fmtNum(data.statement.amount)} {t('waiting.currency')}</td></tr>
+              <tr><th scope="row">{t('col.ref')}</th><td className="pg-mono">{data.trip.ref}</td></tr>
+              <tr><th scope="row">{t('col.plate')}</th><td className="pg-mono">{data.trip.plate}</td></tr>
+              <tr><th scope="row">{t('stmt.waiting')}</th><td>{t('waiting.minutes', { n: data.statement.minutes })}</td></tr>
+              <tr><th scope="row">{t('stmt.billable')}</th><td>{data.statement.billableMinutes} {t('dash.min')}</td></tr>
+              <tr className="pg-stmt-total"><th scope="row">{t('stmt.amount')}</th><td>{fmtNum(data.statement.amount)} {t('waiting.currency')}</td></tr>
             </tbody>
           </table>
         )}
