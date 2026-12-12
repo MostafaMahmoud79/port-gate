@@ -18,7 +18,7 @@ import * as escalations from './escalations.js';
 import {
   hashPassword, verifyPassword, signToken, verifyToken, sniffType, safeFilename,
   ALLOWED_UPLOADS, limiter, securityHeaders, sameOriginWrites, latinDigits, V, bad
-} from './security.js';
+} from './security.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Server renderer for the first paint, built by vite.ssr.config.ts. If the
