@@ -11,6 +11,7 @@ import * as audit from './audit.js';
 import { evaluate, REASONS, suggestReason, waiting, WAITING_GRACE_MIN, WEIGHT_TOLERANCE } from './checks.js';
 import { standing, receiveDoc, releaseFile, buildCustomsFile, DOC_KEYS, STEP_KEYS } from './customs.js';
 import { mapColumns, validateRows } from './import.js';
+import * as slots from './slots.js';
 import {
   hashPassword, verifyPassword, signToken, verifyToken, sniffType, safeFilename,
   ALLOWED_UPLOADS, limiter, securityHeaders, sameOriginWrites, V, bad
@@ -52,11 +53,13 @@ const NOTIFY_KINDS = ['exception_raised', 'exception_decided', 'permit_issued', 
 const USERS = [
   { username: 'guard@portgate.demo', role: 'guard', name: { ar: 'أمن البوابة', en: 'Gate guard' }, phone: '+201225161426' },
   { username: 'supervisor@portgate.demo', role: 'supervisor', name: { ar: 'مشرف الوردية', en: 'Shift supervisor' }, phone: '+201000000002' },
-  { username: 'manager@portgate.demo', role: 'manager', name: { ar: 'مدير التشغيل', en: 'Operations manager' }, phone: '+201000000003' }
+  { username: 'manager@portgate.demo', role: 'manager', name: { ar: 'مدير التشغيل', en: 'Operations manager' }, phone: '+201000000003' },
+  { username: 'carrier@portgate.demo', role: 'carrier', name: { ar: 'مكتب ترانسمار للشحن', en: 'Transmar booking desk' }, phone: '+201000000004', company: { ar: 'ترانسمار للشحن', en: 'Transmar Shipping' } }
 ].map((u) => ({
   ...u,
   lang: 'ar',
   avatar: null,
+  company: u.company || null,
   shift: u.role === 'guard' ? 'morning' : null,
   gate: u.role === 'guard' ? 'G1' : null,
   graceMinutes: u.role === 'manager' ? 30 : null,
@@ -76,6 +79,7 @@ const publicProfile = (u) => ({
   avatar: u.avatar ? '/api/profile/avatar/' + u.username : null,
   shift: u.shift,
   gate: u.gate,
+  company: u.company,
   graceMinutes: u.graceMinutes,
   hourlyRate: u.hourlyRate,
   notify: u.notify
@@ -144,6 +148,9 @@ function auth(...roles) {
   };
 }
 const ALL_ROLES = ['guard', 'supervisor', 'manager'];
+// A carrier is not a staff role: it may only see its own bookings and the slot
+// grid, never the gate board, the registry or another company's trips.
+const ANY_ROLE = [...ALL_ROLES, 'carrier'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 
 /* ---------------- trip tokens for public links ---------------- */
@@ -596,14 +603,14 @@ app.get('/api/audit', auth('supervisor', 'manager'), (req, res) => {
 
 
 /* ---------------- profile and settings ---------------- */
-app.get('/api/profile', auth(...ALL_ROLES), (req, res) => {
+app.get('/api/profile', auth(...ANY_ROLE), (req, res) => {
   const u = findUser(req.user.username);
   if (!u) return res.status(404).json({ error: 'not_found' });
   res.setHeader('Cache-Control', 'no-store');
   res.json({ profile: publicProfile(u) });
 });
 
-app.put('/api/profile', auth(...ALL_ROLES), (req, res) => {
+app.put('/api/profile', auth(...ANY_ROLE), (req, res) => {
   const u = findUser(req.user.username);
   const body = req.body || {};
   const patch = {};
@@ -653,7 +660,7 @@ app.put('/api/profile', auth(...ALL_ROLES), (req, res) => {
   res.json({ profile: publicProfile(u) });
 });
 
-app.post('/api/profile/password', auth(...ALL_ROLES), (req, res) => {
+app.post('/api/profile/password', auth(...ANY_ROLE), (req, res) => {
   const u = findUser(req.user.username);
   const current = String(req.body?.current || '');
   const next = String(req.body?.next || '');
@@ -665,7 +672,7 @@ app.post('/api/profile/password', auth(...ALL_ROLES), (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/profile/avatar', auth(...ALL_ROLES), upload.single('file'), (req, res) => {
+app.post('/api/profile/avatar', auth(...ANY_ROLE), upload.single('file'), (req, res) => {
   const u = findUser(req.user.username);
   if (!req.file) return bad(res, 'no_file', 'Attach an image');
   const kind = sniffType(req.file.buffer);
@@ -678,7 +685,7 @@ app.post('/api/profile/avatar', auth(...ALL_ROLES), upload.single('file'), (req,
   res.json({ profile: publicProfile(u) });
 });
 
-app.get('/api/profile/avatar/:username', auth(...ALL_ROLES), (req, res) => {
+app.get('/api/profile/avatar/:username', auth(...ANY_ROLE), (req, res) => {
   const u = findUser(String(req.params.username));
   if (!u || !u.avatar) return res.status(404).json({ error: 'not_found' });
   const dir = fs.readdirSync(UPLOAD_DIR).find((f) => f.startsWith(u.avatar + '.'));
@@ -1099,6 +1106,75 @@ app.post('/api/appointments/:id/window', auth('guard', 'supervisor', 'manager'),
   res.json({ ok: true, booking: serializeBooking(store.findBooking(b.id)) });
 });
 
+/* ---------------- carrier self-booking ----------------
+   A shipping office signs in with its own account and books a gate slot for a
+   truck. The slot grid is the gate's real capacity (three lanes, a slot every
+   half hour, three trucks per slot), and the booking it creates is the booking
+   the guard sees at the barrier. */
+const carrierWriteLimit = limiter({ windowMs: 60_000, max: 20, name: 'carrier' });
+
+function nextBookingNumbers() {
+  let maxId = 0;
+  let maxRef = 1041;
+  for (const b of store.get().bookings) {
+    const i = Number(String(b.id).replace(/\D/g, ''));
+    if (Number.isFinite(i) && i > maxId) maxId = i;
+    const r = Number(String(b.ref).replace(/\D/g, ''));
+    if (Number.isFinite(r) && r > maxRef) maxRef = r;
+  }
+  return { id: 'bk-' + String(maxId + 1).padStart(3, '0'), ref: 'BK-' + (maxRef + 1) };
+}
+
+function carrierCompany(req) {
+  const me = findUser(req.user.username);
+  return me && me.company ? me.company : null;
+}
+
+app.get('/api/carrier/slots', auth('carrier'), (req, res) => {
+  const date = slots.parseDateKey(req.query.date) || slots.cairoDateKey();
+  const payload = slots.slotsFor(date, store.get().bookings);
+  if (!payload) return bad(res, 'date_out_of_range', 'Pick a date in the next two weeks', { field: 'date' });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(payload);
+});
+
+app.get('/api/carrier/bookings', auth('carrier'), (req, res) => {
+  const company = carrierCompany(req);
+  const rows = store.get().bookings
+    .filter((b) => company && b.company && b.company.en === company.en)
+    .sort((a, b) => new Date(a.expectedArrival) - new Date(b.expectedArrival));
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ bookings: rows.map(serializeBooking), company, count: rows.length, today: slots.cairoDateKey() });
+});
+
+app.post('/api/carrier/book', auth('carrier'), carrierWriteLimit, (req, res) => {
+  const company = carrierCompany(req);
+  if (!company) return res.status(403).json({ error: 'no_company', message: 'This account has no company' });
+  const date = slots.parseDateKey(req.body?.date);
+  if (!date) return bad(res, 'invalid_date', 'Pick a valid date', { field: 'date' });
+  const gate = String(req.body?.gate || '');
+  if (!slots.GATE_IDS.includes(gate)) return bad(res, 'invalid_gate', 'Unknown gate', { field: 'gate' });
+  const fromDate = new Date(String(req.body?.from || ''));
+  if (Number.isNaN(fromDate.getTime())) return bad(res, 'invalid_slot', 'Pick a slot', { field: 'slot' });
+
+  const bookings = store.get().bookings;
+  const { errors, value } = slots.validateBooking(req.body, { bookings, date, gate, from: fromDate.toISOString() });
+  if (errors.length) {
+    const first = errors[0];
+    return res.status(400).json({ error: first.code, message: 'This booking was not accepted', field: first.field, errors });
+  }
+  const day = slots.slotsFor(date, bookings);
+  const slot = day.gates.find((g) => g.gate === gate).slots.find((s) => s.from === fromDate.toISOString());
+  if (!slot) return bad(res, 'slot_outside_grid', 'That slot is not on the gate grid', { field: 'slot' });
+
+  const { id, ref } = nextBookingNumbers();
+  const booking = slots.buildCarrierBooking({ id, ref, slot, value, company });
+  store.addBooking(booking);
+  audit.append({ actor: req.user.username, action: 'slot_reserved', subject: ref, detail: { gate, from: slot.from, source: 'carrier', company: company.en } });
+  notify.raise('booking_created', ref, booking.id);
+  res.status(201).json({ booking: serializeBooking(booking) });
+});
+
 /* ---------------- public: driver pass, cargo status, QR ---------------- */
 const publicRead = limiter({ windowMs: 60_000, max: 120, name: 'public' });
 
@@ -1408,7 +1484,8 @@ const META = {
     en: 'Port Gate — trips API docs',
     desc: 'واجهة برمجية بترجع رحلات المكتب مع التصاريح ووقت الانتظار والمستحق. Trips API for the shipping office: permits, waiting minutes and amounts.'
   },
-  '/login': { title: 'بوابة الميناء — تسجيل الدخول', en: 'Port Gate — sign in', desc: 'تسجيل دخول أمن البوابة والمشرف ومدير التشغيل.' },
+  '/login': { title: 'بوابة الميناء — تسجيل الدخول', en: 'Port Gate — sign in', desc: 'تسجيل دخول أمن البوابة والمشرف ومدير التشغيل وشركة الشحن.' },
+  '/book': { title: 'بوابة الميناء — حجز ميعاد على البوابة', en: 'Port Gate — book a gate slot', desc: 'شركة الشحن تحجز ميعاد دخول العربية على البوابة من شبكة المواعيد المتاحة.' },
   '/audit': { title: 'بوابة الميناء — سجل التدقيق', en: 'Port Gate — audit trail', desc: 'سجل تدقيق مربوط بالهاش لكل حركة على الحجز: الفاعل والوقت والقرار.' },
   '/registry': { title: 'بوابة الميناء — سجل العربيات والسواقين', en: 'Port Gate — vehicle and driver registry', desc: 'كل نمرة عربية شافتها البوابة: السواق والشركة وعدد الزيارات والاستثناءات.' },
   '/weighbridge': { title: 'بوابة الميناء — سجل الميزان', en: 'Port Gate — weighbridge log', desc: 'أوزان العربيات والحاويات المسجلة على البوابة، والفرق عن الحجز، وقرار البوابة.' },
@@ -1461,7 +1538,7 @@ function pageShell({ title, description, robots = 'noindex, nofollow', canonical
       '</head>');
 }
 
-const APP_PATHS = new Set(['/', '/login', '/bookings', '/checkin', '/dashboard', '/reports',
+const APP_PATHS = new Set(['/', '/login', '/book', '/bookings', '/checkin', '/dashboard', '/reports',
   '/supervisor', '/queue', '/appointments', '/docs', '/statement', '/customs', '/profile', '/import', '/map', '/audit', '/registry', '/weighbridge', '/users']);
 
 app.use(express.static(dist, {

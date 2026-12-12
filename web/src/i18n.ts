@@ -697,6 +697,57 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'pwa.installHint': { ar: "من قائمة المتصفح اختار \"إضافة للشاشة الرئيسية\".", en: "From the browser menu choose \"Add to Home Screen\"." },
   'pwa.update': { ar: 'فيه نسخة جديدة من التطبيق جاهزة.', en: 'A new version of the app is ready.' },
   'pwa.reload': { ar: 'تحديث', en: 'Reload' },
+  'nav.book': { ar: 'احجز ميعاد', en: 'Book a slot' },
+  'role.carrier': { ar: 'شركة شحن', en: 'Carrier' },
+  'book.title': { ar: 'احجز ميعاد بوابة', en: 'Book a gate slot' },
+  'book.sub': { ar: 'اختار ميعاد فاضي على البوابة وسجّل بيانات العربية، والحجز يظهر لأمن البوابة على طول.', en: 'Pick a free gate slot, enter the truck details, and the booking shows up for the guard right away.' },
+  'book.date': { ar: 'اليوم', en: 'Day' },
+  'book.today': { ar: 'النهاردة', en: 'Today' },
+  'book.gate': { ar: 'البوابة', en: 'Gate' },
+  'book.slots': { ar: 'المواعيد', en: 'Gate slots' },
+  'book.legendOpen': { ar: 'متاح', en: 'Open' },
+  'book.legendFull': { ar: 'مكتمل', en: 'Full' },
+  'book.legendPast': { ar: 'فات', en: 'Passed' },
+  'book.capacity': { ar: 'كل ميعاد بياخد {n} عربيات', en: 'Each slot takes {n} trucks' },
+  'book.nextOpen': { ar: 'أقرب ميعاد {time}', en: 'Next open slot {time}' },
+  'book.left': { ar: 'فاضل {n}', en: '{n} left' },
+  'book.full': { ar: 'مكتمل', en: 'Full' },
+  'book.past': { ar: 'فات', en: 'Passed' },
+  'book.formTitle': { ar: 'بيانات العربية', en: 'Truck details' },
+  'book.driverName': { ar: 'اسم السواق', en: 'Driver name' },
+  'book.driverId': { ar: 'الرقم القومي للسواق', en: 'Driver national ID' },
+  'book.driverIdHint': { ar: '14 رقم، هو اللي البوابة بتطابقه على الحجز.', en: '14 digits; this is what the gate matches against the booking.' },
+  'book.driverPhone': { ar: 'موبايل السواق', en: 'Driver phone' },
+  'book.weight': { ar: 'الوزن المتوقع', en: 'Expected weight' },
+  'book.cargo': { ar: 'نوع الحمولة', en: 'Cargo' },
+  'book.containerHint': { ar: '4 حروف و7 أرقام ورقم تحقق صح، زي MSCU4183723.', en: 'Four letters, seven digits and a valid check digit, like MSCU4183723.' },
+  'book.confirm': { ar: 'راجع الحجز', en: 'Review the booking' },
+  'book.confirmTitle': { ar: 'تأكيد حجز الميعاد', en: 'Confirm the slot' },
+  'book.confirmYes': { ar: 'احجز الميعاد', en: 'Book the slot' },
+  'book.done': { ar: 'الميعاد اتحجز', en: 'Slot booked' },
+  'book.doneTitle': { ar: 'الحجز اتسجل على البوابة', en: 'Booked on the gate' },
+  'book.doneSub': { ar: 'الحجز بقى عند أمن البوابة، والتصريح بيتطلع لما العربية توصل في ميعادها.', en: 'The guard has the booking now; the permit is issued when the truck arrives in its slot.' },
+  'book.slot': { ar: 'الميعاد', en: 'Slot' },
+  'book.openPass': { ar: 'افتح تصريح العربية', en: 'Open the truck pass' },
+  'book.another': { ar: 'احجز عربية تانية', en: 'Book another truck' },
+  'book.mine': { ar: 'حجوزاتي', en: 'My bookings' },
+  'book.mineCount': { ar: '{n} حجز', en: '{n} bookings' },
+  'book.mineEmpty': { ar: 'مفيش حجوزات لسه، اختار ميعاد من الشبكة فوق.', en: 'No bookings yet. Pick a slot from the grid above.' },
+  'book.pass': { ar: 'التصريح', en: 'Pass' },
+  'book.err.invalid_plate': { ar: 'رقم العربية مش مظبوط، اكتب 3 حروف و3 أرقام على الأقل.', en: 'That plate is not right: at least three letters and three digits.' },
+  'book.err.invalid_container': { ar: 'رقم الحاوية مش صح. لازم 4 حروف و7 أرقام ورقم التحقق يطابق (ISO 6346).', en: 'Container number is not valid: four letters, seven digits and a matching check digit (ISO 6346).' },
+  'book.err.invalid_driver': { ar: 'اكتب اسم السواق كامل.', en: 'Enter the driver full name.' },
+  'book.err.invalid_driver_id': { ar: 'الرقم القومي للسواق لازم يكون 14 رقم.', en: 'The driver national ID must be 14 digits.' },
+  'book.err.invalid_phone': { ar: 'رقم الموبايل مش صح.', en: 'That phone number is not right.' },
+  'book.err.invalid_weight': { ar: 'الوزن لازم يكون بين 1,000 و40,000 كجم.', en: 'Weight must be between 1,000 and 40,000 kg.' },
+  'book.err.invalid_cargo': { ar: 'اختار نوع الحمولة.', en: 'Pick a cargo type.' },
+  'book.err.invalid_slot': { ar: 'اختار ميعاد من الشبكة.', en: 'Pick a slot from the grid.' },
+  'book.err.slot_outside_grid': { ar: 'الميعاد ده مش على شبكة البوابة.', en: 'That slot is not on the gate grid.' },
+  'book.err.slot_past': { ar: 'الميعاد ده فات، اختار ميعاد جاي.', en: 'That slot has passed. Pick a later one.' },
+  'book.err.slot_full': { ar: 'الميعاد ده اكتمل، اختار ميعاد تاني.', en: 'That slot is full. Pick another one.' },
+  'book.err.container_already_booked': { ar: 'الحاوية دي محجوزة في نفس اليوم.', en: 'That container is already booked for that day.' },
+  'book.err.date_out_of_range': { ar: 'اختار يوم في الأسبوعين الجايين.', en: 'Pick a day in the next two weeks.' },
+  'book.err.request_failed': { ar: 'الحجز ما تمش، جرّب تاني.', en: 'The booking did not go through. Try again.' },
   'pwa.offline': { ar: "مفيش نت دلوقتي — اللي على الشاشة آخر نسخة محفوظة.", en: "No connection — this is the last saved copy." },
 };
 
@@ -748,9 +799,11 @@ export const fmtTime = (iso: string, lang?: Lang) => {
 export const fmtDate = (iso: string, lang?: Lang) => {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
+  // ar-EG sprinkles right-to-left marks between the date parts; inside an
+  // isolated LTR cell they flip the order, so the marks are dropped here.
   return new Intl.DateTimeFormat((lang || activeLang()) === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
     day: '2-digit', month: '2-digit', year: 'numeric', timeZone: TZ
-  }).format(d);
+  }).format(d).replace(/[\u200e\u200f\u061c]/g, '');
 };
 
 export const fmtDateTime = (iso: string, lang?: Lang) => fmtDate(iso, lang) + ' · ' + fmtTime(iso, lang);
@@ -762,6 +815,7 @@ export const fmtHour = (hour: number, lang?: Lang) => {
   const pm = h24 >= 12;
   const L = lang || activeLang();
   return L === 'en' ? h + ':00 ' + (pm ? 'PM' : 'AM') : h + ':00 ' + (pm ? 'م' : 'ص');
+
 };
 
 export const fmtNum = (n: number) => n.toLocaleString('en-US');

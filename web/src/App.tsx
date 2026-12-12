@@ -12,13 +12,14 @@ import { InstallButton, InstallCard, OfflineBanner, UpdateBar } from './componen
 
 import {
   Login, Bookings, CheckIn, Supervisor, Dashboard, Appointments, Queue, Docs, Pass, Status,
-  Statement, Reports, NotFound, Customs, Profile, Import, GateMap, Audit, Registry, Weighbridge, Users, SCREEN_IMPORTS
+  Statement, Reports, NotFound, Customs, Profile, Import, GateMap, Audit, Registry, Weighbridge, Users, Book, SCREEN_IMPORTS
 } from './screens/registry';
 
-type Route = 'bookings' | 'checkin' | 'exceptions' | 'reports' | 'dashboard' | 'appointments' | 'queue' | 'customs' | 'profile' | 'import' | 'map' | 'audit' | 'registry' | 'weighbridge' | 'users';
+type Route = 'book' | 'bookings' | 'checkin' | 'exceptions' | 'reports' | 'dashboard' | 'appointments' | 'queue' | 'customs' | 'profile' | 'import' | 'map' | 'audit' | 'registry' | 'weighbridge' | 'users';
 
 // Everything a role can reach, in menu order.
 const NAV: Record<string, Route[]> = {
+  carrier: ['book', 'profile'],
   guard: ['bookings', 'checkin', 'map', 'queue', 'appointments', 'registry', 'weighbridge', 'profile'],
   supervisor: ['exceptions', 'bookings', 'customs', 'import', 'map', 'queue', 'appointments', 'reports', 'audit', 'registry', 'weighbridge', 'users', 'profile'],
   manager: ['dashboard', 'bookings', 'customs', 'import', 'map', 'queue', 'appointments', 'reports', 'audit', 'registry', 'weighbridge', 'users', 'profile']
@@ -26,24 +27,27 @@ const NAV: Record<string, Route[]> = {
 
 // The two or three screens worth a permanent tab; the rest live in the menu.
 const PRIMARY: Record<string, Route[]> = {
+  carrier: ['book'],
   guard: ['bookings', 'checkin'],
   supervisor: ['exceptions', 'bookings', 'customs'],
   manager: ['dashboard', 'bookings', 'customs']
 };
 
 const ROUTE_PATH: Record<Route, string> = {
+  book: '/book',
   bookings: '/bookings', checkin: '/checkin', exceptions: '/supervisor', reports: '/reports',
   dashboard: '/dashboard', appointments: '/appointments', queue: '/queue', customs: '/customs',
   profile: '/profile', import: '/import', map: '/map', audit: '/audit', registry: '/registry', weighbridge: '/weighbridge', users: '/users'
 };
 
 const PATH_ROUTE: Record<string, Route> = {
+  book: 'book',
   bookings: 'bookings', checkin: 'checkin', exceptions: 'exceptions', supervisor: 'exceptions',
   reports: 'reports', dashboard: 'dashboard', appointments: 'appointments', queue: 'queue',
   customs: 'customs', profile: 'profile', import: 'import', map: 'map', audit: 'audit', registry: 'registry', weighbridge: 'weighbridge', users: 'users'
 };
 
-const APP_PATHS = ['/', '/login', '/bookings', '/checkin', '/dashboard', '/reports',
+const APP_PATHS = ['/', '/login', '/book', '/bookings', '/checkin', '/dashboard', '/reports',
   '/supervisor', '/queue', '/appointments', '/docs', '/statement', '/customs', '/profile', '/import', '/map', '/audit', '/registry', '/weighbridge', '/users'];
 
 const BootScreen = () => (
@@ -120,7 +124,9 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
         if (!heads.length) return;
         tbl.querySelectorAll('tbody tr').forEach((tr) => {
           Array.from(tr.querySelectorAll('td')).forEach((td, i) => {
-            if (heads[i] && !td.getAttribute('data-label')) td.setAttribute('data-label', heads[i]);
+            // Re-label on a language switch too, not only on first paint: the
+            // head text is what the stacked card shows above each value.
+            if (heads[i] && td.getAttribute('data-label') !== heads[i]) td.setAttribute('data-label', heads[i]);
           });
         });
       });
@@ -246,6 +252,8 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
     const screen = (r: Route) => {
       const tk = ticks[r] ?? tick;
       switch (r) {
+        case 'book':
+          return <Book t={t} lang={lang} tick={tk} bump={bump} />;
         case 'bookings':
           return <Bookings t={t} lang={lang} user={user} tick={tk} bump={bump} onOpenCheckin={openCheckin} />;
         case 'checkin':

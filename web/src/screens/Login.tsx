@@ -116,7 +116,7 @@ export default function Login({ t, lang, setLang, onLogin }: {
 
           <div className="pg-demo">
             <div className="pg-demo-title">{t('login.demo')}</div>
-            {(['guard', 'supervisor', 'manager'] as const).map((role) => (
+            {(['guard', 'supervisor', 'manager', 'carrier'] as const).map((role) => (
               <div className="pg-demo-row" key={role}>
                 <span className="pg-demo-who">
                   <span>{t('role.' + role)}</span>
