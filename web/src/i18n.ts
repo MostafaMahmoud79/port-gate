@@ -589,6 +589,13 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'nav.openBrand': { ar: '{name}: افتح القائمة', en: '{name}: Open navigation' },
   'nav.quick': { ar: 'الشاشات السريعة', en: 'Quick screens' },
   'nav.more': { ar: 'المزيد', en: 'More' },
+  // Tab labels sit in a five-slot bar and stay on one line; the drawer keeps
+  // the full names.
+  'nav.tab.bookings': { ar: 'حجوزات اليوم', en: 'Bookings' },
+  'nav.tab.checkin': { ar: 'تسجيل وصول', en: 'Check-in' },
+  'nav.tab.dashboard': { ar: 'لوحة التشغيل', en: 'Board' },
+  'nav.tab.analytics': { ar: 'الاستخدام', en: 'Usage' },
+  'nav.tab.customs': { ar: 'الجمارك', en: 'Customs' },
   'nav.settings': { ar: 'الإعدادات', en: 'Settings' },
   'nav.hint.settings': { ar: 'اللغة والمظهر وبيانات حسابك', en: 'Language, appearance, and account' },
   'nav.group.primary': { ar: 'شاشات الشغل', en: 'Main screens' },

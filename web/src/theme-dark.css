@@ -719,7 +719,7 @@
    `button { font: inherit }` reset would otherwise set the labels at body size. */
 @media (max-width: 767px) {
   [data-theme="dark"] .pg-quick-tabs button { font-size: 11px; line-height: 1.15; }
-  [data-theme="dark"] .pg-quick-tabs[data-count="4"] button { font-size: 10.5px; }
-  [data-theme="dark"] .pg-quick-tabs[data-count="5"] button { font-size: 9.5px; }
+  [data-theme="dark"] .pg-quick-tabs[data-count="4"] button { font-size: 11px; }
+  [data-theme="dark"] .pg-quick-tabs[data-count="5"] button { font-size: 10.5px; }
   [data-theme="dark"] .pg-quick-tabs button > span:not(.pg-quick-count) { display: block; max-width: 100%; overflow-wrap: anywhere; }
 }

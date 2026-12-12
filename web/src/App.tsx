@@ -34,6 +34,17 @@ const MAX_TABS = 4;
 // section of the bar.
 const sectionsOf = (routes: Route[]): Route[] => routes.filter((r) => r !== 'profile');
 
+// A tab label has to fit one line in a five-slot bar on a 320px phone, so the
+// screens with a long name get a shorter one in the bar only. The drawer keeps
+// the full name.
+const TAB_LABEL: Partial<Record<Route, string>> = {
+  bookings: 'nav.tab.bookings',
+  checkin: 'nav.tab.checkin',
+  dashboard: 'nav.tab.dashboard',
+  analytics: 'nav.tab.analytics',
+  customs: 'nav.tab.customs'
+};
+
 const ROUTE_PATH: Record<Route, string> = {
   book: '/book',
   analytics: '/analytics',
@@ -305,6 +316,9 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
     const sections = sectionsOf(routes);
     const tabs = sections.slice(0, MAX_TABS);
     const hasMore = sections.length > MAX_TABS;
+    // Inside a section that has no tab of its own, «المزيد» carries the state so
+    // the bar is never blank of it.
+    const moreActive = hasMore && !tabs.includes(shown);
     const menuItems = sections.map((r) => ({
       route: r as string,
       label: t('nav.' + r),
@@ -354,18 +368,19 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
             const active = shown === r;
             return <button type="button" key={r} data-route={r} aria-current={active ? 'page' : undefined} onClick={() => go(r)}>
               {Icon && <Icon size={20} strokeWidth={active ? 2.2 : 1.7} aria-hidden="true" />}
-              <span>{t('nav.' + r)}</span>
+              <span>{t(TAB_LABEL[r] ?? 'nav.' + r)}</span>
               {r === 'exceptions' && pending > 0 && <span className="pg-quick-count" aria-hidden="true">{pending}</span>}
             </button>;
           })}
           {hasMore && (
             <button
               type="button"
-              className="pg-quick-more"
+              className={'pg-quick-more' + (moreActive ? ' is-on' : '')}
               data-more="1"
               aria-haspopup="dialog"
               aria-expanded={menuOpen}
               aria-controls="pg-nav-menu"
+              aria-current={moreActive ? 'true' : undefined}
               onClick={() => setMenuOpen(true)}
             >
               <Ellipsis size={20} strokeWidth={1.7} aria-hidden="true" />

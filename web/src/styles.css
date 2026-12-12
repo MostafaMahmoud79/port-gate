@@ -1419,10 +1419,11 @@ html .pg-sheet-overlay .pg-sheet-item.is-on { background: color-mix(in srgb, var
     text-align: center; color: var(--ink-2);
   }
   /* Five items on a 320px phone: the label wraps to two lines inside the bar. */
-  .pg-quick-tabs[data-count="4"] button { font-size: 10.5px; }
-  .pg-quick-tabs[data-count="5"] button { font-size: 9.5px; }
+  .pg-quick-tabs[data-count="4"] button { font-size: 11px; }
+  .pg-quick-tabs[data-count="5"] button { font-size: 10.5px; }
   .pg-quick-tabs button > span:not(.pg-quick-count) { display: block; max-width: 100%; overflow-wrap: anywhere; }
-  .pg-quick-tabs button[aria-current="page"] { color: var(--ink); font-weight: 700; background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+  .pg-quick-tabs button[aria-current="page"],
+  .pg-quick-tabs button[aria-current="true"] { color: var(--ink); font-weight: 700; background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
   .pg-quick-tabs button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
   .pg-quick-count { position: absolute; inset-block-start: 1px; inset-inline-start: calc(50% + 8px); min-width: 14px; padding: 2px 3px; border-radius: 8px; color: var(--accent-ink); background: var(--accent); }
 }
