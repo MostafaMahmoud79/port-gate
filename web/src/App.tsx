@@ -344,7 +344,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
               >
                 {lang === 'ar' ? 'EN' : 'عربي'}
               </button>
-              <Notifications t={t} lang={lang} onOpen={(r) => go(r as Route)} />
+              {user.role !== 'carrier' && <Notifications t={t} lang={lang} onOpen={(r) => go(r as Route)} />}
             </div>
           </div>
         </header>
