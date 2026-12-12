@@ -1,5 +1,4 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LogOut } from 'lucide-react';
 import { NAV_ICONS } from './components/icons';
 import { api, User, Lang } from './api';
 import { makeT } from './i18n';
@@ -26,7 +25,7 @@ const NAV: Record<string, Route[]> = {
   manager: ['dashboard', 'analytics', 'bookings', 'customs', 'import', 'map', 'queue', 'appointments', 'reports', 'audit', 'registry', 'weighbridge', 'users', 'profile']
 };
 
-// The two or three screens worth a permanent tab; the rest live in the menu.
+// The original quick-tab destinations and their per-role order.
 const PRIMARY: Record<string, Route[]> = {
   carrier: ['book'],
   guard: ['bookings', 'checkin'],
@@ -300,6 +299,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
       }
     };
 
+    const tabs = (PRIMARY[user.role] ?? []).filter((r) => routes.includes(r));
     const menuItems = routes.filter((route) => route !== 'profile').map((r) => ({
       route: r as string,
       label: t('nav.' + r),
@@ -341,6 +341,17 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
           </Suspense>
         </main>
         <footer className="pg-foot">{t('app.demoNote')} · {t('common.tz')}</footer>
+        <nav className="pg-quick-tabs" aria-label={t('nav.quick')}>
+          {tabs.map((r) => {
+            const Icon = NAV_ICONS[r];
+            const active = shown === r;
+            return <button type="button" key={r} data-route={r} aria-current={active ? 'page' : undefined} onClick={() => go(r)}>
+              {Icon && <Icon size={20} strokeWidth={active ? 2.2 : 1.7} aria-hidden="true" />}
+              <span>{t('nav.' + r)}</span>
+              {r === 'exceptions' && pending > 0 && <span className="pg-quick-count" aria-hidden="true">{pending}</span>}
+            </button>;
+          })}
+        </nav>
       </div>
     );
   })();
