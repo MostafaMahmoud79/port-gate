@@ -66,7 +66,8 @@ export default function Statement({ t, lang, setLang, refId }: { t: T; lang: Lan
               <tr><th scope="row">{t('col.container')}</th><td className="pg-mono" dir="ltr">{data.trip.container}</td></tr>
               <tr><th scope="row">{t('pass.gate')}</th><td className="pg-mono">{data.trip.gate}</td></tr>
               <tr><th scope="row">{t('stmt.arrival')}</th><td className="pg-mono">{fmtTime(data.statement.arrivalAt)}</td></tr>
-              <tr><th scope="row">{t('stmt.permit')}</th><td className="pg-mono">{fmtTime(data.statement.permitAt)} · {data.statement.permitNo}</td></tr>
+              <tr><th scope="row">{t('stmt.permit')}</th><td className="pg-mono">{fmtTime(data.statement.permitAt)}</td></tr>
+              <tr><th scope="row">{t('stmt.permitNo')}</th><td className="pg-mono" dir="ltr">{data.statement.permitNo}</td></tr>
               <tr><th scope="row">{t('stmt.waiting')}</th><td>{t('waiting.minutes', { n: data.statement.minutes })}</td></tr>
               <tr><th scope="row">{t('stmt.grace')}</th><td>{data.statement.graceMinutes} {t('dash.min')}</td></tr>
               <tr><th scope="row">{t('stmt.billable')}</th><td>{data.statement.billableMinutes} {t('dash.min')}</td></tr>
