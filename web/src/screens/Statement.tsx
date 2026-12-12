@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, Lang, Statement as Stmt, StatementTrip } from '../api';
+import { api, ApiError, Lang, Statement as Stmt, StatementTrip } from '../api';
 import { bi, fmtNum, fmtTime } from '../i18n';
 import { useMeta } from '../components/ui';
 import Dialog from '../components/Dialog';
@@ -20,7 +20,7 @@ export default function Statement({ t, lang, setLang, refId }: { t: T; lang: Lan
     call
       .then(setData)
       .catch((e) => {
-        const code = e?.code;
+        const code = e instanceof ApiError ? e.code : undefined;
         setError(code === 'no_permit_yet' ? t('waiting.underGrace')
           : code === 'invalid_or_expired_link' ? t('stmt.expired')
           : code === 'unauthorized' ? t('stmt.signIn')

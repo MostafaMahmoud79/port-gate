@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, Appointment, Lang } from '../api';
+import { api, ApiError, Appointment, Lang } from '../api';
 import { bi, fmtTime } from '../i18n';
 import { EmptyState, ErrorState, Skeleton, useMeta, useToast } from '../components/ui';
 import Dialog from '../components/Dialog';
@@ -50,8 +50,8 @@ export default function Appointments({ t, lang, tick, bump }: { t: T; lang: Lang
       toast.push(t('toast.slotReserved'));
       load();
       bump();
-    } catch (e: any) {
-      if (e?.code === 'cargo_not_released') setRefused(a.ref);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'cargo_not_released') setRefused(a.ref);
     } finally {
       setBusy(null);
     }

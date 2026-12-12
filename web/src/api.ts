@@ -207,18 +207,29 @@ export type BookingCustoms = {
 
 export type User = { username: string; email?: string; role: 'guard' | 'supervisor' | 'manager' | 'carrier'; name: Bi; company?: Bi | null };
 
+type ErrorDetail = { retryAfter?: number; field?: string; filename?: string; missing?: string[] };
+
 export class ApiError extends Error {
-  status: number;
-  code: string;
-  retryAfter?: number;
-  field?: string;
-  constructor(status: number, code: string, message: string, extra: { retryAfter?: number; field?: string } = {}) {
+  constructor(public readonly status: number, public readonly code: string, message: string, public readonly detail: ErrorDetail = {}) {
     super(message);
-    this.status = status;
-    this.code = code;
-    this.retryAfter = extra.retryAfter;
-    this.field = extra.field;
   }
+  get retryAfter() { return this.detail.retryAfter; }
+  get field() { return this.detail.field; }
+  get filename() { return this.detail.filename; }
+  get missing() { return this.detail.missing; }
+}
+
+export function parseApiError(status: number, value: unknown, fallbackCode = 'request_failed', fallbackMessage = 'Request failed'): ApiError {
+  const body = typeof value === 'object' && value !== null ? value : {};
+  const code = 'error' in body && typeof body.error === 'string' && body.error ? body.error : fallbackCode;
+  const msg = 'message' in body && typeof body.message === 'string' && body.message ? body.message : fallbackMessage;
+  const retryAfter = 'retryAfter' in body && typeof body.retryAfter === 'number' && Number.isFinite(body.retryAfter) && body.retryAfter >= 0
+    ? body.retryAfter : undefined;
+  const field = 'field' in body && typeof body.field === 'string' ? body.field : undefined;
+  const filename = 'filename' in body && typeof body.filename === 'string' ? body.filename : undefined;
+  const missing = 'missing' in body && Array.isArray(body.missing) && body.missing.every((item: unknown): item is string => typeof item === 'string')
+    ? body.missing.filter((item: unknown): item is string => typeof item === 'string') : undefined;
+  return new ApiError(status, code, msg, { retryAfter, field, filename, missing });
 }
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
@@ -228,12 +239,8 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     ...init
   });
   if (!res.ok) {
-    let body: any = null;
-    try { body = await res.json(); } catch { /* empty */ }
-    throw new ApiError(res.status, body?.error || 'request_failed', body?.message || 'Request failed', {
-      retryAfter: body?.retryAfter,
-      field: body?.field
-    });
+    const body: unknown = await res.json().catch(() => null);
+    throw parseApiError(res.status, body);
   }
   return res.json() as Promise<T>;
 }
@@ -378,8 +385,8 @@ export const api = {
     const fd = new FormData();
     fd.append('file', file);
     const res = await fetch('/api/profile/avatar', { method: 'POST', body: fd, credentials: 'include' });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new ApiError(res.status, body?.error || 'upload_failed', body?.message || 'Upload failed');
+    const body: unknown = await res.json().catch(() => null);
+    if (!res.ok) throw parseApiError(res.status, body, 'upload_failed', 'Upload failed');
     return body as { profile: Profile };
   },
   upload: async (bookingId: string, files: File[], stage: 'document' | 'evidence') => {
@@ -389,9 +396,9 @@ export const api = {
     const res = await fetch('/api/bookings/' + bookingId + '/attachments', {
       method: 'POST', body: fd, credentials: 'include'
     });
-    const body = await res.json().catch(() => ({}));
+    const body: unknown = await res.json().catch(() => null);
     if (!res.ok) {
-      throw new ApiError(res.status, body?.error || 'upload_failed', body?.message || 'Upload failed');
+      throw parseApiError(res.status, body, 'upload_failed', 'Upload failed');
     }
     return body as { attachments: Attachment[]; booking: Booking };
   },
