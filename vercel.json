@@ -5,10 +5,10 @@
   "installCommand": "npm ci",
   "framework": null,
   "functions": {
-    "api/index.js": {
+    "api/index.ts": {
       "memory": 1024,
       "maxDuration": 30,
-      "includeFiles": "{dist/**,dist-ssr/**,docs/lighthouse.json}"
+      "includeFiles": "{dist/**,dist-server/**,dist-ssr/**,docs/lighthouse.json}"
     }
   },
   "rewrites": [
