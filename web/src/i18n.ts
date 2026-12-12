@@ -426,6 +426,8 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'status.step.approved': { ar: 'المشرف وافق', en: 'Supervisor approved' },
   'status.step.rejected': { ar: 'المشرف رفض', en: 'Supervisor rejected' },
   'status.step.permitted': { ar: 'التصريح صدر', en: 'Permit issued' },
+  'stmt.expired': { ar: 'رابط البيان ده انتهت صلاحيته. اطلب بيان جديد من البوابة.', en: 'This statement link has expired. Ask the gate for a fresh one.' },
+  'stmt.signIn': { ar: 'البيان ده محتاج تسجيل دخول. افتح الرابط اللي اتبعتلك من البوابة.', en: 'This statement needs a sign-in. Open the link the gate sent you.' },
   'stmt.title': { ar: 'بيان انتظار', en: 'Waiting statement' },
   'stmt.sub': { ar: 'بيان بوقت انتظار العربية في البوابة والمستحق عنه', en: 'Waiting time at the gate and what it costs' },
   'stmt.arrival': { ar: 'وقت الوصول', en: 'Arrival' },
@@ -834,6 +836,7 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'now.expired': { ar: 'الرابط ده مش صالح أو انتهت مدته. اطلب رابط جديد من مكتب الشحن.', en: 'This link is not valid or has expired. Ask the shipping office for a new one.' },
   'now.foot': { ar: 'آخر تحديث {time} · الصفحة بتتحدث لوحدها كل نص دقيقة', en: 'Updated {time} · the page refreshes itself every half minute' },
   'queue.share': { ar: 'رابط طابور المندوب', en: 'Dispatcher link' },
+  'queue.shareWhatsApp': { ar: 'ابعته على واتساب', en: 'Send on WhatsApp' },
   'queue.shareCopied': { ar: 'الرابط اتنسخ، ابعته للمندوب على واتساب', en: 'Link copied, send it to the dispatcher on WhatsApp' },
   'pwa.offline': { ar: "مفيش نت دلوقتي — اللي على الشاشة آخر نسخة محفوظة.", en: "No connection — this is the last saved copy." },
 };
@@ -846,6 +849,12 @@ export function makeT(lang: Lang) {
     return s;
   };
 }
+
+// Arabic-Indic digits are the same number: every numeric field reads them.
+const AR_D = '٠١٢٣٤٥٦٧٨٩';
+const FA_D = '۰۱۲۳۴۵۶۷۸۹';
+export const latinDigits = (v: string) =>
+  String(v).replace(/[٠-٩]/g, (d) => String(AR_D.indexOf(d))).replace(/[۰-۹]/g, (d) => String(FA_D.indexOf(d)));
 
 export const bi = (v: { ar: string; en: string } | string | undefined, lang: Lang) =>
   !v ? '' : typeof v === 'string' ? v : v[lang];

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, Booking, Lang } from '../api';
-import { bi, fmtDate, fmtNum, fmtTime } from '../i18n';
+import { bi, fmtDate, fmtNum, fmtTime, latinDigits } from '../i18n';
 import { ErrorState, Skeleton, useMeta, useToast } from '../components/ui';
 import Dialog from '../components/Dialog';
 
@@ -324,20 +324,20 @@ export default function Book({ t, lang, tick, bump }: { t: T; lang: Lang; tick: 
               <div className="pg-field">
                 <label className="pg-label" htmlFor="b-driverid">{t('book.driverId')}</label>
                 <input id="b-driverid" className={'pg-input pg-input-mono' + (errorField === 'driverId' ? ' pg-input-bad' : '')}
-                  value={form.driverId} onChange={(e) => setForm({ ...form, driverId: e.target.value.replace(/[^0-9٠-٩]/g, '') })}
+                  value={form.driverId} onChange={(e) => setForm({ ...form, driverId: latinDigits(e.target.value).replace(/[^0-9]/g, '') })}
                   inputMode="numeric" placeholder="29100000009503" dir="ltr" maxLength={14} autoComplete="off" />
                 <span className="pg-hint">{t('book.driverIdHint')}</span>
               </div>
               <div className="pg-field">
                 <label className="pg-label" htmlFor="b-phone">{t('book.driverPhone')}</label>
                 <input id="b-phone" className={'pg-input pg-input-mono' + (errorField === 'driverPhone' ? ' pg-input-bad' : '')}
-                  value={form.driverPhone} onChange={(e) => setForm({ ...form, driverPhone: e.target.value })}
+                  value={form.driverPhone} onChange={(e) => setForm({ ...form, driverPhone: latinDigits(e.target.value) })}
                   inputMode="tel" placeholder="+20 10 0000 0000" dir="ltr" autoComplete="off" />
               </div>
               <div className="pg-field">
                 <label className="pg-label" htmlFor="b-weight">{t('book.weight')}</label>
                 <input id="b-weight" className={'pg-input pg-input-num' + (errorField === 'weightKg' ? ' pg-input-bad' : '')}
-                  value={form.weightKg} onChange={(e) => setForm({ ...form, weightKg: e.target.value.replace(/[^\d]/g, '') })}
+                  value={form.weightKg} onChange={(e) => setForm({ ...form, weightKg: latinDigits(e.target.value).replace(/[^\d]/g, '') })}
                   inputMode="numeric" placeholder="22000" />
                 <span className="pg-hint">{t('common.kg')}</span>
               </div>
@@ -404,6 +404,14 @@ export default function Book({ t, lang, tick, bump }: { t: T; lang: Lang; tick: 
         footer={
           <>
             <button type="button" className="pg-btn" onClick={() => setLinkOpen(false)}>{t('common.close')}</button>
+            <a
+              className="pg-btn"
+              href={'https://wa.me/?text=' + encodeURIComponent(link)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t('queue.shareWhatsApp')}
+            </a>
             <button type="button" className="pg-btn pg-btn-primary" data-autofocus onClick={async () => {
               try {
                 await navigator.clipboard.writeText(link);

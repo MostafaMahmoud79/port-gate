@@ -160,6 +160,18 @@ export function sameOriginWrites(req, res, next) {
 }
 
 /* ---------- input validation ---------- */
+// A guard on an Arabic keyboard types ٢٢٠٠٠, and a clerk types 22,000: both are
+// the same number, so every numeric field reads them as one.
+const AR = '٠١٢٣٤٥٦٧٨٩';
+const FA = '۰۱۲۳۴۵۶۷۸۹';
+export function latinDigits(value) {
+  return String(value ?? '')
+    .replace(/[٠-٩]/g, (d) => String(AR.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String(FA.indexOf(d)))
+    .replace(/[,\u066c\s]/g, '')
+    .trim();
+}
+
 export const V = {
   text(value, { min = 0, max = 200, pattern = null } = {}) {
     if (typeof value !== 'string') return null;
@@ -169,12 +181,12 @@ export const V = {
     return s;
   },
   int(value, { min = Number.MIN_SAFE_INTEGER, max = Number.MAX_SAFE_INTEGER } = {}) {
-    const n = typeof value === 'number' ? value : Number(String(value ?? '').trim());
+    const n = typeof value === 'number' ? value : Number(latinDigits(value));
     if (!Number.isFinite(n) || !Number.isInteger(n) || n < min || n > max) return null;
     return n;
   },
   num(value, { min = -Infinity, max = Infinity } = {}) {
-    const n = typeof value === 'number' ? value : Number(String(value ?? '').trim());
+    const n = typeof value === 'number' ? value : Number(latinDigits(value));
     if (!Number.isFinite(n) || n < min || n > max) return null;
     return n;
   },

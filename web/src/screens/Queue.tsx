@@ -48,7 +48,7 @@ export default function Queue({ t, lang, tick, role }: { t: T; lang: Lang; tick:
       </div>
     );
   }
-  if (loading && gates.length === 0) return <Skeleton rows={4} />;
+  if (loading && gates.length === 0) return <Skeleton rows={4} variant="cards" />;
 
   return (
     <>
