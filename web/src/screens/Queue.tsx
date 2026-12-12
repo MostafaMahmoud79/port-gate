@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { readCache, writeCache } from '../cache';
 import { api, Lang, QueueGate } from '../api';
 import { bi, fmtTime } from '../i18n';
 import { EmptyState, ErrorState, Skeleton, useMeta } from '../components/ui';
@@ -6,7 +7,7 @@ import { EmptyState, ErrorState, Skeleton, useMeta } from '../components/ui';
 type T = (k: string, v?: Record<string, string | number>) => string;
 
 export default function Queue({ t, lang, tick }: { t: T; lang: Lang; tick: number }) {
-  const [gates, setGates] = useState<QueueGate[]>([]);
+  const [gates, setGates] = useState<QueueGate[]>(() => readCache<QueueGate[]>('queue') ?? []);
   const [total, setTotal] = useState(0);
   const [at, setAt] = useState('');
   const [error, setError] = useState(false);
@@ -29,7 +30,7 @@ export default function Queue({ t, lang, tick }: { t: T; lang: Lang; tick: numbe
     setLoading(true);
     setError(false);
     api.queue()
-      .then((r) => { if (!alive) return; setGates(r.gates); setTotal(r.totalWaiting); setAt(r.generatedAt); setLoading(false); })
+      .then((r) => { if (!alive) return; setGates(r.gates); setTotal(r.totalWaiting); setAt(r.generatedAt); setLoading(false); writeCache('queue', r.gates); })
       .catch(() => { if (alive) { setError(true); setLoading(false); } });
     return () => { alive = false; };
   }, [tick, t, nonce]);

@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { api, Analytics, Lang } from '../api';
 import { bi, fmtHour, fmtNum } from '../i18n';
 import { ErrorState, Skeleton, useMeta } from '../components/ui';
+import { readCache, writeCache } from '../cache';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 
 export default function AnalyticsScreen({ t, lang, tick }: { t: T; lang: Lang; tick: number }) {
-  const [d, setD] = useState<Analytics | null>(null);
+  const [d, setD] = useState<Analytics | null>(() => readCache<Analytics>('analytics'));
   const [error, setError] = useState(false);
   const [nonce, setNonce] = useState(0);
 
@@ -15,7 +16,7 @@ export default function AnalyticsScreen({ t, lang, tick }: { t: T; lang: Lang; t
   useEffect(() => {
     let alive = true;
     setError(false);
-    api.analytics().then((r) => alive && setD(r)).catch(() => alive && setError(true));
+    api.analytics().then((r) => { if (!alive) return; setD(r); writeCache('analytics', r); }).catch(() => alive && setError(true));
     return () => { alive = false; };
   }, [tick, t, nonce]);
 

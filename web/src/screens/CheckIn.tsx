@@ -8,6 +8,7 @@ import Combobox, { useLearned } from '../components/Combobox';
 import Tabs from '../components/Tabs';
 import Timeline from '../components/Timeline';
 import Dialog from '../components/Dialog';
+import { readCache, writeCache } from '../cache';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 type Preview = { checks: Check[]; failed: string[]; verdict: 'ok' | 'mismatch'; suggestedReason: string | null };
@@ -17,7 +18,7 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
   t: T; lang: Lang; bookingId: string | null; tick: number; bump: () => void;
   onSelect: (id: string | null) => void; onGoBookings: () => void;
 }) {
-  const [waiting, setWaiting] = useState<Booking[]>([]);
+  const [waiting, setWaiting] = useState<Booking[]>(() => readCache<Booking[]>('checkin:waiting') ?? []);
   const [booking, setBooking] = useState<Booking | null>(null);
   const [form, setForm] = useState({ plate: '', container: '', driverId: '', weightKg: '' });
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -26,17 +27,14 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
   const [error, setError] = useState('');
   const [done, setDone] = useState<{ kind: 'permit' | 'escalated'; checkin: Checkin; waiting?: Waiting } | null>(null);
   const toast = useToast();
-  const [known, setKnown] = useState<{ plates: string[]; containers: string[]; drivers: string[] }>({ plates: [], containers: [], drivers: [] });
+  const [known, setKnown] = useState<{ plates: string[]; containers: string[]; drivers: string[] }>(
+    () => readCache<{ plates: string[]; containers: string[]; drivers: string[] }>('suggest') ?? { plates: [], containers: [], drivers: [] });
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   useEffect(() => {
-    api.bookings({ pageSize: 50 })
-      .then((r) => setKnown({
-        plates: [...new Set(r.bookings.map((b) => b.plate))],
-        containers: [...new Set(r.bookings.map((b) => b.container))],
-        drivers: [...new Set(r.bookings.map((b) => b.driverId))]
-      }))
-      .catch(() => setKnown({ plates: [], containers: [], drivers: [] }));
+    api.suggest()
+      .then((r) => { setKnown(r); writeCache('suggest', r); })
+      .catch(() => { /* keep whatever the device already has */ });
   }, []);
 
   const plateList = useLearned('plate', known.plates);
@@ -47,7 +45,9 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
 
   useEffect(() => {
     if (bookingId) return;
-    api.bookings({ status: 'expected', pageSize: 50 }).then((r) => setWaiting(r.bookings)).catch(() => setError(t('common.error')));
+    api.bookings({ status: 'expected', pageSize: 50 })
+      .then((r) => { setWaiting(r.bookings); writeCache('checkin:waiting', r.bookings); })
+      .catch(() => setError(t('common.error')));
   }, [bookingId, tick]);
 
   useEffect(() => {

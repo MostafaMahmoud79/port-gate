@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { api, AuditChain, Booking, Lang } from '../api';
 import { useMeta, useToast } from '../components/ui';
 import Dialog from '../components/Dialog';
+import { readCache, writeCache } from '../cache';
 import { bi, fmtNum, fmtTime } from '../i18n';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 
 export default function Supervisor({ t, lang, tick, bump }: { t: T; lang: Lang; tick: number; bump: () => void }) {
-  const [rows, setRows] = useState<Booking[]>([]);
+  const [rows, setRows] = useState<Booking[]>(() => readCache<Booking[]>('exceptions') ?? []);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<Record<string, string>>({});
@@ -28,7 +29,7 @@ export default function Supervisor({ t, lang, tick, bump }: { t: T; lang: Lang; 
   useEffect(() => {
     setLoading(true);
     api.exceptions()
-      .then((r) => setRows(r.exceptions))
+      .then((r) => { setRows(r.exceptions); writeCache('exceptions', r.exceptions); })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, [tick]);
