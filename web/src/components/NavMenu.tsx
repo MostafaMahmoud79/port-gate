@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, LogOut, Menu, Moon, Sun, X } from 'lucide-react';
 import { NAV_ICONS } from './icons';
 
@@ -9,10 +10,10 @@ export type MenuItem = { route: string; label: string; badge?: number };
    aria-expanded opens a sheet; focus moves into it, Tab stays inside, Escape
    and a tap on the backdrop close it and hand focus back to the button. The
    sheet is fixed, so opening it never moves the page. */
-export default function NavMenu({ t, items, more, current, onSelect, lang, setLang, notifications, user, onLogout, theme, onToggleTheme }: {
+export default function NavMenu({ t, items, more, current, onSelect, lang, setLang, user, onLogout, theme, onToggleTheme }: {
   t: T; items: MenuItem[]; more: MenuItem[]; current: string; onSelect: (route: string) => void;
   lang: 'ar' | 'en'; setLang: (l: 'ar' | 'en') => void;
-  notifications: React.ReactNode; user: { name: string; role: string }; onLogout: () => void;
+  user: { name: string; role: string }; onLogout: () => void;
   theme: 'light' | 'dark'; onToggleTheme: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -26,6 +27,8 @@ export default function NavMenu({ t, items, more, current, onSelect, lang, setLa
 
   useEffect(() => {
     if (!open) return;
+    const scroll = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const focusables = () => Array.from(
       panelRef.current?.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])') || []
     ).filter((el) => !el.hasAttribute('disabled'));
@@ -45,6 +48,7 @@ export default function NavMenu({ t, items, more, current, onSelect, lang, setLa
     document.addEventListener('keydown', onKey, true);
     const id = window.setTimeout(() => focusables()[0]?.focus(), 30);
     return () => {
+      document.body.style.overflow = scroll;
       document.removeEventListener('keydown', onKey, true);
       window.clearTimeout(id);
     };
@@ -67,7 +71,7 @@ export default function NavMenu({ t, items, more, current, onSelect, lang, setLa
           : <Menu size={18} strokeWidth={2} aria-hidden="true" />}
       </button>
 
-      {open && (
+      {open && createPortal(
         <>
           <div className="pg-sheet-backdrop" onClick={close} />
           <div
@@ -84,6 +88,7 @@ export default function NavMenu({ t, items, more, current, onSelect, lang, setLa
                 <X size={16} strokeWidth={2} aria-hidden="true" />
               </button>
             </div>
+            <div className="pg-sheet-scroll">
             <nav className="pg-sheet-list" aria-label={t('nav.label')}>
               {items.map((it) => {
                 const Icon = NAV_ICONS[it.route];
@@ -127,7 +132,9 @@ export default function NavMenu({ t, items, more, current, onSelect, lang, setLa
                   );
                 })}
               </nav>
-
+            </div>
+            </div>
+            <div className="pg-sheet-settings">
               <div className="pg-sheet-row">
                 <span className="pg-sheet-row-label">{t('theme.label')}</span>
                 <button
@@ -154,11 +161,6 @@ export default function NavMenu({ t, items, more, current, onSelect, lang, setLa
                 </button>
               </div>
 
-              <div className="pg-sheet-row pg-sheet-row-notif">
-                <span className="pg-sheet-row-label">{t('notif.title')}</span>
-                {notifications}
-              </div>
-
               <div className="pg-sheet-user">
                 <div className="pg-avatar pg-avatar-sm" aria-hidden>{user.name.slice(0, 1)}</div>
                 <div className="pg-sheet-user-text">
@@ -173,7 +175,7 @@ export default function NavMenu({ t, items, more, current, onSelect, lang, setLa
               </button>
             </div>
           </div>
-        </>
+        </>, document.body
       )}
     </>
   );

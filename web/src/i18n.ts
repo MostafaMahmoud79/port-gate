@@ -696,6 +696,7 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'map.zone.quay': { ar: "على الرصيف", en: "At the quay" },
   'map.zone.holding': { ar: "في حارة المشرف", en: "In the holding lane" },
   'map.zone.exit': { ar: "على طريق الخروج", en: "On the exit road" },
+  'pwa.installInline': { ar: 'للتثبيت، اختار إضافة للشاشة الرئيسية من المتصفح.', en: 'To install, use Add to Home Screen in your browser.' },
   'pwa.install': { ar: "ثبّت التطبيق", en: "Install app" },
   'pwa.installTitle': { ar: "ثبّت بوابة الميناء على شاشتك", en: "Put Port Gate on your home screen" },
   'pwa.installBody': { ar: "التطبيق بيفتح من غير شريط المتصفح. بيانات الوردية بتحتاج اتصال بالإنترنت.", en: "It opens without the browser bar. Shift data needs an internet connection." },

@@ -573,7 +573,7 @@ body.pg-modal-open { overflow: hidden; }
   .pg-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .pg-kpi { padding: 11px 12px; }
   .pg-kpi-value { font-size: 21px; }
-  .pg-main { padding: 12px 12px 88px; }
+  .pg-main { padding: 12px; }
   .pg-page-title { font-size: 20px; }
   .pg-page-sub { font-size: 12.5px; }
   /* One-handed at a gate: full-width actions, thumb-sized targets. */
@@ -927,11 +927,11 @@ body.pg-modal-open { overflow: hidden; }
 
 .pg-sheet-backdrop { position: fixed; inset: 0; background: rgba(15, 43, 70, 0.42); z-index: 60; animation: pg-fade 0.14s ease-out; }
 .pg-sheet {
-  position: fixed; z-index: 61; inset-block: 0; inset-inline-end: 0;
-  width: min(320px, 88vw); background: #fff;
+  position: fixed; z-index: 61; inset-block: var(--pg-drawer-inset); inset-inline-end: 8px;
+  width: clamp(240px, 75vw, 300px); background: #fff;
   box-shadow: -8px 0 28px rgba(15, 43, 70, 0.18);
   display: flex; flex-direction: column; padding: 10px;
-  overflow-y: auto; overscroll-behavior: contain;
+  overflow: hidden; overscroll-behavior: contain;
   animation: pg-slide 0.16s ease-out;
 }
 [dir="rtl"] .pg-sheet { box-shadow: 8px 0 28px rgba(15, 43, 70, 0.18); animation-name: pg-slide-rtl; }
@@ -1322,3 +1322,39 @@ body.pg-modal-open { overflow: hidden; }
 .pg-skel-facts { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; margin-bottom: 14px; }
 .pg-skel-fact { height: 52px; border-radius: 6px; margin: 0; }
 @media (min-width: 720px) { .pg-skel-kpis { grid-template-columns: repeat(4, minmax(0,1fr)); } }
+/* Keep the hamburger in the header and the installer in document flow. */
+.pg-topbar .pg-menu-btn { width: 44px; height: 44px; }
+.pg-install-row {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  background: var(--surface); color: var(--ink-2); border-block-end: 1px solid var(--line);
+  min-height: 32px; padding-inline: 8px; font-size: 11.5px; line-height: 1.3;
+}
+.pg-install-row svg { flex: 0 0 auto; }
+.pg-install-row button { border: 0; padding: 6px; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.pg-sheet {
+  --pg-drawer-inset: 0px;
+  border-radius: 16px;
+}
+.pg-sheet-head { flex-shrink: 0; }
+.pg-sheet .pg-sheet-item { min-height: 48px; }
+.pg-sheet-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.pg-sheet-settings { flex-shrink: 0; border-block-start: 1px solid var(--line); padding-block-start: 4px; }
+.pg-sheet-settings .pg-sheet-row { padding-block: 3px; }
+@media (max-height: 500px) {
+  .pg-sheet-settings .pg-sheet-user { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pg-sheet, .pg-sheet-backdrop { animation: none !important; }
+}
+
+.pg-topbar .pg-bell {
+  display: grid; place-items: center; width: 36px; height: 36px;
+  padding: 0; border: 0; background: transparent; color: var(--muted);
+}
+.pg-topbar .pg-bell .pg-icon { width: 20px; height: 20px; margin: 0; }
+.pg-topbar .pg-bell:is(.has-unread, [aria-expanded="true"], :hover) { color: var(--brand); background: transparent; }
+.pg-topbar .pg-bell:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.pg-topbar .pg-bell-count {
+  inset-block-start: 0; inset-inline-end: 0; width: 16px; min-width: 16px; height: 16px;
+  padding: 0; border-radius: 50%; background: var(--brand); color: var(--surface); font-size: 10px;
+}

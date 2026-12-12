@@ -100,13 +100,13 @@ export default function Notifications({
     <div className="pg-notif" ref={wrapRef}>
       <button
         type="button"
-        className="pg-bell"
+        className={"pg-bell" + (unread > 0 ? " has-unread" : "")}
         aria-expanded={open}
         aria-label={t('notif.title') + (unread ? ' — ' + t('notif.unread', { n: unread }) : '')}
         onClick={() => setOpen((v) => !v)}
       >
-        <Bell className="pg-icon" size={17} strokeWidth={2} aria-hidden="true" />
-        {unread > 0 && <span className="pg-bell-count">{unread > 99 ? '99+' : unread}</span>}
+        <Bell className="pg-icon" size={20} strokeWidth={1.75} aria-hidden="true" />
+        {unread > 0 && <span className="pg-bell-count" aria-hidden="true">{unread > 9 ? '9+' : unread}</span>}
       </button>
       {open && (
         <div className="pg-notif-panel" role="region" aria-label={t('notif.title')}>
