@@ -9,7 +9,7 @@ import Notifications from './components/Notifications';
 import NavMenu from './components/NavMenu';
 import { Theme, initialTheme, toggleTheme } from './theme';
 import { clearCache, purgeLegacyCache } from './cache';
-import { InstallCard, InstallPrompt, OfflineBanner, UpdateBar } from './components/Pwa';
+import { InstallRow, OfflineBanner, UpdateBar } from './components/Pwa';
 
 import {
   Login, Bookings, CheckIn, Supervisor, Dashboard, Appointments, Queue, Docs, Pass, Status,
@@ -296,18 +296,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
         case 'weighbridge': return <Weighbridge t={t} lang={lang} tick={tk} />;
         case 'users': return <Users t={t} lang={lang} tick={tk} />;
         case 'profile':
-          return (
-            <>
-              <Profile
-                t={t}
-                lang={lang}
-                setLang={changeLang}
-                user={user}
-                onSaved={(p) => { setUser({ ...user, name: p.name }); }}
-              />
-              <InstallCard t={t} />
-            </>
-          );
+          return <Profile t={t} lang={lang} setLang={changeLang} user={user} onSaved={(p) => setUser({ ...user, name: p.name })} />;
         default: return null;
       }
     };
@@ -341,6 +330,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
               >
                 {lang === 'ar' ? 'EN' : 'عربي'}
               </button>
+              <Notifications t={t} lang={lang} onOpen={(r) => go(r as Route)} />
               <NavMenu
                 t={t}
                 items={primary.map((r) => ({ route: r as string, label: t('nav.' + r), badge: r === 'exceptions' ? pending : 0 }))}
@@ -349,7 +339,6 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
                 onSelect={(r) => go(r as Route)}
                 lang={lang}
                 setLang={setLang}
-                notifications={<Notifications t={t} lang={lang} onOpen={(r) => go(r as Route)} />}
                 user={{ name: user.name[lang], role: t('role.' + user.role) }}
                 onLogout={logout}
                 theme={theme}
@@ -358,6 +347,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
             </div>
           </div>
         </header>
+        <InstallRow t={t} />
 
         <main className="pg-main" id="main" tabIndex={-1}>
           <Suspense fallback={<ScreenFallback />}>
@@ -377,7 +367,6 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
     <ToastProvider>
       <a className="pg-skip" href="#main">{t('a11y.skip')}</a>
       <Suspense fallback={<BootScreen />}>{body}</Suspense>
-      {!/^\/(now|pass|status|statement)(\/|$)/.test(path) && <InstallPrompt t={t} />}
     </ToastProvider>
   );
 }
