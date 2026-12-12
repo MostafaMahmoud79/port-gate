@@ -1,6 +1,6 @@
 // Spreadsheet import: column mapping and per-row validation.
 // Pure functions, no I/O, so the same rules run in the API and in the tests.
-import { normalizePlate, normalizeContainer, normalizeDigits } from './checks.js';
+import { normalizePlate, normalizeContainer, normalizeDigits } from './checks.ts';
 
 // Each field lists the header spellings we accept, English and Arabic.
 // Anything else is reported back so the screen can say which column is wrong.
