@@ -50,7 +50,7 @@ const TOKEN_TTL_SECONDS = 14 * 24 * 3600;
 const NOTIFY_KINDS = ['exception_raised', 'exception_decided', 'permit_issued', 'customs_released', 'grace_passed', 'window_missed'];
 
 const USERS = [
-  { username: 'guard@portgate.demo', role: 'guard', name: { ar: 'أمن البوابة', en: 'Gate guard' }, phone: '+201225161426' },
+  { username: 'guard@portgate.demo', role: 'guard', name: { ar: 'أمن البوابة', en: 'Gate guard' }, phone: '01000000000' },
   { username: 'supervisor@portgate.demo', role: 'supervisor', name: { ar: 'مشرف الوردية', en: 'Shift supervisor' }, phone: '+201000000002' },
   { username: 'manager@portgate.demo', role: 'manager', name: { ar: 'مدير التشغيل', en: 'Operations manager' }, phone: '+201000000003' }
 ].map((u) => ({
