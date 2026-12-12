@@ -25,6 +25,10 @@
       "destination": "/api/index"
     },
     {
+      "source": "/analytics",
+      "destination": "/api/index"
+    },
+    {
       "source": "/book",
       "destination": "/api/index"
     },
