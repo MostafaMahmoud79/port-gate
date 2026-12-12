@@ -77,9 +77,8 @@ export default function ScanCode({ open, onClose, onResult, t }: {
         try {
           if (detector) {
             const codes = await detector.detect(v);
-            if (codes && codes.length && codes[0].rawValue) {
-              if (emit(codes[0].rawValue)) return;
-            }
+            const raw = codes?.[0]?.rawValue;
+            if (raw && emit(raw)) return;
           } else if (jsQR) {
             canvas.width = v.videoWidth;
             canvas.height = v.videoHeight;

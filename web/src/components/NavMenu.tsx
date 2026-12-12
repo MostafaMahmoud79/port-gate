@@ -37,6 +37,7 @@ export default function NavMenu({ t, items, more, current, onSelect, lang, setLa
       if (!nodes.length) return;
       const first = nodes[0];
       const last = nodes[nodes.length - 1];
+      if (!first || !last) return;
       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     };

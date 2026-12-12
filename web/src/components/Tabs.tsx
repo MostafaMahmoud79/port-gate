@@ -39,6 +39,7 @@ export default function Tabs({
     if (target == null) return;
     e.preventDefault();
     const tab = tabs[target];
+    if (!tab) return;
     setActive(tab.id);
     refs.current[tab.id]?.focus();
   };

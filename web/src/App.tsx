@@ -180,8 +180,8 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
       .finally(() => setBooting(false));
   }, [boot]);
 
-  const routes = useMemo(() => (user ? NAV[user.role] || ['bookings'] : ['bookings'] as Route[]), [user]);
-  const shown: Route = routes.includes(route) ? route : routes[0];
+  const routes = useMemo<Route[]>(() => NAV[user?.role ?? ''] ?? ['bookings'], [user]);
+  const shown: Route = routes.includes(route) ? route : (routes[0] ?? 'bookings');
 
   useEffect(() => {
     setVisited((v) => (v.includes(shown) ? v : [...v, shown]));
@@ -203,12 +203,11 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
   const role = user?.role;
   useEffect(() => {
     if (!role) return;
-    const list = [...new Set([...(PRIMARY[role] || []), (NAV[role] || [])[0]])].filter((r) => SCREEN_IMPORTS[r]);
-    const run = () => list.forEach((r) => SCREEN_IMPORTS[r]().catch(() => {}));
-    const w = window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
-    if (typeof w.requestIdleCallback === 'function') {
-      const id = w.requestIdleCallback(run, { timeout: 2500 });
-      return () => w.cancelIdleCallback?.(id);
+    const list = new Set([...(PRIMARY[role] || []), NAV[role]?.[0]]);
+    const run = () => list.forEach((r) => { if (r) SCREEN_IMPORTS[r]?.().catch(() => {}); });
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(run, { timeout: 2500 });
+      return () => window.cancelIdleCallback?.(id);
     }
     const id = window.setTimeout(run, 1500);
     return () => window.clearTimeout(id);
@@ -222,7 +221,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
   const afterLogin = (u: User) => {
     clearCache();
     setUser(u);
-    const first = (NAV[u.role] || ['bookings'])[0];
+    const first = NAV[u.role]?.[0] ?? 'bookings';
     setVisited([first]);
     go(first);
     bump();
@@ -246,10 +245,10 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
     if (path === '/docs') return <Docs t={t} lang={lang} setLang={setLang} />;
 
     const nowMatch = path.match(/^\/now\/([A-Za-z0-9_.-]+)$/);
-    if (nowMatch) return <Now t={t} lang={lang} token={nowMatch[1]} />;
+    if (nowMatch?.[1]) return <Now t={t} lang={lang} token={nowMatch[1]} />;
 
     const publicMatch = path.match(/^\/(pass|status|statement)\/([^/]+)$/);
-    if (publicMatch) {
+    if (publicMatch?.[2]) {
       const kind = publicMatch[1];
       const id = decodeURIComponent(publicMatch[2]);
       if (kind === 'pass') return <Pass t={t} lang={lang} setLang={setLang} token={id} />;
