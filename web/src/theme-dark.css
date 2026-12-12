@@ -652,7 +652,7 @@
 [data-theme="dark"] .pg-menu-btn[aria-expanded="true"] { background: #e9eef4; border-color: #e9eef4; color: #141a21; }
 [data-theme="dark"] .pg-sheet-backdrop { position: fixed; inset: 0; background: rgba(15, 43, 70, 0.42); z-index: 60; animation: pg-fade 0.14s ease-out; }
 [data-theme="dark"] .pg-sheet {
-  position: fixed; z-index: 61; inset-block: var(--pg-drawer-inset); inset-inline-end: 8px;
+  position: fixed; z-index: 61; inset-block: var(--pg-drawer-inset); inset-inline-start: 0;
   width: clamp(240px, 75vw, 300px); background: #141a21;
   box-shadow: -8px 0 28px rgba(15, 43, 70, 0.18);
   display: flex; flex-direction: column; padding: 10px;
