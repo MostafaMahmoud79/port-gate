@@ -105,8 +105,10 @@ export default function Notifications({
         aria-label={t('notif.title') + (unread ? ' — ' + t('notif.unread', { n: unread }) : '')}
         onClick={() => setOpen((v) => !v)}
       >
-        <Bell className="pg-icon" size={20} strokeWidth={1.75} aria-hidden="true" />
-        {unread > 0 && <span className="pg-bell-count" aria-hidden="true">{unread > 9 ? '9+' : unread}</span>}
+        <span className="pg-bell-icon-box">
+          <Bell className="pg-icon" size={20} strokeWidth={1.75} aria-hidden="true" />
+          {unread > 0 && <span className="pg-bell-count" aria-hidden="true">{unread > 9 ? '9+' : unread}</span>}
+        </span>
       </button>
       {open && (
         <div className="pg-notif-panel" role="region" aria-label={t('notif.title')}>
