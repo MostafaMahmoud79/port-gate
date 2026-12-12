@@ -5,20 +5,8 @@
 export const STEP_KEYS = ['manifest', 'declaration', 'inspection', 'duty', 'release'];
 export const DOC_KEYS = ['invoice', 'packing', 'bl', 'origin', 'permit'];
 
-const IMPORTERS = [
-  { ar: 'شركة النيل للتجارة', en: 'Nile Trading Co.' },
-  { ar: 'الإسكندرية للأغذية', en: 'Alexandria Foods' },
-  { ar: 'مصر للكيماويات', en: 'Egypt Chemicals' },
-  { ar: 'دلتا تيكس', en: 'Delta Tex' },
-  { ar: 'الشرق للأدوية', en: 'East Pharma' }
-];
-
-const BROKERS = [
-  { ar: 'مكتب الأمانة للتخليص', en: 'El Amanah Clearing' },
-  { ar: 'النصر للخدمات الجمركية', en: 'El Nasr Customs Services' },
-  { ar: 'دلتا كارجو', en: 'Delta Cargo Brokers' },
-  { ar: 'بورسعيد شيبينغ أجنسي', en: 'Port Said Shipping Agency' }
-];
+const IMPORTERS = Array.from({ length: 5 }, (_, i) => ({ ar: 'مستورد تجريبي ' + (i + 1), en: 'Demo Importer ' + (i + 1) }));
+const BROKERS = Array.from({ length: 4 }, (_, i) => ({ ar: 'مخلّص جمركي تجريبي ' + (i + 1), en: 'Demo Customs Broker ' + (i + 1) }));
 
 const HS = [
   { code: '8471.30', ar: 'أجهزة كمبيوتر محمولة', en: 'Portable computers' },

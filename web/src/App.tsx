@@ -100,6 +100,14 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
 
   // Back and forward move between screens without a document load.
   useEffect(() => {
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith('pg_last_') || key.startsWith('pg_combo:')) localStorage.removeItem(key);
+      }
+    } catch { /* storage may be blocked */ }
+  }, []);
+
+  useEffect(() => {
     const onPop = () => {
       const seg = window.location.pathname.replace(/^\/+|\/+$/g, '');
       const r = PATH_ROUTE[seg] ?? 'bookings';

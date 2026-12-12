@@ -61,6 +61,18 @@
       "destination": "/api/index"
     },
     {
+      "source": "/statement/(.*)",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/pass/(.*)",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/status/(.*)",
+      "destination": "/api/index"
+    },
+    {
       "source": "/customs",
       "destination": "/api/index"
     },

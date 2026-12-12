@@ -164,7 +164,7 @@ test('a clean row imports, duplicates and bad values are refused with a reason',
     ['BK-1182', 'س ط ص 4521', 'MSCU4183729', 'شركة', 'سائق', '', '0', '2026-12-11', 'G9', ''],
     ['BK-3001', '12', 'BAD', '', '', '', 'x', 'nope', 'G1', '']
   ];
-  const out = validateRows(rows, columns, { existingRefs: ['BK-1182'] });
+  const out = validateRows(rows, columns, { existingRefs: ['BK-1182'], now: new Date('2026-12-11T09:00:00+02:00') });
   assert.equal(out[0].status, 'ok');
   assert.equal(out[0].data.weightKg, 22000);
   assert.deepEqual(out[1].errors.map((e) => e.code), ['ref_duplicate_file', 'row_duplicate_file']);

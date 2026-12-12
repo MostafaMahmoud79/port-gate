@@ -128,7 +128,7 @@ export function securityHeaders({ https = false } = {}) {
     res.setHeader('Content-Security-Policy', CSP.replace("script-src 'self'", "script-src 'self' 'nonce-" + nonce + "'"));
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Permissions-Policy', 'geolocation=(self), microphone=(), camera=(), payment=()');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');

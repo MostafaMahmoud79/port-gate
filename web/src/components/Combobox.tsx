@@ -141,25 +141,12 @@ export default function Combobox({
   );
 }
 
-/** Keeps values the gate typed that were not in the seeded list, per field. */
-export function useLearned(field: string, known: string[]) {
-  const storageKey = 'pg_combo:' + field;
-  const [extra, setExtra] = useState<string[]>(() => {
-    try {
-      const raw = localStorage.getItem(storageKey);
-      return raw ? (JSON.parse(raw) as string[]) : [];
-    } catch {
-      return [];
-    }
-  });
+/** Keep recent entries only while this screen is open. */
+export function useLearned(known: string[]) {
+  const [extra, setExtra] = useState<string[]>([]);
   const remember = useCallback((v: string) => {
     if (!v) return;
-    setExtra((list) => {
-      if (list.includes(v) || known.includes(v)) return list;
-      const next = [...list, v].slice(-60);
-      try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* storage full, ignore */ }
-      return next;
-    });
-  }, [known, storageKey]);
+    setExtra((list) => list.includes(v) || known.includes(v) ? list : [...list, v].slice(-60));
+  }, [known]);
   return { options: [...known, ...extra], remember };
 }

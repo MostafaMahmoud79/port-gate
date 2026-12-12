@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import * as store from './store.js';
+import { demoDriverId } from './fixtures.js';
 import * as audit from './audit.js';
 import { evaluate, REASONS, suggestReason, waiting, WAITING_GRACE_MIN, WEIGHT_TOLERANCE } from './checks.js';
 import { standing, receiveDoc, releaseFile, buildCustomsFile, DOC_KEYS, STEP_KEYS } from './customs.js';
@@ -51,8 +52,8 @@ const NOTIFY_KINDS = ['exception_raised', 'exception_decided', 'permit_issued', 
 
 const USERS = [
   { username: 'guard@portgate.demo', role: 'guard', name: { ar: 'أمن البوابة', en: 'Gate guard' }, phone: '01000000000' },
-  { username: 'supervisor@portgate.demo', role: 'supervisor', name: { ar: 'مشرف الوردية', en: 'Shift supervisor' }, phone: '+201000000002' },
-  { username: 'manager@portgate.demo', role: 'manager', name: { ar: 'مدير التشغيل', en: 'Operations manager' }, phone: '+201000000003' }
+  { username: 'supervisor@portgate.demo', role: 'supervisor', name: { ar: 'مشرف الوردية', en: 'Shift supervisor' }, phone: '01000000000' },
+  { username: 'manager@portgate.demo', role: 'manager', name: { ar: 'مدير التشغيل', en: 'Operations manager' }, phone: '01000000000' }
 ].map((u) => ({
   ...u,
   lang: 'ar',
@@ -156,9 +157,9 @@ function tripToken(ref) {
   tokenCache.set(ref, { token, expiresAt: now + TOKEN_TTL_SECONDS * 1000 });
   return token;
 }
-function bookingFromToken(token) {
+function bookingFromToken(token, purpose = 'trip') {
   const body = verifyToken(token, TOKEN_SECRET);
-  if (!body || body.k !== 'trip' || typeof body.r !== 'string') return null;
+  if (!body || body.k !== purpose || typeof body.r !== 'string') return null;
   return store.findBooking(body.r);
 }
 function publicBase(req) {
@@ -184,8 +185,8 @@ const publicTrip = (b) => {
   if (ci) {
     timeline.push({ at: ci.at, key: 'arrived' });
     if (ci.reason) timeline.push({ at: ci.at, key: 'exception', reason: ci.reason });
-    if (ci.decision === 'approved') timeline.push({ at: ci.decidedAt, key: 'approved', by: ci.decidedBy, note: ci.decisionNote });
-    if (ci.decision === 'rejected') timeline.push({ at: ci.decidedAt, key: 'rejected', by: ci.decidedBy, note: ci.decisionNote });
+    if (ci.decision === 'approved') timeline.push({ at: ci.decidedAt, key: 'approved' });
+    if (ci.decision === 'rejected') timeline.push({ at: ci.decidedAt, key: 'rejected' });
     if (ci.permitNo) timeline.push({ at: ci.permitAt, key: 'permitted', permitNo: ci.permitNo });
   }
   timeline.sort((x, y) => new Date(x.at) - new Date(y.at));
@@ -232,7 +233,8 @@ const serializeBooking = (b) => {
     attachments: store.attachmentsFor(b.id),
     waiting: waiting(b, ci),
     passUrl: '/pass/' + tripToken(b.ref),
-    statusUrl: '/status/' + tripToken(b.ref)
+    statusUrl: '/status/' + tripToken(b.ref),
+    ...(ci?.permitAt ? { statementUrl: '/statement/' + signToken({ r: b.ref, k: 'statement' }, TOKEN_SECRET, 7 * 24 * 3600) } : {})
   };
 };
 
@@ -245,6 +247,7 @@ app.use((req, res, next) => {
 });
 app.use(express.json({ limit: '100kb' }));
 app.use(sameOriginWrites);
+app.use('/api', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 app.use('/api', limiter({ windowMs: 60_000, max: 600, name: 'api' }));
 
 /* ---------------- auth ---------------- */
@@ -390,7 +393,7 @@ function bookingFromImport(data, now, seq) {
       from: new Date(arrival.getTime() - 15 * 60000).toISOString(),
       to: new Date(arrival.getTime() + 30 * 60000).toISOString()
     },
-    driverId: '29' + String(100000000000 + seq * 977).slice(0, 12),
+    driverId: demoDriverId(1000 + seq),
     cargoReleased: true,
     hourlyRate: 850,
     gate: data.gate,
@@ -683,7 +686,7 @@ app.get('/api/profile/avatar/:username', auth(...ALL_ROLES), (req, res) => {
   if (!u || !u.avatar) return res.status(404).json({ error: 'not_found' });
   const dir = fs.readdirSync(UPLOAD_DIR).find((f) => f.startsWith(u.avatar + '.'));
   if (!dir) return res.status(404).json({ error: 'not_found' });
-  res.setHeader('Cache-Control', 'private, max-age=300');
+  res.setHeader('Cache-Control', 'no-store');
   res.sendFile(path.join(UPLOAD_DIR, dir));
 });
 
@@ -967,25 +970,31 @@ app.delete('/api/attachments/:id', auth('guard', 'supervisor'), (req, res) => {
 });
 
 /* ---------------- waiting statement (staff) ---------------- */
-app.get('/api/trips/:ref/statement', auth(...ALL_ROLES), (req, res) => {
-  const b = store.findBooking(V.text(req.params.ref, { max: 20, pattern: /^BK-\d{4,6}$/ }));
-  if (!b) return res.status(404).json({ error: 'not_found', message: 'Booking not found' });
-  const ci = store.checkinFor(b.id);
-  if (!ci || !ci.permitAt) return res.status(409).json({ error: 'no_permit_yet', message: 'No permit yet, nothing to bill' });
-  res.json({
-    trip: publicTrip(b),
+function statementPayload(b, ci) {
+  return {
+    trip: { ref: b.ref, company: { ar: b.company.ar, en: b.company.en }, plate: b.plate, container: b.container, gate: b.gate },
     statement: {
       ...waiting(b, ci),
       graceMinutes: WAITING_GRACE_MIN,
       arrivalAt: ci.at,
       permitAt: ci.permitAt,
       permitNo: ci.permitNo,
-      reason: ci.reason,
-      decisionNote: ci.decisionNote,
-      decidedBy: ci.decidedBy,
       issuedAt: new Date().toISOString()
     }
-  });
+  };
+}
+
+function sendStatement(b, res) {
+  const ci = store.checkinFor(b.id);
+  if (!ci || !ci.permitAt) return res.status(409).json({ error: 'no_permit_yet', message: 'No permit yet, nothing to bill' });
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.json(statementPayload(b, ci));
+}
+
+app.get('/api/trips/:ref/statement', auth(...ALL_ROLES), (req, res) => {
+  const b = store.findBooking(V.text(req.params.ref, { max: 20, pattern: /^BK-\d{4,6}$/ }));
+  if (!b) return res.status(404).json({ error: 'not_found', message: 'Booking not found' });
+  return sendStatement(b, res);
 });
 
 /* ---------------- users and roles ----------------
@@ -1101,6 +1110,12 @@ app.post('/api/appointments/:id/window', auth('guard', 'supervisor', 'manager'),
 
 /* ---------------- public: driver pass, cargo status, QR ---------------- */
 const publicRead = limiter({ windowMs: 60_000, max: 120, name: 'public' });
+
+app.get('/api/public/statement/:token', publicRead, (req, res) => {
+  const b = bookingFromToken(V.text(req.params.token, { max: 400 }), 'statement');
+  if (!b) return res.status(404).json({ error: 'invalid_or_expired_link', message: 'This link is not valid or has expired' });
+  return sendStatement(b, res);
+});
 
 app.get('/api/public/trip/:token', publicRead, (req, res) => {
   const b = bookingFromToken(V.text(req.params.token, { max: 400 }));
@@ -1505,7 +1520,8 @@ app.get('*', (req, res, next) => {
 
   if (p === '/statement' || /^\/statement\/[^/]+$/.test(p)) {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-    return res.type('html').send(pageShell({ title: 'بيان انتظار — بوابة الميناء', description: 'بيان انتظار خاص بالوردية.', canonicalPath: p, base: publicBase(req) }));
+    res.setHeader('Cache-Control', 'no-store');
+    return res.type('html').send(pageShell({ title: 'بيان انتظار — بوابة الميناء', description: 'بيان انتظار خاص بالوردية.', canonicalPath: '/statement', base: publicBase(req) }));
   }
 
   if (APP_PATHS.has(p)) {
