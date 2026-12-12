@@ -5,11 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "node server/index.js",
-    "build": "vite build && vite build --config vite.ssr.config.ts && node scripts/stamp-sw.mjs",
+    "build": "npm run typecheck && vite build && vite build --config vite.ssr.config.ts && node scripts/stamp-sw.ts",
     "start": "node server/index.js",
     "build:client": "vite build",
     "build:ssr": "vite build --config vite.ssr.config.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json",
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
@@ -33,6 +33,6 @@
     "vite": "^5.4.2"
   },
   "engines": {
-    "node": ">=20.19"
+    "node": ">=22.18.0"
   }
 }

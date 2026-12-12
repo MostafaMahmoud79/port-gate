@@ -5,7 +5,7 @@
 // own account and books one of those slots for a truck; the booking it creates
 // is the same booking the guard checks in at the barrier, so the two sides can
 // never disagree about who is expected and when.
-import { normalizePlate } from './checks.js';
+import { normalizePlate } from './checks.ts';
 import { containerCheckDigit } from './seed.js';
 import { buildCustomsFile } from './customs.js';
 

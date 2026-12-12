@@ -3,7 +3,7 @@
 // Every number is derived from the same bookings and permits the rest of the
 // app works on, so a figure here can always be traced to a trip.
 import * as store from './store.js';
-import { waiting } from './checks.js';
+import { waiting } from './checks.ts';
 import {
   GATE_IDS, SLOT_CAPACITY, SLOT_MINUTES, OPEN_HOUR, CLOSE_HOUR,
   cairoDateKey, cairoParts

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluate, normalizePlate, suggestReason, waiting, WAITING_GRACE_MIN } from '../server/checks.js';
+import { evaluate, normalizePlate, suggestReason, waiting, WAITING_GRACE_MIN } from '../server/checks.ts';
 import { hashPassword, verifyPassword, signToken, verifyToken, sniffType, safeFilename } from '../server/security.js';
 import * as audit from '../server/audit.js';
 import { buildCustomsFile, standing, receiveDoc, releaseFile } from '../server/customs.js';
