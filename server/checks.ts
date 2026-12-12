@@ -59,7 +59,7 @@ export function evaluate(booking: CheckSubject, input: Measured, now = new Date(
   ];
 
   const failed = checks.filter((c) => !c.ok).map((c) => c.key);
-  return { checks, failed, verdict: failed.length === 0 ? 'ok' : 'mismatch' };
+  return { checks, failed, verdict: failed.length === 0 ? 'ok' as const : 'mismatch' as const };
 }
 
 export const REASONS = ['overweight', 'plate_mismatch', 'container_mismatch', 'driver_mismatch', 'outside_window', 'missing_doc'];

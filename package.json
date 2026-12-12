@@ -4,13 +4,14 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "node server/index.js",
-    "build": "npm run typecheck && vite build && vite build --config vite.ssr.config.ts && node scripts/stamp-sw.ts",
-    "start": "node server/index.js",
+    "dev": "node server/index.ts",
+    "build": "npm run typecheck && vite build && vite build --config vite.ssr.config.ts && node scripts/stamp-sw.ts && tsc -p tsconfig.server.json",
+    "start": "node dist-server/index.js",
     "build:client": "vite build",
     "build:ssr": "vite build --config vite.ssr.config.ts",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json && tsc -p tsconfig.worker.json",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.ts",
+    "check:typescript": "node scripts/check-typescript.ts"
   },
   "dependencies": {
     "compression": "^1.7.4",

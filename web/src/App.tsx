@@ -361,7 +361,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
 
         <main className="pg-main" id="main" tabIndex={-1}>
           <Suspense fallback={<ScreenFallback />}>
-            {visited.map((r) => (
+            {visited.filter((r) => routes.includes(r)).map((r) => (
               <ScreenActive.Provider key={r} value={shown === r}>
                 <div className="pg-screen" hidden={shown !== r}>{screen(r)}</div>
               </ScreenActive.Provider>

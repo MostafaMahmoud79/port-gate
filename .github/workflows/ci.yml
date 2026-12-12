@@ -18,6 +18,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Require TypeScript source
+        run: npm run check:typescript
+
       - name: Typecheck
         run: npm run typecheck
 

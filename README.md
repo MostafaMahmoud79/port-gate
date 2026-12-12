@@ -54,7 +54,7 @@ Dark theme, same screens:
 
 ```bash
 npm ci
-npm run build        # client bundle + server renderer
+npm run build        # client bundle, server renderer and compiled API
 npm start            # http://localhost:3000
 ```
 
@@ -98,7 +98,7 @@ The build produces two artefacts: the browser bundle in `dist/` and the server r
 The Express app runs as one serverless function, so the API, the server render and the per-route
 meta all work in production, not just locally:
 
-- `api/index.js` exports the Express app; `server/index.js` only calls `app.listen` when it is not on
+- `api/index.ts` points to the compiled Express app in `dist-server/`; the app only calls `app.listen` when it is not on
   Vercel.
 - `vercel.json` builds the client and the server bundle, serves `dist/` as static assets and rewrites
   the API plus every app route to the function. `includeFiles` ships `dist/` and `dist-ssr/` with the
@@ -376,7 +376,7 @@ enum BookingStatus { expected checked_in permitted exception rejected }
 ```
 
 Migration path: `npx prisma migrate dev --name init` from this schema, then `npx prisma db seed` with the
-same seed module (`server/seed.js`) rewritten to insert through Prisma. Environment:
+same seed module (`server/seed.ts`) rewritten to insert through Prisma. Environment:
 
 ```
 DATABASE_URL=postgresql://user:pass@host:5432/portgate?schema=public

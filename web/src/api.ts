@@ -56,7 +56,7 @@ export type Trip = {
   timeline: { at: string; key: string; reason?: string; by?: string; note?: string; permitNo?: string }[];
 };
 
-export type Statement = Waiting & {
+export type Statement = Pick<Waiting, 'minutes' | 'billableMinutes' | 'rate' | 'amount'> & {
   graceMinutes: number; arrivalAt: string; permitAt: string; permitNo: string;
   issuedAt: string;
 };

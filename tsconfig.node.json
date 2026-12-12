@@ -6,11 +6,12 @@
     "types": ["node"],
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "strict": true,
+    "allowJs": false,
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true
   },
-  "include": ["server/**/*.ts", "scripts/**/*.ts", "test/**/*.ts", "api/**/*.ts"]
+  "include": ["server/**/*.ts", "scripts/**/*.ts", "test/**/*.ts", "api/**/*.ts", "vite*.config.ts"]
 }

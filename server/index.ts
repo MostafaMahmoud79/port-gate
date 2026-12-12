@@ -1,4 +1,5 @@
-import express from 'express';
+import express, { type Request, type RequestHandler, type Response, type NextFunction } from 'express';
+import type { Booking, Checkin, Localized, Role, Status, Attachment } from './domain.ts';
 import multer from 'multer';
 import compression from 'compression';
 import fs from 'node:fs';
@@ -23,8 +24,15 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Server renderer for the first paint, built by vite.ssr.config.ts. If the
 // build is missing the app falls back to the client-only shell.
-let ssr = null;
-try { ssr = await import('../dist-ssr/entry-server.js'); } catch { ssr = null; }
+type BootData = { lang: 'ar' | 'en'; route: 'login'; user: null; pending: 0 };
+let renderShell: ((boot: BootData) => string) | undefined;
+try {
+  const mod: unknown = await import('../dist-ssr/entry-server.js');
+  if (mod && typeof mod === 'object' && 'render' in mod && typeof mod.render === 'function') {
+    const render = mod.render;
+    renderShell = (boot) => { const html: unknown = render(boot); return typeof html === 'string' ? html : ''; };
+  }
+} catch { /* client renders routes when the server bundle is unavailable */ }
 
 import * as notify from './notify.ts';
 
@@ -53,12 +61,15 @@ const TOKEN_TTL_SECONDS = 14 * 24 * 3600;
 /* ---------------- users: scrypt hashes, demo passwords from env ---------------- */
 const NOTIFY_KINDS = ['exception_raised', 'exception_decided', 'permit_issued', 'customs_released', 'grace_passed', 'window_missed'];
 
-const USERS = [
+type SeedUser = {username: string; role: Role; name: Localized; phone: string; company?: Localized};
+type User = Omit<SeedUser, 'company'> & {lang: 'ar' | 'en'; avatar: string | null; company: Localized | null; shift: string | null; gate: string | null; graceMinutes: number | null; hourlyRate: number | null; notify: Record<string, boolean>; passwordHash: string};
+const USER_SEEDS: SeedUser[] = [
   { username: 'guard@portgate.demo', role: 'guard', name: { ar: 'أمن البوابة', en: 'Gate guard' }, phone: '01000000000' },
   { username: 'supervisor@portgate.demo', role: 'supervisor', name: { ar: 'مشرف الوردية', en: 'Shift supervisor' }, phone: '01000000000' },
   { username: 'manager@portgate.demo', role: 'manager', name: { ar: 'مدير التشغيل', en: 'Operations manager' }, phone: '01000000000' },
   { username: 'carrier@portgate.demo', role: 'carrier', name: { ar: 'مكتب الناقل التجريبي', en: 'Demo carrier desk' }, phone: '01000000000', company: DEMO_CARRIER }
-].map((u) => ({
+];
+const USERS: User[] = USER_SEEDS.map((u) => ({
   ...u,
   lang: 'ar',
   avatar: null,
@@ -71,8 +82,8 @@ const USERS = [
   passwordHash: hashPassword(process.env['PG_' + u.role.toUpperCase() + '_PASSWORD'] || 'gate2026')
 }));
 
-const findUser = (email) => USERS.find((u) => u.username === String(email || '').trim().toLowerCase());
-const publicProfile = (u) => ({
+const findUser = (email: unknown) => USERS.find((u) => u.username === String(email || '').trim().toLowerCase());
+const publicProfile = (u: User) => ({
   username: u.username,
   email: u.username,
   role: u.role,
@@ -88,8 +99,9 @@ const publicProfile = (u) => ({
   notify: u.notify
 });
 
+const LOGIN_DUMMY_HASH = hashPassword(crypto.randomBytes(24).toString('hex'));
 const API_KEY = process.env.PG_API_KEY || 'pg_demo_key_2026';
-const API_CLIENTS = { [API_KEY]: 'demo-office' };
+const API_CLIENTS: Record<string, string> = { [API_KEY]: 'demo-office' };
 
 /* ---------------- sessions ---------------- */
 const SESSION_TTL_SECONDS = 8 * 3600;
@@ -98,7 +110,7 @@ const SESSION_TTL_SECONDS = 8 * 3600;
    cold start, a second instance or a serverless invocation all read the same
    session without a shared store. Signing and expiry are checked on every
    request by verifyToken. */
-function createSession(user) {
+function createSession(user: User) {
   return signToken(
     { u: user.username, r: user.role, n: user.name, k: 'session' },
     TOKEN_SECRET,
@@ -106,7 +118,7 @@ function createSession(user) {
   );
 }
 
-function sessionCookie(req, id, maxAgeSeconds) {
+function sessionCookie(req: Request, id: string, maxAgeSeconds: number) {
   const https = req.secure || String(req.headers['x-forwarded-proto'] || '').split(',')[0] === 'https';
   return [
     'pg_session=' + id,
@@ -119,7 +131,7 @@ function sessionCookie(req, id, maxAgeSeconds) {
 }
 
 function parseCookies(header = '') {
-  const out = {};
+  const out: Record<string, string> = Object.create(null);
   for (const part of header.split(';')) {
     const i = part.indexOf('=');
     if (i > 0) out[part.slice(0, i).trim()] = part.slice(i + 1).trim();
@@ -127,11 +139,11 @@ function parseCookies(header = '') {
   return out;
 }
 
-function currentSession(req) {
+function currentSession(req: Request) {
   const token = parseCookies(req.headers.cookie || '').pg_session;
   if (!token) return null;
   const body = verifyToken(token, TOKEN_SECRET);
-  if (!body || body.k !== 'session' || !body.u) return null;
+  if (!body || body.k !== 'session' || typeof body.u !== 'string') return null;
   const user = findUser(body.u);
   if (!user) return null;
   return { username: user.username, role: user.role, name: user.name };
@@ -139,26 +151,33 @@ function currentSession(req) {
 
 /* Every endpoint below names the roles allowed to call it. The UI only hides
    buttons; this is the check that actually enforces the role. */
-function auth(...roles) {
+type Session = NonNullable<ReturnType<typeof currentSession>>;
+const authenticated = new WeakMap<Request, Session>();
+function actor(req: Request): Session {
+  const result = authenticated.get(req);
+  if (!result) throw new Error('Authenticated handler missing session');
+  return result;
+}
+function auth(...roles: Role[]): RequestHandler {
   return (req, res, next) => {
     const session = currentSession(req);
     if (!session) return res.status(401).json({ error: 'unauthorized', message: 'Sign in first' });
     if (roles.length && !roles.includes(session.role)) {
       return res.status(403).json({ error: 'forbidden', message: 'Role ' + session.role + ' cannot do this' });
     }
-    req.user = session;
+    authenticated.set(req, session);
     next();
   };
 }
-const ALL_ROLES = ['guard', 'supervisor', 'manager'];
+const ALL_ROLES: Role[] = ['guard', 'supervisor', 'manager'];
 // A carrier is not a staff role: it may only see its own bookings and the slot
 // grid, never the gate board, the registry or another company's trips.
-const ANY_ROLE = [...ALL_ROLES, 'carrier'];
+const ANY_ROLE: Role[] = [...ALL_ROLES, 'carrier'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 
 /* ---------------- trip tokens for public links ---------------- */
-const tokenCache = new Map();
-function tripToken(ref) {
+const tokenCache = new Map<string, { token: string; expiresAt: number }>();
+function tripToken(ref: string) {
   const now = Date.now();
   const hit = tokenCache.get(ref);
   if (hit && hit.expiresAt - now > 24 * 3600 * 1000) return hit.token;
@@ -166,20 +185,20 @@ function tripToken(ref) {
   tokenCache.set(ref, { token, expiresAt: now + TOKEN_TTL_SECONDS * 1000 });
   return token;
 }
-function queueToken(company) {
+function queueToken(company: string) {
   return signToken({ c: company, k: 'queue' }, TOKEN_SECRET, 7 * 24 * 3600);
 }
-function companyFromQueueToken(token) {
+function companyFromQueueToken(token: unknown) {
   const body = verifyToken(token, TOKEN_SECRET);
   if (!body || body.k !== 'queue' || typeof body.c !== 'string') return null;
   return body.c;
 }
-function bookingFromToken(token, purpose = 'trip') {
+function bookingFromToken(token: unknown, purpose = 'trip') {
   const body = verifyToken(token, TOKEN_SECRET);
   if (!body || body.k !== purpose || typeof body.r !== 'string') return null;
   return store.findBooking(body.r);
 }
-function publicBase(req) {
+function publicBase(req: Request) {
   return process.env.PG_PUBLIC_URL || (req.protocol + '://' + req.get('host'));
 }
 
@@ -194,11 +213,12 @@ const upload = multer({
 });
 
 /* ---------------- serializers ---------------- */
-const publicCheckin = (c) => ({ ...c });
+const publicCheckin = (c: Checkin | null) => c ? { ...c } : null;
+type Timeline = { at: string | null; key: string; reason?: string; permitNo?: string; by?: string | null; note?: string | null };
 
-const publicTrip = (b) => {
+const publicTrip = (b: Booking) => {
   const ci = store.checkinFor(b.id);
-  const timeline = [{ at: b.createdAt, key: 'booked' }];
+  const timeline: Timeline[] = [{ at: b.createdAt, key: 'booked' }];
   if (ci) {
     timeline.push({ at: ci.at, key: 'arrived' });
     if (ci.reason) timeline.push({ at: ci.at, key: 'exception', reason: ci.reason });
@@ -206,7 +226,7 @@ const publicTrip = (b) => {
     if (ci.decision === 'rejected') timeline.push({ at: ci.decidedAt, key: 'rejected' });
     if (ci.permitNo) timeline.push({ at: ci.permitAt, key: 'permitted', permitNo: ci.permitNo });
   }
-  timeline.sort((x, y) => new Date(x.at) - new Date(y.at));
+  timeline.sort((x, y) => (Date.parse(x.at ?? '') - Date.parse(y.at ?? '')));
   return {
     ref: b.ref,
     plate: b.plate,
@@ -227,9 +247,9 @@ const publicTrip = (b) => {
   };
 };
 
-const tripTimeline = (b) => {
+const tripTimeline = (b: Booking) => {
   const ci = store.checkinFor(b.id);
-  const rows = [{ at: b.createdAt, key: 'booked' }];
+  const rows: Timeline[] = [{ at: b.createdAt, key: 'booked' }];
   if (ci) {
     rows.push({ at: ci.at, key: 'arrived' });
     if (ci.reason) rows.push({ at: ci.at, key: 'exception', reason: ci.reason });
@@ -237,10 +257,12 @@ const tripTimeline = (b) => {
     if (ci.decision === 'rejected') rows.push({ at: ci.decidedAt, key: 'rejected', by: ci.decidedBy, note: ci.decisionNote });
     if (ci.permitNo) rows.push({ at: ci.permitAt, key: 'permitted', permitNo: ci.permitNo });
   }
-  return rows.sort((x, y) => new Date(x.at) - new Date(y.at));
+  return rows.sort((x, y) => (Date.parse(x.at ?? '') - Date.parse(y.at ?? '')));
 };
 
-const serializeBooking = (b) => {
+const serializeBooking = (input: Booking | null) => {
+  if (!input) throw new Error('Booking went missing');
+  const b = input;
   const { searchKey, ...rest } = b;
   const ci = store.checkinFor(b.id);
   return {
@@ -273,18 +295,18 @@ const loginLimit = limiter({
   windowMs: 5 * 60_000,
   max: 5,
   name: 'login',
-  by: (req) => req.ip + ':' + String(req.body?.email || req.body?.username || '').toLowerCase()
+  by: (req) => req.ip + ':' + String(prop(req.body, 'email') || prop(req.body, 'username') || '').toLowerCase()
 });
 
 app.post('/api/auth/login', loginLimit, (req, res) => {
-  const email = V.text(req.body?.email ?? req.body?.username, { max: 120 });
-  const password = V.text(req.body?.password, { max: 200, min: 1 });
+  const email = V.text(prop(req.body, 'email') ?? prop(req.body, 'username'), { max: 120 });
+  const password = V.text(prop(req.body, 'password'), { max: 200, min: 1 });
   if (email === null) return bad(res, 'invalid_email', 'Enter a valid email address');
   if (!password) return bad(res, 'invalid_password', 'Enter your password');
   const normalized = String(email).trim().toLowerCase();
   if (!EMAIL_RE.test(normalized)) return bad(res, 'invalid_email', 'Enter a valid email address');
   const user = findUser(normalized);
-  const ok = user ? verifyPassword(password, user.passwordHash) : verifyPassword(password, USERS[0].passwordHash) && false;
+  const ok = user ? verifyPassword(password, user.passwordHash) : verifyPassword(password, LOGIN_DUMMY_HASH) && false;
   if (!user || !ok) {
     audit.append({ actor: normalized, action: 'login_failed', subject: normalized, detail: { ip: req.ip } });
     return res.status(401).json({ error: 'invalid_credentials', message: 'Wrong email or password' });
@@ -363,33 +385,37 @@ app.get('/api/bookings/:id', auth(...ALL_ROLES), (req, res) => {
 // on the server, so a hand-built request gets the same answers as a file.
 const MAX_IMPORT_ROWS = 500;
 
-function readImport(body) {
-  const rawHeaders = body?.headers;
-  const rawRows = body?.rows;
-  if (!Array.isArray(rawHeaders) || !Array.isArray(rawRows)) return { error: 'invalid_file' };
-  const cell = (v) => (v == null || typeof v === 'object' ? '' : String(v).slice(0, 120));
+function prop(value: unknown, key: string): unknown {
+  return value && typeof value === 'object' ? Object.getOwnPropertyDescriptor(value, key)?.value : undefined;
+}
+function readImport(body: unknown) {
+  const rawHeaders = prop(body, 'headers');
+  const rawRows = prop(body, 'rows');
+  if (!Array.isArray(rawHeaders) || !Array.isArray(rawRows)) return { error: 'invalid_file' } as const;
+  const cell = (v: unknown) => (v == null || typeof v === 'object' ? '' : String(v).slice(0, 120));
   return {
     headers: rawHeaders.slice(0, 40).map(cell),
-    rows: rawRows.slice(0, MAX_IMPORT_ROWS).map((r) => (Array.isArray(r) ? r.slice(0, 40).map(cell) : []))
+    rows: rawRows.slice(0, MAX_IMPORT_ROWS).map((r: unknown) => (Array.isArray(r) ? r.slice(0, 40).map(cell) : []))
   };
 }
 
-function runImport(parsed) {
+function runImport(parsed: { headers: string[]; rows: string[][] }) {
   const map = mapColumns(parsed.headers);
-  if (!parsed.headers.some((h) => h.trim())) return { error: 'no_columns' };
+  if (!parsed.headers.some((h) => h.trim())) return { error: 'no_columns' } as const;
   const filled = parsed.rows.filter((r) => r.some((c) => String(c).trim()));
-  if (!filled.length) return { error: 'empty_file' };
-  if (map.missing.length) return { error: 'missing_columns', missing: map.missing, unknown: map.unknown };
+  if (!filled.length) return { error: 'empty_file' } as const;
+  if (map.missing.length) return { error: 'missing_columns', missing: map.missing, unknown: map.unknown } as const;
   const existing = store.get().bookings;
   const results = validateRows(filled, map.columns, {
     existingRefs: existing.map((b) => b.ref),
     existingPlates: existing.map((b) => b.plate),
     now: new Date()
   });
-  return { map, results };
+  return { map, results } as const;
 }
 
-const publicImportRow = (r) => ({
+type ImportRow = ReturnType<typeof validateRows>[number];
+const publicImportRow = (r: ImportRow) => ({
   rowNo: r.rowNo,
   status: r.status,
   errors: r.errors,
@@ -401,14 +427,15 @@ app.post('/api/bookings/import/preview', auth('supervisor', 'manager'), (req, re
   const parsed = readImport(req.body);
   if (parsed.error) return bad(res, parsed.error, 'The file content is not a readable sheet');
   const run = runImport(parsed);
-  if (run.error) return res.status(400).json({ error: run.error, missing: run.missing || [], unknown: run.unknown || [] });
+  if ('error' in run && run.error) return res.status(400).json({ error: run.error, missing: run.missing || [], unknown: run.unknown || [] });
   const summary = run.results.reduce((acc, r) => { acc[r.status] += 1; return acc; }, { ok: 0, warn: 0, error: 0 });
   res.json({ ok: true, unknown: run.map.unknown, columns: run.map.columns, summary, rows: run.results.map(publicImportRow) });
 });
 
-function bookingFromImport(data, now, seq) {
-  const arrival = new Date(data.arrival);
-  const booking = {
+function bookingFromImport(data: ImportRow['data'], now: Date, seq: number) {
+  if (!data.arrival || data.weightKg === null) throw new Error('Imported booking lacks validated arrival or weight');
+  const arrival = data.arrival;
+  const booking: Booking = {
     id: 'bk-' + crypto.randomBytes(4).toString('hex'),
     ref: data.ref,
     plate: data.plate,
@@ -451,13 +478,13 @@ app.post('/api/bookings/import/commit', auth('supervisor', 'manager'), (req, res
   const parsed = readImport(req.body);
   if (parsed.error) return bad(res, parsed.error, 'The file content is not a readable sheet');
   const run = runImport(parsed);
-  if (run.error) return res.status(400).json({ error: run.error, missing: run.missing || [], unknown: run.unknown || [] });
+  if ('error' in run && run.error) return res.status(400).json({ error: run.error, missing: run.missing || [], unknown: run.unknown || [] });
   const now = new Date();
   const accepted = run.results.filter((r) => r.status !== 'error');
   const created = accepted.map((r, i) => store.addBooking(bookingFromImport(r.data, now, i + 1)));
   if (created.length) {
     audit.append({
-      actor: req.user.username,
+      actor: actor(req).username,
       action: 'bookings_imported',
       subject: created.map((b) => b.ref).join(', '),
       detail: { count: created.length, skipped: run.results.length - created.length }
@@ -467,12 +494,12 @@ app.post('/api/bookings/import/commit', auth('supervisor', 'manager'), (req, res
 });
 
 /* ---------------- check-in ---------------- */
-function readMeasured(body) {
-  const plate = V.text(body?.plate ?? '', { max: 24 });
-  const container = V.text(body?.container ?? '', { max: 24 });
-  const sealNo = V.text(body?.sealNo ?? '', { max: 40 });
-  const driverId = V.text(latinDigits(body?.driverId ?? ''), { max: 24 });
-  const rawWeight = body?.weightKg;
+function readMeasured(body: unknown) {
+  const plate = V.text(prop(body, 'plate') ?? '', { max: 24 });
+  const container = V.text(prop(body, 'container') ?? '', { max: 24 });
+  const sealNo = V.text(prop(body, 'sealNo') ?? '', { max: 40 });
+  const driverId = V.text(latinDigits(prop(body, 'driverId') ?? ''), { max: 24 });
+  const rawWeight = prop(body, 'weightKg');
   const weightKg = rawWeight === '' || rawWeight == null ? null : V.num(rawWeight, { min: 1, max: 200000 });
   if (plate === null || container === null || driverId === null || sealNo === null) return null;
   if (rawWeight !== '' && rawWeight != null && weightKg === null) return null;
@@ -515,9 +542,9 @@ app.post('/api/bookings/:id/checkin', auth('guard'), (req, res) => {
     decision: null,
     decisionNote: null,
     decidedAt: null,
-    raisedBy: req.user.username,
+    raisedBy: actor(req).username,
     raisedAt: now.toISOString(),
-    by: req.user.username
+    by: actor(req).username
   });
   store.updateBooking(b.id, { status: 'checked_in' });
   res.json({ checkin: publicCheckin(ci), ...result });
@@ -529,25 +556,27 @@ app.post('/api/checkins/:id/permit', auth('guard'), (req, res) => {
   if (ci.verdict !== 'ok') return res.status(409).json({ error: 'mismatch_open', message: 'An open mismatch blocks the permit' });
   if (ci.permitNo) return res.status(409).json({ error: 'already_permitted', message: 'A permit was already issued' });
   const b = store.findBooking(ci.bookingId);
+  if (!b) return res.status(404).json({ error: 'not_found', message: 'Trip not found' });
   const now = new Date();
   const permitNo = store.nextPermitNo(b.ref);
-  store.updateCheckin(ci.id, { permitNo, permitAt: now.toISOString(), decision: 'auto', decidedAt: now.toISOString(), decidedBy: req.user.username });
+  store.updateCheckin(ci.id, { permitNo, permitAt: now.toISOString(), decision: 'auto', decidedAt: now.toISOString(), decidedBy: actor(req).username });
   store.updateBooking(b.id, { status: 'permitted' });
-  audit.append({ actor: req.user.username, action: 'permit_issued', subject: b.ref, detail: { permitNo, automatic: true } });
+  audit.append({ actor: actor(req).username, action: 'permit_issued', subject: b.ref, detail: { permitNo, automatic: true } });
   const fresh = store.findBooking(b.id);
-  res.json({ checkin: publicCheckin(store.findCheckin(ci.id)), booking: serializeBooking(fresh), waiting: waiting(fresh, store.findCheckin(ci.id)) });
+  res.json({ checkin: publicCheckin(store.findCheckin(ci.id)), booking: serializeBooking(fresh), waiting: waiting(b, store.findCheckin(ci.id)) });
 });
 
 app.post('/api/checkins/:id/escalate', auth('guard'), (req, res) => {
   const ci = store.findCheckin(V.text(req.params.id, { max: 40 }));
   if (!ci) return res.status(404).json({ error: 'not_found', message: 'Check-in not found' });
   if (ci.permitNo) return res.status(409).json({ error: 'already_permitted', message: 'A permit was already issued' });
-  const reason = V.oneOf(req.body?.reason, REASONS);
+  const reason = V.oneOf(prop(req.body, 'reason'), REASONS);
   if (!reason) return bad(res, 'invalid_reason', 'Reason must be one of the listed exception reasons');
   store.updateCheckin(ci.id, { reason, verdict: ci.verdict === 'ok' ? 'mismatch' : ci.verdict });
   store.updateBooking(ci.bookingId, { status: 'exception' });
   const b = store.findBooking(ci.bookingId);
-  audit.append({ actor: req.user.username, action: 'exception_raised', subject: b.ref, detail: { reason } });
+  if (!b) return res.status(404).json({ error: 'not_found', message: 'Trip not found' });
+  audit.append({ actor: actor(req).username, action: 'exception_raised', subject: b.ref, detail: { reason } });
   res.json({ checkin: publicCheckin(ci) });
 });
 
@@ -563,9 +592,9 @@ app.post('/api/exceptions/:bookingId/decision', auth('supervisor'), (req, res) =
   const b = store.findBooking(V.text(req.params.bookingId, { max: 40 }));
   if (!b) return res.status(404).json({ error: 'not_found', message: 'Booking not found' });
   if (b.status !== 'exception') return res.status(409).json({ error: 'not_pending', message: 'This trip is not waiting for a decision' });
-  const decision = V.oneOf(req.body?.decision, ['approve', 'reject']);
+  const decision = V.oneOf(prop(req.body, 'decision'), ['approve', 'reject']);
   if (!decision) return bad(res, 'invalid_decision', 'Decision must be approve or reject');
-  const rawNote = String(req.body?.note ?? '');
+  const rawNote = String(prop(req.body, 'note') ?? '');
   if (rawNote.length > 300) return bad(res, 'note_too_long', 'Keep the note under 300 characters', { field: 'note', max: 300 });
   const note = V.text(rawNote, { max: 300 }) ?? '';
   if (decision === 'reject' && !note) return bad(res, 'note_required', 'A reason is required to reject', { field: 'note' });
@@ -576,16 +605,16 @@ app.post('/api/exceptions/:bookingId/decision', auth('supervisor'), (req, res) =
     const permitNo = store.nextPermitNo(b.ref);
     store.updateCheckin(ci.id, {
       permitNo, permitAt: now.toISOString(), decision: 'approved',
-      decisionNote: note, decidedAt: now.toISOString(), decidedBy: req.user.username
+      decisionNote: note, decidedAt: now.toISOString(), decidedBy: actor(req).username
     });
     store.updateBooking(b.id, { status: 'permitted' });
-    audit.append({ actor: req.user.username, action: 'exception_approved', subject: b.ref, detail: { note, permitNo, reason: ci.reason } });
+    audit.append({ actor: actor(req).username, action: 'exception_approved', subject: b.ref, detail: { note, permitNo, reason: ci.reason } });
   } else {
     store.updateCheckin(ci.id, {
-      decision: 'rejected', decisionNote: note, decidedAt: now.toISOString(), decidedBy: req.user.username
+      decision: 'rejected', decisionNote: note, decidedAt: now.toISOString(), decidedBy: actor(req).username
     });
     store.updateBooking(b.id, { status: 'rejected' });
-    audit.append({ actor: req.user.username, action: 'exception_rejected', subject: b.ref, detail: { note, reason: ci.reason } });
+    audit.append({ actor: actor(req).username, action: 'exception_rejected', subject: b.ref, detail: { note, reason: ci.reason } });
   }
   res.json({ booking: serializeBooking(store.findBooking(b.id)) });
 });
@@ -609,7 +638,7 @@ app.get('/api/registry', auth(...ALL_ROLES), (req, res) => {
     };
     row.visits += 1;
     if (b.status === 'exception' || b.status === 'rejected') row.exceptions += 1;
-    const at = b.arrivalExpected || b.createdAt || null;
+    const at = b.expectedArrival || b.createdAt || null;
     if (at && (!row.lastAt || new Date(at) > new Date(row.lastAt))) {
       row.lastAt = at;
       row.lastStatus = b.status;
@@ -634,63 +663,75 @@ app.get('/api/audit', auth('supervisor', 'manager'), (req, res) => {
 
 /* ---------------- profile and settings ---------------- */
 app.get('/api/profile', auth(...ANY_ROLE), (req, res) => {
-  const u = findUser(req.user.username);
+  const u = findUser(actor(req).username);
   if (!u) return res.status(404).json({ error: 'not_found' });
   res.setHeader('Cache-Control', 'no-store');
   res.json({ profile: publicProfile(u) });
 });
 
 app.put('/api/profile', auth(...ANY_ROLE), (req, res) => {
-  const u = findUser(req.user.username);
-  const body = req.body || {};
-  const patch = {};
-
-  if (body.name !== undefined) {
-    const ar = V.text(body.name.ar, { max: 60, min: 2 });
-    const en = V.text(body.name.en, { max: 60, min: 2 });
+  const u = findUser(actor(req).username);
+  if (!u) return res.status(404).json({ error: 'not_found' });
+  const body: unknown = req.body;
+  const patch: Partial<User> = {};
+  const name = prop(body, 'name');
+  if (name !== undefined) {
+    const arRaw = prop(name, 'ar');
+    const enRaw = prop(name, 'en');
+    const ar = V.text(arRaw, { max: 60, min: 2 });
+    const en = V.text(enRaw, { max: 60, min: 2 });
     if (!ar || !en) {
-      const tooLong = [body.name.ar, body.name.en].some((v) => typeof v === 'string' && v.trim().length > 60);
+      const tooLong = [arRaw, enRaw].some((v) => typeof v === 'string' && v.trim().length > 60);
       return bad(res, tooLong ? 'name_too_long' : 'invalid_name',
         tooLong ? 'Keep each name under 60 characters' : 'Name is required in both languages',
         { field: 'name', max: 60 });
     }
     patch.name = { ar, en };
   }
-  if (body.phone !== undefined) {
-    const phone = String(body.phone).trim();
-    if (!/^\+?[0-9]{8,15}$/.test(phone)) return bad(res, 'invalid_phone', 'Phone must be 8 to 15 digits');
+  const phoneRaw = prop(body, 'phone');
+  if (phoneRaw !== undefined) {
+    const phone = V.text(phoneRaw, { pattern: /^\+?[0-9]{8,15}$/ });
+    if (!phone) return bad(res, 'invalid_phone', 'Phone must be 8 to 15 digits');
     patch.phone = phone;
   }
-  if (body.lang !== undefined) {
-    if (!['ar', 'en'].includes(body.lang)) return bad(res, 'invalid_lang', 'Language must be ar or en');
-    patch.lang = body.lang;
+  const lang = prop(body, 'lang');
+  if (lang !== undefined) {
+    if (lang !== 'ar' && lang !== 'en') return bad(res, 'invalid_lang', 'Language must be ar or en');
+    patch.lang = lang;
   }
-  if (body.shift !== undefined && u.role === 'guard') {
-    if (!['morning', 'evening', 'night'].includes(body.shift)) return bad(res, 'invalid_shift', 'Unknown shift');
-    patch.shift = body.shift;
+  const shift = prop(body, 'shift');
+  if (shift !== undefined && u.role === 'guard') {
+    if (shift !== 'morning' && shift !== 'evening' && shift !== 'night') return bad(res, 'invalid_shift', 'Unknown shift');
+    patch.shift = shift;
   }
-  if (body.gate !== undefined && u.role === 'guard') {
-    if (!GATES.includes(body.gate)) return bad(res, 'invalid_gate', 'Unknown gate');
-    patch.gate = body.gate;
+  const gate = prop(body, 'gate');
+  if (gate !== undefined && u.role === 'guard') {
+    const value = V.oneOf(gate, GATES);
+    if (!value) return bad(res, 'invalid_gate', 'Unknown gate');
+    patch.gate = value;
   }
-  if (body.graceMinutes !== undefined && u.role === 'manager') {
-    const n = Number(body.graceMinutes);
-    if (!Number.isInteger(n) || n < 0 || n > 240) return bad(res, 'invalid_grace', 'Grace must be 0 to 240 minutes');
+  const grace = prop(body, 'graceMinutes');
+  if (grace !== undefined && u.role === 'manager') {
+    const n = V.int(grace, { min: 0, max: 240 });
+    if (n === null) return bad(res, 'invalid_grace', 'Grace must be 0 to 240 minutes');
     patch.graceMinutes = n;
   }
-  if (body.hourlyRate !== undefined && u.role === 'manager') {
-    const n = Number(body.hourlyRate);
-    // A rate of zero silently turns the waiting charge off, which is the one
-    // number this product exists to bill, so it is refused with a sentence.
-    if (!Number.isFinite(n) || n < 1 || n > 100000) {
-      return bad(res, 'invalid_rate', 'Hourly rate must be between 1 and 100,000 EGP', { field: 'hourlyRate', min: 1, max: 100000 });
-    }
+  const rate = prop(body, 'hourlyRate');
+  if (rate !== undefined && u.role === 'manager') {
+    const n = V.num(rate, { min: 1, max: 100000 });
+    if (n === null) return bad(res, 'invalid_rate', 'Hourly rate must be between 1 and 100,000 EGP', { field: 'hourlyRate', min: 1, max: 100000 });
     patch.hourlyRate = Math.round(n * 100) / 100;
   }
-  if (body.notify !== undefined) {
-    if (typeof body.notify !== 'object' || body.notify === null) return bad(res, 'invalid_notify', 'Notification settings must be an object');
+  const preferences = prop(body, 'notify');
+  if (preferences !== undefined) {
+    if (typeof preferences !== 'object' || preferences === null || Array.isArray(preferences)) return bad(res, 'invalid_notify', 'Notification settings must be an object');
     const next = { ...u.notify };
-    for (const key of NOTIFY_KINDS) if (key in body.notify) next[key] = Boolean(body.notify[key]);
+    for (const key of NOTIFY_KINDS) {
+      const value = prop(preferences, key);
+      if (value === undefined) continue;
+      if (typeof value !== 'boolean') return bad(res, 'invalid_notify', 'Notification settings must be true or false');
+      next[key] = value;
+    }
     patch.notify = next;
   }
 
@@ -700,9 +741,10 @@ app.put('/api/profile', auth(...ANY_ROLE), (req, res) => {
 });
 
 app.post('/api/profile/password', auth(...ANY_ROLE), (req, res) => {
-  const u = findUser(req.user.username);
-  const current = String(req.body?.current || '');
-  const next = String(req.body?.next || '');
+  const u = findUser(actor(req).username);
+  if (!u) return res.status(404).json({ error: 'not_found' });
+  const current = V.text(prop(req.body, 'current'), { min: 1, max: 200 }) ?? '';
+  const next = V.text(prop(req.body, 'next'), { min: 1, max: 200 }) ?? '';
   if (!verifyPassword(current, u.passwordHash)) return bad(res, 'wrong_password', 'The current password is not correct');
   if (next.length < 8) return bad(res, 'weak_password', 'The new password must be at least 8 characters');
   if (next === current) return bad(res, 'same_password', 'Choose a different password');
@@ -712,7 +754,8 @@ app.post('/api/profile/password', auth(...ANY_ROLE), (req, res) => {
 });
 
 app.post('/api/profile/avatar', auth(...ANY_ROLE), upload.single('file'), (req, res) => {
-  const u = findUser(req.user.username);
+  const u = findUser(actor(req).username);
+  if (!u) return res.status(404).json({ error: 'not_found' });
   if (!req.file) return bad(res, 'no_file', 'Attach an image');
   const kind = sniffType(req.file.buffer);
   if (!kind || !kind.startsWith('image/')) return bad(res, 'invalid_type', 'The picture must be a PNG, JPEG or WebP image');
@@ -735,20 +778,20 @@ app.get('/api/profile/avatar/:username', auth(...ANY_ROLE), (req, res) => {
 
 /* ---------------- notifications ---------------- */
 app.get('/api/notifications', auth(...ALL_ROLES), (req, res) => {
-  const s = currentSession(req);
+  const s = actor(req);
   res.setHeader('Cache-Control', 'no-store');
   const me = findUser(s.username);
   res.json(notify.listFor(s.username, s.role, me ? me.notify : null));
 });
 
 app.post('/api/notifications/read-all', auth(...ALL_ROLES), (req, res) => {
-  const s = currentSession(req);
+  const s = actor(req);
   res.json({ marked: notify.markAll(s.username, s.role) });
 });
 
 app.post('/api/notifications/:id/read', auth(...ALL_ROLES), (req, res) => {
-  const s = currentSession(req);
-  if (!notify.markRead(s.username, req.params.id)) return res.status(404).json({ error: 'not_found' });
+  const s = actor(req);
+  if (!notify.markRead(s.username, req.params.id ?? '')) return res.status(404).json({ error: 'not_found' });
   res.json({ ok: true });
 });
 
@@ -759,7 +802,7 @@ app.get('/api/bookings/:id/timeline', auth(...ALL_ROLES), (req, res) => {
   const entries = audit
     .list(500)
     .filter((e) => e.subject === b.ref)
-    .sort((x, y) => new Date(y.at) - new Date(x.at))
+    .sort((x, y) => (Date.parse(y.at ?? '') - Date.parse(x.at ?? '')))
     .map((e) => ({ at: e.at, actor: e.actor, action: e.action, detail: e.detail }));
   res.setHeader('Cache-Control', 'no-store');
   res.json({ entries });
@@ -770,9 +813,9 @@ function shiftNumbers() {
   const { bookings, checkins } = store.get();
   const permitted = bookings.filter((b) => b.status === 'permitted');
   const withPermit = checkins.filter((c) => c.permitNo && c.permitAt);
-  const permitMinutes = withPermit.map((c) => (new Date(c.permitAt) - new Date(c.at)) / 60000).filter((n) => n >= 0);
-  const avg = (arr) => (arr.length ? Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10 : 0);
-  const reasonCounts = {};
+  const permitMinutes = withPermit.map((c) => ((Date.parse(c.permitAt ?? '') - Date.parse(c.at ?? ''))) / 60000).filter((n) => n >= 0);
+  const avg = (arr: number[]) => (arr.length ? Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10 : 0);
+  const reasonCounts: Record<string, number> = {};
   for (const c of checkins) if (c.reason) reasonCounts[c.reason] = (reasonCounts[c.reason] || 0) + 1;
   const reasonRows = Object.entries(reasonCounts)
     .map(([reason, count]) => ({ reason, count }))
@@ -782,8 +825,8 @@ function shiftNumbers() {
 
 // Hour buckets are Cairo hours: the server runs in UTC, so getHours() would be
 // three hours off in summer and two in winter.
-const cairoHour = (iso) => {
-  const d = new Date(iso);
+const cairoHour = (iso: string | null) => {
+  const d = new Date(iso ?? '');
   if (Number.isNaN(d.getTime())) return 0;
   return Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Africa/Cairo' }).format(d));
 };
@@ -817,15 +860,15 @@ function dashboardPayload() {
   const arrivalMinutes = withPermit
     .map((c) => {
       const b = store.findBooking(c.bookingId);
-      return b ? (new Date(c.permitAt) - new Date(b.expectedArrival)) / 60000 : null;
+      return b ? ((Date.parse(c.permitAt ?? '') - Date.parse(b.expectedArrival ?? ''))) / 60000 : null;
     })
-    .filter((n) => n != null && n >= 0);
+    .filter((n): n is number => n !== null && n >= 0);
 
-  const companies = new Map();
+  const companies = new Map<string, {name: Localized; bookings: number; late: number; delays: number[]}>();
   for (const b of bookings) {
     const key = b.company.en;
-    if (!companies.has(key)) companies.set(key, { name: b.company, bookings: 0, late: 0, delays: [] });
-    const row = companies.get(key);
+    const row = companies.get(key) ?? { name: b.company, bookings: 0, late: 0, delays: [] };
+    companies.set(key, row);
     row.bookings += 1;
     const ci = store.checkinFor(b.id);
     const timing = ci?.checks?.find((c) => c.key === 'window');
@@ -878,8 +921,9 @@ app.get('/api/analytics', auth('supervisor', 'manager'), (req, res) => {
 app.get('/api/queue', auth(...ALL_ROLES), (req, res) => {
   escalations.sweep();
   const now = Date.now();
-  const buckets = new Map();
-  const standing = new Map();
+  type QueueTruck = {ref: string; plate: string; company: Localized; status: Status; waitMin: number};
+  const buckets = new Map<string, QueueTruck[]>();
+  const standing = new Map<string, {ref: string; plate: string; company: Localized; driver: Localized; reason: string | null; standingMin: number; at: number}>();
   // A truck with an open check-in is physically at the barrier; it is shown
   // there and must not also appear in the queue behind it, or the lane counts
   // twice for the same plate.
@@ -894,8 +938,9 @@ app.get('/api/queue', auth(...ALL_ROLES), (req, res) => {
     const from = new Date(b.appointmentWindow?.from || b.expectedArrival).getTime();
     if (from > now) continue;
     const waitMin = Math.max(0, Math.round((now - from) / 60000));
-    if (!buckets.has(b.gate)) buckets.set(b.gate, []);
-    buckets.get(b.gate).push({ ref: b.ref, plate: b.plate, company: b.company, status: b.status, waitMin });
+    const queue = buckets.get(b.gate) ?? [];
+    queue.push({ ref: b.ref, plate: b.plate, company: b.company, status: b.status, waitMin });
+    buckets.set(b.gate, queue);
   }
   // Trucks that are physically at a gate: checked in, not yet decided.
   for (const c of store.get().checkins) {
@@ -919,12 +964,12 @@ app.get('/api/queue', auth(...ALL_ROLES), (req, res) => {
   const gates = GATES.map((gate) => {
     const trucks = (buckets.get(gate) || []).sort((a, b) => b.waitMin - a.waitMin);
     const cur = standing.get(gate) || null;
-    if (cur) delete cur.at;
+    const current = cur ? { ref: cur.ref, plate: cur.plate, company: cur.company, driver: cur.driver, reason: cur.reason, standingMin: cur.standingMin } : null;
     return {
       gate,
       waiting: trucks.length,
       avgWaitMin: trucks.length ? Math.round(trucks.reduce((a, t) => a + t.waitMin, 0) / trucks.length) : 0,
-      current: cur,
+      current,
       trucks
     };
   });
@@ -942,9 +987,9 @@ app.post('/api/bookings/:id/attachments', auth('guard', 'supervisor'), (req, res
     }
     const booking = store.findBooking(V.text(req.params.id, { max: 40 }));
     if (!booking) return res.status(404).json({ error: 'not_found', message: 'Booking not found' });
-    const stage = V.oneOf(req.body?.stage, ['document', 'evidence']);
+    const stage = V.oneOf(prop(req.body, 'stage'), ['document', 'evidence'] as const);
     if (!stage) return bad(res, 'invalid_stage', 'Stage must be document or evidence');
-    const files = req.files || [];
+    const files = Array.isArray(req.files) ? req.files : [];
     if (files.length === 0) return bad(res, 'no_files', 'No files in the request');
 
     const existing = store.attachmentsFor(booking.id).length;
@@ -962,7 +1007,7 @@ app.post('/api/bookings/:id/attachments', auth('guard', 'supervisor'), (req, res
           filename: safeFilename(f.originalname)
         });
       }
-      if (f.mimetype && ALLOWED_UPLOADS[f.mimetype] && f.mimetype !== detected) {
+      if (f.mimetype && Object.hasOwn(ALLOWED_UPLOADS, f.mimetype) && f.mimetype !== detected) {
         return res.status(415).json({
           error: 'content_mismatch',
           message: 'The file says ' + f.mimetype + ' but the bytes are ' + detected,
@@ -973,6 +1018,7 @@ app.post('/api/bookings/:id/attachments', auth('guard', 'supervisor'), (req, res
 
     const created = files.map((f) => {
       const mimeType = sniffType(f.buffer);
+      if (!mimeType) throw new Error('Validated upload type went missing');
       const id = crypto.randomUUID();
       fs.writeFileSync(path.join(UPLOAD_DIR, id + ALLOWED_UPLOADS[mimeType]), f.buffer);
       return store.addAttachment({
@@ -982,12 +1028,12 @@ app.post('/api/bookings/:id/attachments', auth('guard', 'supervisor'), (req, res
         filename: safeFilename(f.originalname),
         mimeType,
         size: f.size,
-        uploadedBy: req.user.username,
+        uploadedBy: actor(req).username,
         uploadedAt: new Date().toISOString()
       });
     });
     audit.append({
-      actor: req.user.username,
+      actor: actor(req).username,
       action: 'evidence_uploaded',
       subject: booking.ref,
       detail: { count: created.length, stage, files: created.map((a) => a.filename) }
@@ -1017,16 +1063,17 @@ app.delete('/api/attachments/:id', auth('guard', 'supervisor'), (req, res) => {
   store.removeAttachment(a.id);
   const file = path.join(UPLOAD_DIR, a.id + ALLOWED_UPLOADS[a.mimeType]);
   if (fs.existsSync(file)) fs.unlinkSync(file);
-  audit.append({ actor: req.user.username, action: 'evidence_removed', subject: booking?.ref || a.bookingId, detail: { filename: a.filename } });
+  audit.append({ actor: actor(req).username, action: 'evidence_removed', subject: booking?.ref || a.bookingId, detail: { filename: a.filename } });
   res.json({ ok: true });
 });
 
 /* ---------------- waiting statement (staff) ---------------- */
-function statementPayload(b, ci) {
+function statementPayload(b: Booking, ci: Checkin) {
+  const { minutes, billableMinutes, rate, amount } = waiting(b, ci);
   return {
-    trip: { ref: b.ref, company: b.company, plate: b.plate, container: b.container, gate: b.gate },
+    trip: { ref: b.ref, company: { ar: b.company.ar, en: b.company.en }, plate: b.plate, container: b.container, gate: b.gate },
     statement: {
-      ...waiting(b, ci),
+      minutes, billableMinutes, rate, amount,
       graceMinutes: WAITING_GRACE_MIN,
       arrivalAt: ci.at,
       permitAt: ci.permitAt,
@@ -1106,7 +1153,7 @@ app.get('/api/weighbridge', auth(...ALL_ROLES), (req, res) => {
       reason: c.reason,
       by: c.by
     };
-  }).sort((x, y) => new Date(y.at) - new Date(x.at));
+  }).sort((x, y) => (Date.parse(y.at ?? '') - Date.parse(x.at ?? '')));
   const weighed = rows.length;
   const within = rows.filter((r) => r.within).length;
   const outside = weighed - within;
@@ -1141,7 +1188,7 @@ app.post('/api/appointments/:id/window', auth('guard', 'supervisor', 'manager'),
   const b = store.findBooking(V.text(req.params.id, { max: 40 }));
   if (!b) return res.status(404).json({ error: 'not_found', message: 'Booking not found' });
   if (!b.cargoReleased) return res.status(409).json({ error: 'cargo_not_released', message: 'Cargo release comes before a slot' });
-  const from = new Date(String(req.body?.from ?? ''));
+  const from = new Date(String(prop(req.body, 'from') ?? ''));
   if (Number.isNaN(from.getTime())) return bad(res, 'invalid_time', 'A valid ISO time is required', { field: 'from' });
   const now = Date.now();
   if (from.getTime() < now - 3600_000 || from.getTime() > now + 30 * 24 * 3600_000) {
@@ -1151,7 +1198,7 @@ app.post('/api/appointments/:id/window', auth('guard', 'supervisor', 'manager'),
     expectedArrival: from.toISOString(),
     appointmentWindow: { from: from.toISOString(), to: new Date(from.getTime() + 30 * 60000).toISOString() }
   });
-  audit.append({ actor: req.user.username, action: 'slot_reserved', subject: b.ref, detail: { from: from.toISOString() } });
+  audit.append({ actor: actor(req).username, action: 'slot_reserved', subject: b.ref, detail: { from: from.toISOString() } });
   res.json({ ok: true, booking: serializeBooking(store.findBooking(b.id)) });
 });
 
@@ -1174,8 +1221,8 @@ function nextBookingNumbers() {
   return { id: 'bk-' + String(maxId + 1).padStart(3, '0'), ref: 'BK-' + (maxRef + 1) };
 }
 
-function carrierCompany(req) {
-  const me = findUser(req.user.username);
+function carrierCompany(req: Request) {
+  const me = findUser(actor(req).username);
   return me && me.company ? me.company : null;
 }
 
@@ -1191,7 +1238,7 @@ app.get('/api/carrier/bookings', auth('carrier'), (req, res) => {
   const company = carrierCompany(req);
   const rows = store.get().bookings
     .filter((b) => company && b.company && b.company.en === company.en)
-    .sort((a, b) => new Date(a.expectedArrival) - new Date(b.expectedArrival));
+    .sort((a, b) => (Date.parse(a.expectedArrival ?? '') - Date.parse(b.expectedArrival ?? '')));
   res.setHeader('Cache-Control', 'no-store');
   res.json({ bookings: rows.map(serializeBooking), company, count: rows.length, today: slots.cairoDateKey() });
 });
@@ -1199,27 +1246,27 @@ app.get('/api/carrier/bookings', auth('carrier'), (req, res) => {
 app.post('/api/carrier/book', auth('carrier'), carrierWriteLimit, (req, res) => {
   const company = carrierCompany(req);
   if (!company) return res.status(403).json({ error: 'no_company', message: 'This account has no company' });
-  const date = slots.parseDateKey(req.body?.date);
+  const date = slots.parseDateKey(prop(req.body, 'date'));
   if (!date) return bad(res, 'invalid_date', 'Pick a valid date', { field: 'date' });
-  const gate = String(req.body?.gate || '');
-  if (!slots.GATE_IDS.includes(gate)) return bad(res, 'invalid_gate', 'Unknown gate', { field: 'gate' });
-  const fromDate = new Date(String(req.body?.from || ''));
+  const gate = V.oneOf(prop(req.body, 'gate'), slots.GATE_IDS);
+  if (!gate) return bad(res, 'invalid_gate', 'Unknown gate', { field: 'gate' });
+  const fromDate = new Date(String(prop(req.body, 'from') || ''));
   if (Number.isNaN(fromDate.getTime())) return bad(res, 'invalid_slot', 'Pick a slot', { field: 'slot' });
 
   const bookings = store.get().bookings;
   const { errors, value } = slots.validateBooking(req.body, { bookings, date, gate, from: fromDate.toISOString() });
-  if (errors.length) {
-    const first = errors[0];
+  const first = errors[0];
+  if (first) {
     return res.status(400).json({ error: first.code, message: 'This booking was not accepted', field: first.field, errors });
   }
   const day = slots.slotsFor(date, bookings);
-  const slot = day.gates.find((g) => g.gate === gate).slots.find((s) => s.from === fromDate.toISOString());
+  const slot = day?.gates.find((g) => g.gate === gate)?.slots.find((s) => s.from === fromDate.toISOString());
   if (!slot) return bad(res, 'slot_outside_grid', 'That slot is not on the gate grid', { field: 'slot' });
 
   const { id, ref } = nextBookingNumbers();
   const booking = slots.buildCarrierBooking({ id, ref, slot, value, company });
   store.addBooking(booking);
-  audit.append({ actor: req.user.username, action: 'slot_reserved', subject: ref, detail: { gate, from: slot.from, source: 'carrier', company: company.en } });
+  audit.append({ actor: actor(req).username, action: 'slot_reserved', subject: ref, detail: { gate, from: slot.from, source: 'carrier', company: company.en } });
   notify.raise('booking_created', ref, booking.id);
   res.status(201).json({ booking: serializeBooking(booking) });
 });
@@ -1232,7 +1279,7 @@ app.post('/api/demo/reset', auth('manager'), (req, res) => {
   store.reset();
   notify.reset();
   escalations.reset();
-  audit.append({ actor: req.user.username, action: 'demo_reset', subject: 'demo', detail: { at: new Date().toISOString() } });
+  audit.append({ actor: actor(req).username, action: 'demo_reset', subject: 'demo', detail: { at: new Date().toISOString() } });
   res.json({ ok: true, at: new Date().toISOString(), bookings: store.get().bookings.length });
 });
 
@@ -1242,7 +1289,8 @@ app.post('/api/demo/reset', auth('manager'), (req, res) => {
    shows only that company's trucks, where they stand in the lane and how long
    they have been waiting, and nothing else. */
 app.get('/api/queue/link', auth('carrier', 'supervisor', 'manager'), (req, res) => {
-  const me = findUser(req.user.username);
+  const me = findUser(actor(req).username);
+  if (!me) return res.status(404).json({ error: 'not_found' });
   const company = me.company ? me.company.en : null;
   if (!company) return bad(res, 'no_company', 'This account has no company');
   res.setHeader('Cache-Control', 'no-store');
@@ -1258,10 +1306,10 @@ app.get('/api/escalations', auth(...ALL_ROLES), (req, res) => {
 app.post('/api/escalations/:ref/ack', auth('supervisor', 'manager'), (req, res) => {
   const ref = V.text(req.params.ref, { max: 20 });
   if (!ref) return bad(res, 'invalid_ref', 'Booking reference is not valid');
-  const note = V.text(req.body?.note ?? '', { max: 200 }) ?? '';
-  const entry = escalations.ack(ref, req.user.username, note);
+  const note = V.text(prop(req.body, 'note') ?? '', { max: 200 }) ?? '';
+  const entry = escalations.ack(ref, actor(req).username, note);
   if (!entry) return res.status(404).json({ error: 'not_found', message: 'No open escalation for this trip' });
-  audit.append({ actor: req.user.username, action: 'escalation_cleared', subject: ref, detail: { note, lateMin: entry.lateMin, level: entry.level } });
+  audit.append({ actor: actor(req).username, action: 'escalation_cleared', subject: ref, detail: { note, lateMin: entry.lateMin, level: entry.level } });
   res.json({ escalation: entry });
 });
 
@@ -1354,7 +1402,7 @@ app.get('/api/v1/trips', apiLimit, (req, res) => {
   const pageSize = V.int(req.query.pageSize ?? 20, { min: 1, max: 100 }) ?? 20;
   const all = store.get().bookings
     .filter((b) => !since || new Date(b.expectedArrival) >= since)
-    .sort((a, b) => new Date(a.expectedArrival) - new Date(b.expectedArrival));
+    .sort((a, b) => (Date.parse(a.expectedArrival ?? '') - Date.parse(b.expectedArrival ?? '')));
   const start = (page - 1) * pageSize;
   const rows = all.slice(start, start + pageSize).map((b) => {
     const t = publicTrip(b);
@@ -1390,8 +1438,9 @@ app.get('/api/docs/config', auth('supervisor', 'manager'), (req, res) => {
 
 
 /* ---------------- customs files (the broker's view) ---------------- */
-const fileSummary = (b) => {
+const fileSummary = (b: Booking) => {
   const file = b.customsFile;
+  if (!file) throw new Error('Booking is missing its customs file');
   const st = standing(file);
   return {
     id: b.id,
@@ -1442,11 +1491,11 @@ app.get('/api/customs/:ref', auth('supervisor', 'manager'), (req, res) => {
 app.post('/api/customs/:ref/doc', auth('supervisor', 'manager'), (req, res) => {
   const b = store.findBooking(V.text(req.params.ref, { max: 20, pattern: /^BK-\d{4,6}$/ }));
   if (!b || !b.customsFile) return res.status(404).json({ error: 'not_found', message: 'No customs file for this booking' });
-  const key = V.oneOf(req.body?.key, DOC_KEYS);
+  const key = V.oneOf(prop(req.body, 'key'), DOC_KEYS);
   if (!key) return bad(res, 'invalid_document', 'Unknown document key', { field: 'key' });
-  const doc = receiveDoc(b.customsFile, key, req.user.username);
+  const doc = receiveDoc(b.customsFile, key, actor(req).username);
   if (!doc) return res.status(409).json({ error: 'already_received', message: 'That document is already on file' });
-  audit.append({ actor: req.user.username, action: 'customs_document_received', subject: b.ref, detail: { document: key } });
+  audit.append({ actor: actor(req).username, action: 'customs_document_received', subject: b.ref, detail: { document: key } });
   res.json({ file: b.customsFile, standing: standing(b.customsFile) });
 });
 
@@ -1456,22 +1505,22 @@ app.post('/api/customs/:ref/amend', auth('supervisor', 'manager'), (req, res) =>
   if (b.customsFile.releaseStatus === 'released') {
     return res.status(409).json({ error: 'file_released', message: 'A released file cannot be amended here' });
   }
-  const field = V.text(req.body?.field, { max: 40, pattern: /^[a-zA-Z][a-zA-Z0-9_.]{1,39}$/ });
-  const value = V.text(req.body?.value, { max: 120 });
-  const reason = V.text(req.body?.reason, { min: 4, max: 200 });
+  const field = V.text(prop(req.body, 'field'), { max: 40, pattern: /^[a-zA-Z][a-zA-Z0-9_.]{1,39}$/ });
+  const value = V.text(prop(req.body, 'value'), { max: 120 });
+  const reason = V.text(prop(req.body, 'reason'), { min: 4, max: 200 });
   if (!field || !value || !reason) {
     return bad(res, 'invalid_amendment', 'Field, new value and a reason of at least 4 characters are required');
   }
-  const entry = { at: new Date().toISOString(), by: req.user.username, field, from: String(req.body?.from ?? ''), to: value, reason };
+  const entry = { at: new Date().toISOString(), by: actor(req).username, field, from: String(prop(req.body, 'from') ?? ''), to: value, reason };
   b.customsFile.amendments.unshift(entry);
-  audit.append({ actor: req.user.username, action: 'customs_amended', subject: b.ref, detail: { field, to: value, reason } });
+  audit.append({ actor: actor(req).username, action: 'customs_amended', subject: b.ref, detail: { field, to: value, reason } });
   res.json({ file: b.customsFile, standing: standing(b.customsFile) });
 });
 
 app.post('/api/customs/:ref/release', auth('supervisor', 'manager'), (req, res) => {
   const b = store.findBooking(V.text(req.params.ref, { max: 20, pattern: /^BK-\d{4,6}$/ }));
   if (!b || !b.customsFile) return res.status(404).json({ error: 'not_found', message: 'No customs file for this booking' });
-  const result = releaseFile(b.customsFile, req.user.username);
+  const result = releaseFile(b.customsFile, actor(req).username);
   if (result.error === 'already_released') {
     return res.status(409).json({ error: 'already_released', message: 'This file is already released' });
   }
@@ -1484,8 +1533,8 @@ app.post('/api/customs/:ref/release', auth('supervisor', 'manager'), (req, res) 
     });
   }
   store.updateBooking(b.id, { cargoReleased: true });
-  audit.append({ actor: req.user.username, action: 'customs_released', subject: b.ref, detail: { declarationNo: b.customsFile.declarationNo } });
-  res.json({ file: b.customsFile, summary: fileSummary(store.findBooking(b.id)), standing: standing(b.customsFile) });
+  audit.append({ actor: actor(req).username, action: 'customs_released', subject: b.ref, detail: { declarationNo: b.customsFile.declarationNo } });
+  res.json({ file: b.customsFile, summary: fileSummary(b), standing: standing(b.customsFile) });
 });
 
 /* ---------------- SEO surface ---------------- */
@@ -1547,7 +1596,7 @@ try {
 
 // Per-route asset + data hints so the browser starts the route chunk and the
 // first API call while the entry bundle is still parsing.
-const ROUTE_HINTS = {
+const ROUTE_HINTS: Record<string, {chunk: string; api: string[]}> = {
   '/dashboard': { chunk: 'Dashboard', api: ['/api/auth/me'] },
   '/checkin': { chunk: 'CheckIn', api: ['/api/auth/me'] },
   '/bookings': { chunk: 'Bookings', api: ['/api/auth/me'] },
@@ -1564,7 +1613,7 @@ const ROUTE_HINTS = {
   '/appointments': { chunk: 'Appointments', api: ['/api/auth/me'] }
 };
 
-function routeHints(p) {
+function routeHints(p: string) {
   const hint = ROUTE_HINTS[p];
   if (!hint) return '';
   let out = '';
@@ -1578,7 +1627,7 @@ function routeHints(p) {
 
 // The painted shell: real markup for the route so the first paint is the page,
 // not an empty div waiting for JavaScript.
-function bootShell({ title, sub, kpis = 0, cards = 0 }) {
+function bootShell({ title, sub, kpis = 0, cards = 0 }: { title: string; sub: string; kpis?: number; cards?: number }) {
   const kpiMarkup = kpis
     ? '<div class="pg-kpis">' + Array.from({ length: kpis }).map(() =>
         '<div class="pg-kpi"><div class="pg-kpi-label">…</div><div class="pg-kpi-value">—</div></div>').join('') + '</div>'
@@ -1598,9 +1647,9 @@ function bootShell({ title, sub, kpis = 0, cards = 0 }) {
     kpiMarkup + cardMarkup + '</main></div>';
 }
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] ?? c));
 
-const META = {
+const META: Record<string, {title: string; en: string; desc: string}> = {
   '/': {
     title: 'بوابة الميناء — تسجيل دخول العربيات',
     en: 'Port Gate — truck check-in at the gate',
@@ -1620,7 +1669,7 @@ const META = {
   '/users': { title: 'بوابة الميناء — المستخدمين والصلاحيات', en: 'Port Gate — users and roles', desc: 'حسابات الوردية وأدوارها، وصلاحيات كل دور زي ما النظام بيفرضها فعلاً.' }
 };
 
-function pageShell({ title, description, robots = 'noindex, nofollow', canonicalPath = '/', base = '', boot = null, lang = 'ar', bootData = null, nonce = '' }) {
+function pageShell({ title, description, robots = 'noindex, nofollow', canonicalPath = '/', base = '', boot = null, lang = 'ar', bootData = null, nonce = '' }: {title: string; description: string; robots?: string; canonicalPath?: string; base?: string; boot?: string | null; lang?: string; bootData?: BootData | null; nonce?: string}) {
   const tags = [
     '<meta name="description" content="' + esc(description) + '" />',
     '<meta name="robots" content="' + robots + '" />',
@@ -1724,27 +1773,28 @@ app.get('*', (req, res, next) => {
   if (p === '/statement' || /^\/statement\/[^/]+$/.test(p)) {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     res.setHeader('Cache-Control', 'no-store');
-    return res.type('html').send(pageShell({ title: 'بيان انتظار — بوابة الميناء', description: 'بيان انتظار خاص بالوردية.', canonicalPath: p, base: publicBase(req), nonce: res.locals.cspNonce || '' }));
+    return res.type('html').send(pageShell({ title: 'بيان انتظار — بوابة الميناء', description: 'بيان انتظار خاص بالوردية.', canonicalPath: '/statement', base: publicBase(req), nonce: res.locals.cspNonce || '' }));
   }
 
   if (APP_PATHS.has(p)) {
-    const m = META[p] || META['/'];
-    const shells = {
+    const m = META[p] ?? META['/'];
+    if (!m) return next();
+    const shells: Record<string, () => string> = {
       '/dashboard': () => bootShell({ title: 'لوحة التشغيل', sub: 'أرقام الوردية من نفس الحجوزات', kpis: 6, cards: 2 }),
       '/checkin': () => bootShell({ title: 'تسجيل وصول', sub: 'اختار عربية من الحجوزات اللي لسه مستنية', cards: 2 }),
       '/bookings': () => bootShell({ title: 'حجوزات اليوم', sub: 'مطابقة الحجز والنمرة والحاوية', cards: 1 }),
       '/customs': () => bootShell({ title: 'الملفات الجمركية', sub: 'الموقف الحالي والناقص لكل شحنة', cards: 2 })
     };
-    let boot = shells[p] ? shells[p]() : bootShell({ title: m.title, sub: '', cards: 1 });
-    let bootData = null;
+    let boot = shells[p]?.() ?? bootShell({ title: m.title, sub: '', cards: 1 });
+    let bootData: BootData | null = null;
     const langMatch = /(?:^|;\s*)pg_lang=(ar|en)/.exec(req.headers.cookie || '');
-    const lang = langMatch ? langMatch[1] : 'ar';
+    const lang = langMatch?.[1] === 'en' ? 'en' : 'ar';
     const session = currentSession(req);
-    if (ssr && !session && (p === '/login' || p === '/')) {
+    if (renderShell && !session && (p === '/login' || p === '/')) {
       // Paint the real sign-in card in the first byte instead of a skeleton:
       // the client hydrates the same markup, so first paint is the form.
       bootData = { lang, route: 'login', user: null, pending: 0 };
-      try { boot = ssr.render(bootData); } catch { bootData = null; }
+      try { boot = renderShell(bootData); } catch { bootData = null; }
     }
     // The dashboard is not server-rendered: its payload carries values computed
     // from the clock at render time, so the client's first render could not
@@ -1772,14 +1822,14 @@ app.use('/api', (req, res) => {
   res.status(404).json({ error: 'unknown_endpoint', message: 'No such API endpoint' });
 });
 
-app.use((err, req, res, _next) => {
-  if (err?.type === 'entity.too.large') {
+app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  if (prop(err, 'type') === 'entity.too.large') {
     return res.status(413).json({ error: 'payload_too_large', message: 'Request body is too large' });
   }
   if (err instanceof SyntaxError) {
     return res.status(400).json({ error: 'invalid_json', message: 'Request body is not valid JSON' });
   }
-  console.error('unhandled', err?.message);
+  console.error('unhandled', err instanceof Error ? err.message : 'Unknown error');
   res.status(500).json({ error: 'server_error', message: 'Something went wrong on our side' });
 });
 

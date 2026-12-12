@@ -5,6 +5,7 @@
     "module": "ESNext",
     "types": [],
     "strict": true,
+    "allowJs": false,
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
     "noEmit": true

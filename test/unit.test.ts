@@ -1,5 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { Booking } from '../server/domain.ts';
+
+function present<T>(v: T | undefined | null): T {
+  assert.ok(v !== undefined && v !== null);
+  return v;
+}
 import { evaluate, normalizePlate, suggestReason, waiting, WAITING_GRACE_MIN } from '../server/checks.ts';
 import { hashPassword, verifyPassword, signToken, verifyToken, sniffType, safeFilename } from '../server/security.ts';
 import * as audit from '../server/audit.ts';
@@ -25,14 +31,14 @@ const good = { plate: 'ر س ص 9928', container: 'mscu4183729', driverId: '2910
 test('plate comparison ignores spacing, case and Arabic letter variants', () => {
   assert.equal(normalizePlate('ر س ص ٩٩٢٨'), normalizePlate('ر س ص 9928'));
   const result = evaluate(booking, { ...good, plate: 'ر س ص ٩٩٢٨' });
-  assert.equal(result.checks.find((c) => c.key === 'plate').ok, true);
+  assert.equal(present(result.checks.find((c) => c.key === 'plate')).ok, true);
 });
 
 test('weight tolerance is exactly five percent', () => {
   const inside = evaluate(booking, { ...good, weightKg: 23100 });
-  assert.equal(inside.checks.find((c) => c.key === 'weight').ok, true);
+  assert.equal(present(inside.checks.find((c) => c.key === 'weight')).ok, true);
   const outside = evaluate(booking, { ...good, weightKg: 23101 });
-  assert.equal(outside.checks.find((c) => c.key === 'weight').ok, false);
+  assert.equal(present(outside.checks.find((c) => c.key === 'weight')).ok, false);
   assert.equal(outside.verdict, 'mismatch');
 });
 
@@ -45,7 +51,7 @@ test('a wrong driver id fails and suggests the driver reason', () => {
 test('arriving after the window grace is a timing failure', () => {
   const late = { ...booking, appointmentWindow: { from: booking.appointmentWindow.from, to: new Date(Date.now() - 45 * 60000).toISOString() } };
   const result = evaluate(late, good);
-  assert.equal(result.checks.find((c) => c.key === 'window').ok, false);
+  assert.equal(present(result.checks.find((c) => c.key === 'window')).ok, false);
   assert.equal(suggestReason(result.failed), 'outside_window');
 });
 
@@ -68,9 +74,10 @@ test('passwords hash with scrypt and verify in constant time', () => {
 
 test('signed trip tokens reject tampering, wrong secrets and expiry', () => {
   const token = signToken({ r: 'BK-1049', k: 'trip' }, 'secret-a', 60);
-  assert.equal(verifyToken(token, 'secret-a').r, 'BK-1049');
+  assert.equal(present(verifyToken(token, 'secret-a')).r, 'BK-1049');
   assert.equal(verifyToken(token, 'secret-b'), null);
   const [v, body, sig] = token.split('.');
+  assert.ok(sig);
   const flipped = (sig[0] === 'A' ? 'B' : 'A') + sig.slice(1);
   assert.equal(verifyToken([v, body, flipped].join('.'), 'secret-a'), null);
   assert.equal(verifyToken(signToken({ r: 'x' }, 'secret-a', -5), 'secret-a'), null);
@@ -138,8 +145,8 @@ test('plates need letters and digits in any order', () => {
 });
 
 test('import accepts day-first and ISO dates and rejects impossible ones', () => {
-  assert.equal(parseArrival('11/12/2026 09:30').getMonth(), 11);
-  assert.equal(parseArrival('2026-12-11').getDate(), 11);
+  assert.equal(present(parseArrival('11/12/2026 09:30')).getMonth(), 11);
+  assert.equal(present(parseArrival('2026-12-11')).getDate(), 11);
   assert.equal(parseArrival('31/02/2026'), null);
   assert.equal(parseArrival('not a date'), null);
 });
@@ -158,7 +165,7 @@ test('column mapping accepts English and Arabic headers and names the missing on
   assert.equal(arabic.columns.ref, 0);
   const short = mapColumns(['Reference', 'Plate', 'Notes']);
   assert.deepEqual(short.missing.sort(), ['arrival', 'company', 'container', 'driver', 'weightKg']);
-  assert.equal(short.unknown[0].header, 'Notes');
+  assert.equal(present(short.unknown[0]).header, 'Notes');
 });
 
 test('a clean row imports, duplicates and bad values are refused with a reason', () => {
@@ -169,16 +176,16 @@ test('a clean row imports, duplicates and bad values are refused with a reason',
     ['BK-1182', 'س ط ص 4521', 'MSCU4183729', 'شركة', 'سائق', '', '0', '2026-12-11', 'G9', ''],
     ['BK-3001', '12', 'BAD', '', '', '', 'x', 'nope', 'G1', '']
   ];
-  const out = validateRows(rows, columns, { existingRefs: ['BK-1182'] });
-  assert.equal(out[0].status, 'ok');
-  assert.equal(out[0].data.weightKg, 22000);
-  assert.deepEqual(out[1].errors.map((e) => e.code), ['ref_duplicate_file', 'row_duplicate_file']);
-  assert.equal(out[2].status, 'error');
-  assert.ok(out[2].errors.map((e) => e.code).includes('ref_duplicate_existing'));
-  assert.ok(out[2].errors.map((e) => e.code).includes('weight_bad'));
-  assert.equal(out[2].data.gate, 'G1');
-  assert.ok(out[2].notes.map((n) => n.code).includes('gate_unknown'));
-  const codes = out[3].errors.map((e) => e.code);
+  const out = validateRows(rows, columns, { existingRefs: ['BK-1182'], now: new Date('2026-12-11T09:00:00+02:00') });
+  assert.equal(present(out[0]).status, 'ok');
+  assert.equal(present(out[0]).data.weightKg, 22000);
+  assert.deepEqual(present(out[1]).errors.map((e) => e.code), ['ref_duplicate_file', 'row_duplicate_file']);
+  assert.equal(present(out[2]).status, 'error');
+  assert.ok(present(out[2]).errors.map((e) => e.code).includes('ref_duplicate_existing'));
+  assert.ok(present(out[2]).errors.map((e) => e.code).includes('weight_bad'));
+  assert.equal(present(out[2]).data.gate, 'G1');
+  assert.ok(present(out[2]).notes.map((n) => n.code).includes('gate_unknown'));
+  const codes = present(out[3]).errors.map((e) => e.code);
   for (const c of ['plate_bad', 'container_bad', 'company_missing', 'driver_missing', 'weight_bad', 'date_bad']) {
     assert.ok(codes.includes(c), c);
   }
@@ -202,7 +209,7 @@ test('a date handed over as an Excel serial number is read as a date', () => {
    container on three trucks in one day read as a demo nobody had opened. Each
    check below fails if that class of defect comes back. */
 
-const dayKey = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date(iso));
+const dayKey = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date(iso));
 
 test('the seeded shift has no orphan records', () => {
   const { bookings, checkins, audit } = buildSeed(new Date());
@@ -236,10 +243,10 @@ test('one container is one box: no container appears twice on the same day', () 
 
 test('no lane is booked past its capacity in a half hour', () => {
   const { bookings } = buildSeed(new Date());
-  const slot = (b) => {
+  const slot = (b: Booking) => {
     const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(b.expectedArrival));
     const [h, m] = p.split(':').map(Number);
-    return b.gate + '|' + dayKey(b.expectedArrival) + '|' + h + ':' + (m < 30 ? '00' : '30');
+    return b.gate + '|' + dayKey(b.expectedArrival) + '|' + h + ':' + ((m ?? 0) < 30 ? '00' : '30');
   };
   const counts = new Map();
   for (const b of bookings) counts.set(slot(b), (counts.get(slot(b)) || 0) + 1);
@@ -256,7 +263,7 @@ test('every permit is after its arrival, every window ends after it starts, and 
     }
   }
   for (const c of checkins) {
-    const b = bookings.find((x) => x.id === c.bookingId);
+    const b = present(bookings.find((x) => x.id === c.bookingId));
     if (c.permitAt) assert.ok(new Date(c.permitAt) >= new Date(c.at), c.id + ' permits before it arrives');
     const w = waiting(b, c);
     const expected = Math.round((Math.max(0, w.minutes - 30) / 60) * (b.hourlyRate || 0) * 100) / 100;
