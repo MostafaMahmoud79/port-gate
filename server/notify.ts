@@ -2,9 +2,12 @@
 // actually happened in the store, keyed so a repeated sync cannot duplicate it,
 // and read state is kept per user so the badge survives a refresh.
 import * as store from './store.ts';
+import type { Role } from './domain.ts';
 
-const entries = new Map(); // key -> { id, at, kind, ref, bookingId, roles[], readBy:Set }
-const users = new Map(); // username -> Set(key)
+type Kind = keyof typeof ROLES;
+type Entry = { id: string; key: string; kind: Kind; ref: string; bookingId: string; at: string; roles: readonly Role[] };
+const entries = new Map<string, Entry>(); // key -> { id, at, kind, ref, bookingId, roles[], readBy:Set }
+const users = new Map<string, Set<string>>(); // username -> Set(key)
 
 const ROLES = {
   booking_created: ['supervisor', 'manager'],
@@ -14,12 +17,13 @@ const ROLES = {
   customs_released: ['supervisor', 'manager'],
   grace_passed: ['supervisor', 'manager'],
   window_missed: ['supervisor', 'manager']
-};
+} as const satisfies Record<string, readonly Role[]>;
 
 export const KINDS = Object.keys(ROLES);
 
-function add(key, kind, ref, bookingId, at) {
-  if (entries.has(key)) return entries.get(key);
+function add(key: string, kind: Kind, ref: string, bookingId: string, at: string) {
+  const current = entries.get(key);
+  if (current) return current;
   const entry = { id: 'NT-' + entries.size.toString().padStart(4, '0'), key, kind, ref, bookingId, at, roles: ROLES[kind] || [] };
   entries.set(key, entry);
   return entry;
@@ -51,37 +55,38 @@ export function sync() {
 
   const files = store.customsFiles();
   for (const f of files) {
-    if (f.releasedAt) add('customs_released:' + f.bookingId, 'customs_released', f.declarationNo || f.bookingRef, f.bookingId, f.releasedAt);
+    if (f.releasedAt) add('customs_released:' + f.bookingId, 'customs_released', f.declarationNo, f.bookingId, f.releasedAt);
   }
   return entries.size;
 }
 
-export function raise(kind, ref, bookingId, at = new Date().toISOString()) {
+export function raise(kind: Kind, ref: string, bookingId: string, at = new Date().toISOString()) {
   return add(kind + ':' + bookingId, kind, ref, bookingId, at);
 }
 
-export function listFor(username, role, prefs = null) {
+export function listFor(username: string, role: Role, prefs: Partial<Record<Kind, boolean>> | null = null) {
   sync();
   const seen = users.get(username) || new Set();
   const rows = [...entries.values()]
     .filter((e) => e.roles.includes(role))
     .filter((e) => !prefs || prefs[e.kind] !== false)
-    .sort((a, b) => new Date(b.at) - new Date(a.at))
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
     .map((e) => ({ id: e.id, kind: e.kind, ref: e.ref, bookingId: e.bookingId, at: e.at, read: seen.has(e.key) }));
   return { rows, unread: rows.filter((r) => !r.read).length };
 }
 
-export function markRead(username, id) {
+export function markRead(username: string, id: string) {
   const entry = [...entries.values()].find((e) => e.id === id);
   if (!entry) return false;
-  if (!users.has(username)) users.set(username, new Set());
-  users.get(username).add(entry.key);
+  const set = users.get(username) ?? new Set<string>();
+  set.add(entry.key);
+  users.set(username, set);
   return true;
 }
 
-export function markAll(username, role) {
-  if (!users.has(username)) users.set(username, new Set());
-  const set = users.get(username);
+export function markAll(username: string, role: Role) {
+  const set = users.get(username) ?? new Set<string>();
+  users.set(username, set);
   let n = 0;
   for (const e of entries.values()) {
     if (e.roles.includes(role) && !set.has(e.key)) { set.add(e.key); n += 1; }

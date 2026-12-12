@@ -5,12 +5,14 @@
 // and two levels so a truck an hour and a half late does not read like one that
 // is ten minutes behind.
 import * as store from './store.ts';
-import * as notify from './notify.js';
+import * as notify from './notify.ts';
+import type { Localized } from './domain.ts';
 
 export const GRACE_MIN = 30;
 export const CRITICAL_MIN = 75;
 
-const items = new Map(); // bookingId -> escalation
+type Item = {id: string; bookingId: string; ref: string; plate: string; company: Localized; gate: string; windowTo: string; lateMin: number; level: 1 | 2; firstAt: string; at: string; ackedAt: string | null; ackedBy: string | null; note: string | null};
+const items = new Map<string, Item>(); // bookingId -> escalation
 let seq = 0;
 
 export function sweep(now = new Date()) {
@@ -64,7 +66,7 @@ export function list(now = new Date()) {
     .sort((a, b) => b.level - a.level || b.lateMin - a.lateMin);
 }
 
-export function ack(ref, actor, note = '') {
+export function ack(ref: string, actor: string, note = '') {
   sweep();
   const entry = [...items.values()].find((e) => e.ref === ref);
   if (!entry) return null;

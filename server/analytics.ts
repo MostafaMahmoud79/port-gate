@@ -2,12 +2,13 @@
 // stood against their slot capacity, and which companies the money came from.
 // Every number is derived from the same bookings and permits the rest of the
 // app works on, so a figure here can always be traced to a trip.
+import type { Booking, Checkin, Localized } from './domain.ts';
 import * as store from './store.ts';
 import { waiting } from './checks.ts';
 import {
   GATE_IDS, SLOT_CAPACITY, SLOT_MINUTES, OPEN_HOUR, CLOSE_HOUR,
   cairoDateKey, cairoParts
-} from './slots.js';
+} from './slots.ts';
 
 // One price list for the demo: a gate fee per truck that passes, and the
 // waiting charge that already comes off each booking's hourly rate.
@@ -16,32 +17,33 @@ export const GATE_FEE = 250;
 const SLOTS_PER_DAY = ((CLOSE_HOUR - OPEN_HOUR) * 60) / SLOT_MINUTES;
 export const LANE_CAPACITY = SLOTS_PER_DAY * SLOT_CAPACITY;
 
-const inDay = (iso, dateKey) => !!iso && cairoDateKey(new Date(iso)) === dateKey;
-const hourOf = (iso) => cairoParts(new Date(iso)).hour;
+const inDay = (iso: string | null, dateKey: string) => !!iso && cairoDateKey(new Date(iso)) === dateKey;
+const hourOf = (iso: string) => cairoParts(new Date(iso)).hour;
 
 export function analytics(dateKey = cairoDateKey()) {
   const { bookings, checkins } = store.get();
   const dayBookings = bookings.filter((b) => inDay(b.expectedArrival, dateKey));
-  const dayPermits = checkins
-    .filter((c) => c.permitAt && inDay(c.permitAt, dateKey))
-    .map((c) => ({ checkin: c, booking: store.findBooking(c.bookingId) }))
-    .filter((r) => r.booking);
+  const dayPermits = checkins.flatMap((checkin) => {
+    const booking = store.findBooking(checkin.bookingId);
+    if (!booking || !checkin.permitAt || !inDay(checkin.permitAt, dateKey)) return [];
+    return [{ checkin, booking, permitAt: checkin.permitAt }];
+  });
 
-  const waitingOf = (r) => waiting(r.booking, r.checkin).amount;
+  const waitingOf = (r: {booking: Booking; checkin: Checkin}) => waiting(r.booking, r.checkin).amount;
   const waitingRevenue = dayPermits.reduce((sum, r) => sum + waitingOf(r), 0);
   const gateRevenue = dayPermits.length * GATE_FEE;
   const total = Math.round((waitingRevenue + gateRevenue) * 100) / 100;
 
   const hours = [];
   for (let h = OPEN_HOUR; h < CLOSE_HOUR; h++) {
-    const permits = dayPermits.filter((r) => hourOf(r.checkin.permitAt) === h);
+    const permits = dayPermits.filter((r) => hourOf(r.permitAt) === h);
     const wait = permits.reduce((s, r) => s + waitingOf(r), 0);
     // Two different clocks: how long the truck queued before it reached the
     // barrier, and how long it then stood at the barrier until the permit.
     const waitMinutes = permits.map((r) => Math.max(0, Math.round(
-      (new Date(r.checkin.at) - new Date(r.booking.appointmentWindow.from)) / 60000)));
+      (Date.parse(r.checkin.at) - Date.parse(r.booking.appointmentWindow.from)) / 60000)));
     const turnaroundMinutes = permits.map((r) => Math.max(0, Math.round(
-      (new Date(r.checkin.permitAt) - new Date(r.checkin.at)) / 60000)));
+      (Date.parse(r.permitAt) - Date.parse(r.checkin.at)) / 60000)));
     hours.push({
       hour: h,
       entered: permits.length,
@@ -60,9 +62,9 @@ export function analytics(dateKey = cairoDateKey()) {
     // Two different clocks: how long the truck queued before it reached the
     // barrier, and how long it then stood at the barrier until the permit.
     const waitMinutes = permits.map((r) => Math.max(0, Math.round(
-      (new Date(r.checkin.at) - new Date(r.booking.appointmentWindow.from)) / 60000)));
+      (Date.parse(r.checkin.at) - Date.parse(r.booking.appointmentWindow.from)) / 60000)));
     const turnaroundMinutes = permits.map((r) => Math.max(0, Math.round(
-      (new Date(r.checkin.permitAt) - new Date(r.checkin.at)) / 60000)));
+      (Date.parse(r.permitAt) - Date.parse(r.checkin.at)) / 60000)));
     return {
       gate,
       capacity: LANE_CAPACITY,
@@ -77,11 +79,12 @@ export function analytics(dateKey = cairoDateKey()) {
     };
   });
 
-  const companies = new Map();
+  const companies = new Map<string, {name: Localized; trucks: number; entered: number; revenue: number}>();
   for (const b of dayBookings) {
     const key = b.company.en;
-    if (!companies.has(key)) companies.set(key, { name: b.company, trucks: 0, entered: 0, revenue: 0 });
-    companies.get(key).trucks += 1;
+    const row = companies.get(key) ?? { name: b.company, trucks: 0, entered: 0, revenue: 0 };
+    row.trucks += 1;
+    companies.set(key, row);
   }
   for (const r of dayPermits) {
     const row = companies.get(r.booking.company.en);
