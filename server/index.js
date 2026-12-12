@@ -678,7 +678,11 @@ app.put('/api/profile', auth(...ANY_ROLE), (req, res) => {
   }
   if (body.hourlyRate !== undefined && u.role === 'manager') {
     const n = Number(body.hourlyRate);
-    if (!Number.isFinite(n) || n < 0 || n > 100000) return bad(res, 'invalid_rate', 'Hourly rate is out of range');
+    // A rate of zero silently turns the waiting charge off, which is the one
+    // number this product exists to bill, so it is refused with a sentence.
+    if (!Number.isFinite(n) || n < 1 || n > 100000) {
+      return bad(res, 'invalid_rate', 'Hourly rate must be between 1 and 100,000 EGP', { field: 'hourlyRate', min: 1, max: 100000 });
+    }
     patch.hourlyRate = Math.round(n * 100) / 100;
   }
   if (body.notify !== undefined) {
