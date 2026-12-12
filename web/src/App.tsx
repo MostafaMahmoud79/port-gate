@@ -336,7 +336,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
               <button
                 className="pg-lang-btn"
                 onClick={() => changeLang(lang === 'ar' ? 'en' : 'ar')}
-                aria-label={t('lang.switchTo')}
+                aria-label={(lang === 'ar' ? 'EN' : 'عربي') + ': ' + t('lang.switchTo')}
                 title={t('lang.switchTo')}
               >
                 {lang === 'ar' ? 'EN' : 'عربي'}

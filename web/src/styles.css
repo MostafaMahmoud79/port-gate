@@ -186,7 +186,7 @@ table.pg-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .pg-num { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pg-muted { color: var(--muted); }
 .pg-strong { font-weight: 600; }
-.pg-cell-sub { font-size: 11.5px; color: var(--muted); }
+.pg-cell-sub { font-size: 12px; color: var(--muted); }
 
 /* ---------- chips ---------- */
 .pg-chip {
@@ -1230,7 +1230,7 @@ body.pg-modal-open { overflow: hidden; }
   --surface: #ffffff;
   --ink: #08192a;
   --ink-2: #33495e;
-  --muted: #5c7186;
+  --muted: #4e6379;
   --line: #cfdae6;
   --line-2: #e4eaf1;
   --brand: #0b3a66;
