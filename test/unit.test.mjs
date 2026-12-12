@@ -116,7 +116,11 @@ test('a customs file cannot be released with an outstanding document', () => {
 import { mapColumns, validateRows, isValidContainer, isValidPlate, parseArrival, parseWeight } from '../server/import.js';
 
 const importHeader = ['Reference', 'Plate', 'Container', 'Company', 'Driver', 'Phone', 'Weight (kg)', 'Arrival', 'Gate', 'Cargo'];
-const importRow = ['BK-2001', 'ر س ص 9928', 'MSCU4183729', 'الإسكندرية لتداول الحاويات', 'محمود عبد الرحمن', '0100', '22,000', '11/12/2026 09:30', 'G2', 'حاويات'];
+// The arrival has to stay in the future or the row imports as a warning, so it
+// is built from the clock instead of being pinned to a calendar date.
+const soon = new Date(Date.now() + 26 * 3600 * 1000);
+const soonText = [String(soon.getDate()).padStart(2, '0'), String(soon.getMonth() + 1).padStart(2, '0'), soon.getFullYear()].join('/') + ' 09:30';
+const importRow = ['BK-2001', 'ر س ص 9928', 'MSCU4183729', 'الإسكندرية لتداول الحاويات', 'محمود عبد الرحمن', '0100', '22,000', soonText, 'G2', 'حاويات'];
 
 test('container numbers are checked with the ISO 6346 check digit', () => {
   assert.equal(isValidContainer('MSCU4183729'), true);
