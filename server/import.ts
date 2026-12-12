@@ -17,22 +17,26 @@ export const FIELDS = {
   cargo: ['cargo', 'goods', 'الشحنة', 'نوع الشحنة']
 };
 
-const REQUIRED = ['ref', 'plate', 'container', 'company', 'driver', 'weightKg', 'arrival'];
+type Field = keyof typeof FIELDS;
+type Columns = Partial<Record<Field, number>>;
+type ImportIssue = { code: string; value?: string | number };
+const REQUIRED: readonly Field[] = ['ref', 'plate', 'container', 'company', 'driver', 'weightKg', 'arrival'];
 
-const fold = (v) => String(v == null ? '' : v)
+const fold = (v: unknown) => String(v == null ? '' : v)
   .replace(/\uFEFF/g, '')
   .replace(/[\u064B-\u065F\u0670]/g, '')
   .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
   .replace(/[\s\u00A0]+/g, ' ').trim().toLowerCase();
 
-const ALIAS = new Map();
-for (const [field, names] of Object.entries(FIELDS)) {
-  for (const n of names) ALIAS.set(fold(n), field);
+const ALIAS = new Map<string, Field>();
+function isField(key: string): key is Field { return Object.hasOwn(FIELDS, key); }
+for (const field of Object.keys(FIELDS).filter(isField)) {
+  for (const alias of FIELDS[field]) ALIAS.set(fold(alias), field);
 }
 
 // ISO 6346 check digit: letters take values 10..38 skipping multiples of 11,
 // then each position is weighted 2^0..2^9 and the sum mod 11 gives the digit.
-const LETTER_VALUE = {};
+const LETTER_VALUE: Record<string, number> = {};
 {
   let v = 10;
   for (const ch of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
@@ -42,26 +46,27 @@ const LETTER_VALUE = {};
   }
 }
 
-export function containerCheckDigit(code) {
+export function containerCheckDigit(code: unknown) {
   const c = normalizeContainer(code);
   if (!/^[A-Z]{4}\d{7}$/.test(c)) return null;
   let sum = 0;
   for (let i = 0; i < 10; i += 1) {
     const ch = c[i];
-    const val = /\d/.test(ch) ? Number(ch) : LETTER_VALUE[ch];
+    const val = ch === undefined ? undefined : /\d/.test(ch) ? Number(ch) : LETTER_VALUE[ch];
+    if (val === undefined) return null;
     sum += val * Math.pow(2, i);
   }
   return (sum % 11) % 10;
 }
 
-export function isValidContainer(code) {
+export function isValidContainer(code: unknown) {
   const c = normalizeContainer(code);
   const digit = containerCheckDigit(c);
   return digit !== null && digit === Number(c[10]);
 }
 
 // Egyptian plates carry letters and digits in any order, in Arabic or Latin.
-export function isValidPlate(plate) {
+export function isValidPlate(plate: unknown) {
   const p = normalizePlate(plate);
   if (p.length < 5 || p.length > 11) return false;
   const digits = (p.match(/\d/g) || []).length;
@@ -69,7 +74,7 @@ export function isValidPlate(plate) {
   return digits >= 3 && letters >= 2;
 }
 
-export function parseWeight(v) {
+export function parseWeight(v: unknown) {
   if (typeof v === 'number') return Number.isFinite(v) && v > 0 ? v : null;
   const s = String(v == null ? '' : v).replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[,\s]/g, '').replace(/كجم|kg/gi, '');
@@ -81,7 +86,7 @@ export function parseWeight(v) {
 // Accepts a real date cell, ISO text, or day/month/year text, with or without
 // a time. Ambiguous numeric dates are read day-first, which is how the demo
 // sheet and Egyptian paperwork write them.
-export function parseArrival(v) {
+export function parseArrival(v: unknown) {
   if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v;
   if (typeof v === 'number') {
     // Excel serial date (days since 1899-12-30).
@@ -122,9 +127,9 @@ export function parseArrival(v) {
 
 // headerRow: array of cell values. Returns the column index of each known
 // field plus the headers we could not place.
-export function mapColumns(headerRow = []) {
-  const columns = {};
-  const unknown = [];
+export function mapColumns(headerRow: readonly unknown[] = []) {
+  const columns: Columns = {};
+  const unknown: { index: number; header: string }[] = [];
   headerRow.forEach((raw, index) => {
     const field = ALIAS.get(fold(raw));
     if (field && columns[field] === undefined) columns[field] = index;
@@ -134,23 +139,24 @@ export function mapColumns(headerRow = []) {
   return { columns, unknown, missing };
 }
 
-const text = (v) => String(v == null ? '' : v).replace(/[\s\u00A0]+/g, ' ').trim();
+const text = (v: unknown) => String(v == null ? '' : v).replace(/[\s\u00A0]+/g, ' ').trim();
 
 // Rows are validated against the file itself and against the bookings that
 // already exist. A row is 'ok', 'warn' (imports, with a note) or 'error'
 // (skipped, with a reason the screen shows in the reader's language).
-export function validateRows(rows = [], columns = {}, { existingRefs = [], existingPlates = [], now = new Date() } = {}) {
+export function validateRows(rows: readonly (readonly unknown[])[] = [], columns: Columns = {}, { existingRefs = [], existingPlates = [], now = new Date() }: {existingRefs?: readonly string[]; existingPlates?: readonly string[]; now?: Date} = {}) {
   const existingRefSet = new Set(existingRefs.map((r) => String(r).toUpperCase()));
   const existingPlateSet = new Set(existingPlates.map((p) => normalizePlate(p)));
   const seenRefs = new Set();
   const seenKeys = new Set();
-  const out = [];
-
-  rows.forEach((cells, index) => {
+  return rows.map((cells, index) => {
     const rowNo = index + 2; // sheet row: row 1 is the header
-    const cell = (field) => (columns[field] === undefined ? '' : cells[columns[field]]);
-    const notes = [];
-    const errors = [];
+    const cell = (field: Field): unknown => {
+      const index = columns[field];
+      return index === undefined ? '' : cells[index];
+    };
+    const notes: ImportIssue[] = [];
+    const errors: ImportIssue[] = [];
 
     const data = {
       ref: text(cell('ref')).toUpperCase(),
@@ -197,14 +203,12 @@ export function validateRows(rows = [], columns = {}, { existingRefs = [], exist
     if (data.ref) seenRefs.add(data.ref);
     if (data.plate && data.container) seenKeys.add(key);
 
-    out.push({
+    return {
       rowNo,
       data,
       errors,
       notes,
-      status: errors.length ? 'error' : notes.length ? 'warn' : 'ok'
-    });
+      status: errors.length ? 'error' as const : notes.length ? 'warn' as const : 'ok' as const
+    };
   });
-
-  return out;
 }

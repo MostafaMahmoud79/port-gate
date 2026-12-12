@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { evaluate, normalizePlate, suggestReason, waiting, WAITING_GRACE_MIN } from '../server/checks.ts';
 import { hashPassword, verifyPassword, signToken, verifyToken, sniffType, safeFilename } from '../server/security.ts';
 import * as audit from '../server/audit.ts';
-import { buildCustomsFile, standing, receiveDoc, releaseFile } from '../server/customs.js';
+import { buildCustomsFile, standing, receiveDoc, releaseFile } from '../server/customs.ts';
 
 const booking = {
   ref: 'BK-9001',
@@ -113,7 +113,7 @@ test('a customs file cannot be released with an outstanding document', () => {
 });
 
 // ---- spreadsheet import ----
-import { mapColumns, validateRows, isValidContainer, isValidPlate, parseArrival, parseWeight } from '../server/import.js';
+import { mapColumns, validateRows, isValidContainer, isValidPlate, parseArrival, parseWeight } from '../server/import.ts';
 import { buildSeed } from '../server/seed.js';
 
 const importHeader = ['Reference', 'Plate', 'Container', 'Company', 'Driver', 'Phone', 'Weight (kg)', 'Arrival', 'Gate', 'Cargo'];
