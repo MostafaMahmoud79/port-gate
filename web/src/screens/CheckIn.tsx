@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, Booking, Check, Checkin, Lang, Waiting } from '../api';
 import { bi, fmtNum, fmtTime } from '../i18n';
 import { TruckArt } from '../components/TruckArt';
@@ -8,6 +8,7 @@ import Combobox, { useLearned } from '../components/Combobox';
 import Tabs from '../components/Tabs';
 import Timeline from '../components/Timeline';
 import Dialog from '../components/Dialog';
+import ScanCode, { ScanResult } from '../components/ScanCode';
 import { readCache, writeCache } from '../cache';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
@@ -30,6 +31,8 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
   const [known, setKnown] = useState<{ plates: string[]; containers: string[]; drivers: string[] }>(
     () => readCache<{ plates: string[]; containers: string[]; drivers: string[] }>('suggest') ?? { plates: [], containers: [], drivers: [] });
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
+  const scannedContainer = useRef('');
 
   useEffect(() => {
     api.suggest()
@@ -53,10 +56,32 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
   useEffect(() => {
     if (!bookingId) { setBooking(null); return; }
     setDone(null); setPreview(null); setError('');
-    setForm({ plate: '', container: '', driverId: '', weightKg: '' });
+    // A container scanned at the barrier is already measured: keep it in the form.
+    setForm({ plate: '', container: scannedContainer.current, driverId: '', weightKg: '' });
+    scannedContainer.current = '';
     setReason('');
     api.booking(bookingId).then((r) => setBooking(r.booking)).catch(() => setError(t('common.error')));
   }, [bookingId]);
+
+  // A scanned container opens its own booking; a scanned plate fills the plate.
+  // This is the barrier flow: the guard points the phone at the label instead of
+  // typing eleven characters with gloves on.
+  const onScanned = (r: ScanResult) => {
+    setScanOpen(false);
+    if (r.kind === 'container') {
+      setForm((f) => ({ ...f, container: r.value }));
+      const hit = waiting.find((b) => String(b.container).toUpperCase() === r.value);
+      if (hit && hit.id !== booking?.id) { scannedContainer.current = r.value; onSelect(hit.id); return; }
+      if (!hit) toast.push(t('scan.notFound'), 'info');
+      else if (booking && String(booking.container).toUpperCase() !== r.value) toast.push(t('scan.different'), 'info');
+    } else if (r.kind === 'plate') {
+      setForm((f) => ({ ...f, plate: r.value }));
+    } else {
+      const hit = waiting.find((b) => String(b.ref).toUpperCase() === r.value);
+      if (hit) onSelect(hit.id);
+      else toast.push(t('scan.notFound'), 'info');
+    }
+  };
 
   const complete = form.plate.trim() !== '' && form.container.trim() !== '' && form.driverId.trim() !== '' && Number(form.weightKg) > 0;
 
@@ -119,6 +144,7 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
             <h1 className="pg-page-title">{t('checkin.title')}</h1>
             <p className="pg-page-sub">{t('checkin.pick')}</p>
           </div>
+          <button className="pg-btn pg-btn-primary" onClick={() => setScanOpen(true)}>{t('checkin.scan')}</button>
         </div>
         <div className="pg-card">
           {waiting.length === 0 ? (
@@ -140,6 +166,7 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
             </div>
           )}
         </div>
+        <ScanCode open={scanOpen} onClose={() => setScanOpen(false)} onResult={onScanned} t={t} />
       </>
     );
   }
@@ -269,6 +296,10 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
                             </div>
 
                             <h2 className="pg-card-title" style={{ margin: '20px 0 10px' }}>{t('checkin.actual')}</h2>
+                            <div className="pg-scan-row">
+                              <button type="button" className="pg-btn pg-btn-sm" onClick={() => setScanOpen(true)}>{t('checkin.scan')}</button>
+                              <span className="pg-hint">{t('checkin.scanHint')}</span>
+                            </div>
                             <div className="pg-form">
                               <Combobox
                                 id="plate"
@@ -431,6 +462,8 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
           ]}
         />
       </div>
+
+      <ScanCode open={scanOpen} onClose={() => setScanOpen(false)} onResult={onScanned} t={t} />
 
       <Dialog
         open={confirmOpen}
