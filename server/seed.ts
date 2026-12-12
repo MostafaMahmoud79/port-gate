@@ -1,23 +1,27 @@
 // بيانات تجريبية واقعية — مولدة عند تشغيل السيرفر بتاريخ اليوم
+import type { Booking, Checkin, Status } from './domain.ts';
+import type { Check } from './checks.ts';
+import type { AuditInput } from './audit.ts';
 import { buildCustomsFile } from './customs.ts';
 import { DEMO_CARRIER, demoDriverId } from './fixtures.ts';
-const LETTERS = { A:10,B:12,C:13,D:14,E:15,F:16,G:17,H:18,I:19,J:20,K:21,L:23,M:24,N:25,O:26,P:27,Q:28,R:29,S:30,T:31,U:32,V:34,W:35,X:36,Y:37,Z:38 };
+const LETTERS: Readonly<Record<string, number>> = { A:10,B:12,C:13,D:14,E:15,F:16,G:17,H:18,I:19,J:20,K:21,L:23,M:24,N:25,O:26,P:27,Q:28,R:29,S:30,T:31,U:32,V:34,W:35,X:36,Y:37,Z:38 };
 
-export function containerCheckDigit(body) {
+export function containerCheckDigit(body: string) {
   let sum = 0;
   for (let i = 0; i < 10; i++) {
     const ch = body[i];
-    const v = /[0-9]/.test(ch) ? Number(ch) : LETTERS[ch];
+    const v = ch === undefined ? undefined : /[0-9]/.test(ch) ? Number(ch) : LETTERS[ch];
+    if (v === undefined) return '';
     sum += v * Math.pow(2, i);
   }
   return String(sum % 11 % 10);
 }
-export function containerNumber(prefix, digits6) {
+export function containerNumber(prefix: string, digits6: string) {
   const body = prefix + digits6;
   return body + containerCheckDigit(body);
 }
 
-const fixtureNo = (i) => String(i + 1).padStart(2, '0');
+const fixtureNo = (i: number) => String(i + 1).padStart(2, '0');
 const COMPANIES = Array.from({ length: 10 }, (_, i) => i === 5 ? DEMO_CARRIER :
   { ar: 'الناقل التجريبي ' + fixtureNo(i), en: 'Demo Carrier ' + fixtureNo(i) });
 const DRIVERS = Array.from({ length: 20 }, (_, i) =>
@@ -37,7 +41,7 @@ const CARGO = [
 // The seed used to recycle twenty numbers across forty-odd bookings, which read
 // as data that had never been looked at. Each booking gets its own valid ISO
 // 6346 number now, still deterministic.
-function containerFor(i) {
+function containerFor(i: number) {
   const prefix = 'TSTU';
   const digits = String(100000 + ((i * 7919) % 899999)).slice(-6);
   const body = prefix + digits;
@@ -49,12 +53,14 @@ const WEIGHTS = [18400, 22600, 12750, 24800, 15900, 21200, 27600, 13300, 19850, 
 
 const REASON_KEYS = ['overweight', 'plate_mismatch', 'container_mismatch', 'missing_doc'];
 
-function at(base, minutes) {
-  return new Date(base.getTime() + minutes * 60000);
+function pick<T>(entries: readonly T[], index: number): T {
+  const value = entries[index % entries.length];
+  if (value === undefined) throw new Error('Missing demo fixture');
+  return value;
 }
 
-// spec: [minutesFromNow, status, weightDeltaPct, opts]
-const SPEC = [
+type Spec = [number, Status | 'approved', number?, number?, {reason?: string; note?: string; plateDelta?: boolean; containerDelta?: boolean; driverDelta?: boolean}?];
+const SPEC: Spec[] = [
   [-320, 'rejected', 0.14, 62, { reason: 'overweight', note: 'زيادة 14% عن الوزن المصرح، العربية رجعت للمستودع' }],
   [-300, 'approved', 0.08, 45, { reason: 'overweight', note: 'زيادة 8% معتمدة من الشاحن قبل الوصول' }],
   [-260, 'permitted', 0.004, 6],
@@ -79,7 +85,7 @@ const SPEC = [
 
 
 // A second wave of the shift: more trucks, more outcomes, still deterministic.
-const EXTRA = [
+const EXTRA: Spec[] = [
   [-540, 'permitted', 0.003, 11],
   [-510, 'permitted', -0.007, 26],
   [-480, 'rejected', 0.0, 15, { reason: 'missing_doc', note: 'بوليصة الشحن مش مع السواق، رجع للمكتب يجيبها' }],
@@ -121,23 +127,23 @@ const TRUCKS = [
 ];
 
 export function buildSeed(now = new Date()) {
-  const bookings = [];
-  const checkins = [];
+  const bookings: Booking[] = [];
+  const checkins: Checkin[] = [];
   let permitSeq = 0;
 
   const ALL = SPEC.concat(EXTRA);
-  ALL.forEach(([offset, status, weightDelta, delayMin = 0, opts = {}], i) => {
+  ALL.forEach(([offset, status, weightDelta = 0, delayMin = 0, opts = {}], i) => {
     const expectedArrival = new Date(now.getTime() + offset * 60000);
-    const expectedWeightKg = WEIGHTS[i % WEIGHTS.length];
-    const booking = {
+    const expectedWeightKg = pick(WEIGHTS, i);
+    const booking: Booking = {
       id: 'bk-' + String(i + 1).padStart(3, '0'),
       ref: 'BK-' + (1042 + i * 7),
-      plate: PLATES[i % PLATES.length],
-      driver: DRIVERS[i % DRIVERS.length],
+      plate: pick(PLATES, i),
+      driver: pick(DRIVERS, i),
       phone: '01000000000',
-      company: COMPANIES[i % COMPANIES.length],
+      company: pick(COMPANIES, i),
       container: containerFor(i),
-      cargo: CARGO[i % CARGO.length],
+      cargo: pick(CARGO, i),
       expectedWeightKg,
       expectedArrival: expectedArrival.toISOString(),
       appointmentWindow: {
@@ -150,11 +156,11 @@ export function buildSeed(now = new Date()) {
       gate: 'G' + ((i % 3) + 1),
       status: 'expected',
       createdAt: new Date(now.getTime() - 8 * 3600 * 1000).toISOString(),
-      shippingLine: LINES[i % LINES.length],
+      shippingLine: pick(LINES, i),
       sealNo: 'SL-' + String(770000 + i * 137),
       blNo: 'BL-2026-' + String(4100 + i * 53),
       dock: 'B' + ((i % 4) + 1),
-      truckType: TRUCKS[i % TRUCKS.length],
+      truckType: pick(TRUCKS, i),
       priority: i % 7 === 0 ? 'priority' : 'normal',
       searchKey: ''
     };
@@ -170,7 +176,7 @@ export function buildSeed(now = new Date()) {
 
     const checkinAt = new Date(expectedArrival.getTime() + delayMin * 60000);
     const weightKg = Math.round(expectedWeightKg * (1 + weightDelta));
-    const plate = opts.plateDelta ? PLATES[(i + 3) % PLATES.length] : PLATES[i % PLATES.length];
+    const plate = opts.plateDelta ? pick(PLATES, (i + 3)) : pick(PLATES, i);
     const container = opts.containerDelta ? containerFor(i + 5) : containerFor(i);
     const driverId = opts.driverDelta ? demoDriverId(i + 100) : booking.driverId;
     const verdict = status === 'permitted' ? 'ok' : 'mismatch';
@@ -178,8 +184,8 @@ export function buildSeed(now = new Date()) {
     if (permit) permitSeq += 1;
     const decisionAt = new Date(checkinAt.getTime() + (status === 'approved' ? 52 : 18 + (i % 6) * 14) * 60000);
 
-    const checks = [
-      { key: 'plate', ok: !opts.plateDelta, expected: PLATES[i % PLATES.length], actual: plate },
+    const checks: Check[] = [
+      { key: 'plate', ok: !opts.plateDelta, expected: pick(PLATES, i), actual: plate },
       { key: 'driverId', ok: !opts.driverDelta, expected: booking.driverId, actual: driverId },
       { key: 'container', ok: !opts.containerDelta, expected: containerFor(i), actual: container },
       {
@@ -189,7 +195,7 @@ export function buildSeed(now = new Date()) {
       { key: 'window', ok: delayMin <= 30, expected: booking.appointmentWindow.to, lateMin: delayMin }
     ];
 
-    const checkin = {
+    const checkin: Checkin = {
       id: 'ci-' + String(checkins.length + 1).padStart(3, '0'),
       bookingId: booking.id,
       plate,
@@ -215,10 +221,10 @@ export function buildSeed(now = new Date()) {
 
   // Seed the tamper-evident trail from the decisions already in the data,
   // in the order a shift would have produced them.
-  const audit = [];
+  const audit: AuditInput[] = [];
   for (const c of checkins) {
     const b = bookings.find((x) => x.id === c.bookingId);
-    if (!c.reason) continue;
+    if (!b || !c.reason) continue;
     audit.push({
       actor: c.raisedBy || 'guard',
       action: 'exception_raised',

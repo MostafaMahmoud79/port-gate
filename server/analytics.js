@@ -2,7 +2,7 @@
 // stood against their slot capacity, and which companies the money came from.
 // Every number is derived from the same bookings and permits the rest of the
 // app works on, so a figure here can always be traced to a trip.
-import * as store from './store.js';
+import * as store from './store.ts';
 import { waiting } from './checks.ts';
 import {
   GATE_IDS, SLOT_CAPACITY, SLOT_MINUTES, OPEN_HOUR, CLOSE_HOUR,

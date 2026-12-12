@@ -6,7 +6,7 @@
 // is the same booking the guard checks in at the barrier, so the two sides can
 // never disagree about who is expected and when.
 import { normalizePlate } from './checks.ts';
-import { containerCheckDigit } from './seed.js';
+import { containerCheckDigit } from './seed.ts';
 import { buildCustomsFile } from './customs.ts';
 
 export const GATE_IDS = ['G1', 'G2', 'G3'];

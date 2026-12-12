@@ -1,27 +1,29 @@
 // In-memory data store with hash indexes on the fields the app queries.
 // In a real deployment these are the columns that carry a database index;
 // here they are Maps so lookups stay O(1) instead of scanning every booking.
-import { buildSeed } from './seed.js';
+import { buildSeed } from './seed.ts';
+import type { Attachment, Booking, Checkin } from './domain.ts';
 import * as audit from './audit.ts';
 
 const idx = {
-  byId: new Map(),
-  byRef: new Map(),
-  byPlate: new Map(),
-  byStatus: new Map(),   // status -> Set(booking id)
-  byGate: new Map(),     // gate   -> Set(booking id)
-  checkinById: new Map(),
-  checkinByBooking: new Map(), // bookingId -> checkin (one check-in per trip)
-  attachmentsByBooking: new Map() // bookingId -> attachment[]
+  byId: new Map<string, Booking>(),
+  byRef: new Map<string, Booking>(),
+  byPlate: new Map<string, Booking>(),
+  byStatus: new Map<string, Set<string>>(),   // status -> Set(booking id)
+  byGate: new Map<string, Set<string>>(),     // gate   -> Set(booking id)
+  checkinById: new Map<string, Checkin>(),
+  checkinByBooking: new Map<string, Checkin>(), // bookingId -> checkin (one check-in per trip)
+  attachmentsByBooking: new Map<string, Attachment[]>() // bookingId -> attachment[]
 };
 
-let db = null;
+let db: ReturnType<typeof buildSeed> & { attachments: Attachment[] };
 
-const bucket = (map, key, value) => {
-  if (!map.has(key)) map.set(key, new Set());
-  map.get(key).add(value);
+const bucket = (map: Map<string, Set<string>>, key: string, value: string) => {
+  const set = map.get(key) ?? new Set<string>();
+  set.add(value);
+  map.set(key, set);
 };
-const unbucket = (map, key, value) => {
+const unbucket = (map: Map<string, Set<string>>, key: string, value: string) => {
   const set = map.get(key);
   if (set) { set.delete(value); if (set.size === 0) map.delete(key); }
 };
@@ -40,14 +42,13 @@ function reindex() {
     idx.checkinByBooking.set(c.bookingId, c);
   }
   for (const a of db.attachments) {
-    if (!idx.attachmentsByBooking.has(a.bookingId)) idx.attachmentsByBooking.set(a.bookingId, []);
-    idx.attachmentsByBooking.get(a.bookingId).push(a);
+    const list = idx.attachmentsByBooking.get(a.bookingId) ?? [];
+    idx.attachmentsByBooking.set(a.bookingId, [...list, a]);
   }
 }
 
 function load() {
-  db = buildSeed();
-  db.attachments = [];
+  db = { ...buildSeed(), attachments: [] };
   reindex();
   audit.reset(db.audit || []);
   return db;
@@ -63,24 +64,25 @@ export function get() {
   return db;
 }
 
-export function findBooking(idOrRef) {
+export function findBooking(idOrRef: string | null | undefined) {
   if (!idOrRef) return null;
   return idx.byId.get(idOrRef) || idx.byRef.get(idOrRef) || null;
 }
 
-export function findBookingByPlate(plate) {
+export function findBookingByPlate(plate: string) {
   return idx.byPlate.get(plate) || null;
 }
 
-export function findCheckin(id) {
+export function findCheckin(id: string | null | undefined) {
+  if (!id) return null;
   return idx.checkinById.get(id) || null;
 }
 
-export function checkinFor(bookingId) {
+export function checkinFor(bookingId: string) {
   return idx.checkinByBooking.get(bookingId) || null;
 }
 
-export function addCheckin(c) {
+export function addCheckin(c: Checkin) {
   db.checkins.push(c);
   idx.checkinById.set(c.id, c);
   idx.checkinByBooking.set(c.bookingId, c);
@@ -89,7 +91,7 @@ export function addCheckin(c) {
 
 // Imported bookings arrive after the seed, so they go into the same indexes
 // the rest of the app queries instead of only being appended to the list.
-export function addBooking(b) {
+export function addBooking(b: Booking) {
   db.bookings.push(b);
   idx.byId.set(b.id, b);
   idx.byRef.set(b.ref, b);
@@ -99,7 +101,7 @@ export function addBooking(b) {
   return b;
 }
 
-export function updateBooking(id, patch) {
+export function updateBooking(id: string, patch: Partial<Booking>) {
   const b = findBooking(id);
   if (!b) return null;
   if (patch.status && patch.status !== b.status) {
@@ -111,28 +113,28 @@ export function updateBooking(id, patch) {
     bucket(idx.byGate, patch.gate, b.id);
   }
   Object.assign(b, patch);
-  if (patch.plate && patch.plate !== idx.byPlate.get(patch.plate)) idx.byPlate.set(b.plate, b);
+  if (patch.plate) idx.byPlate.set(b.plate, b);
   return b;
 }
 
-export function updateCheckin(id, patch) {
+export function updateCheckin(id: string, patch: Partial<Checkin>) {
   const c = findCheckin(id);
   if (c) Object.assign(c, patch);
   return c;
 }
 
-export function addAttachment(a) {
+export function addAttachment(a: Attachment) {
   db.attachments.push(a);
-  if (!idx.attachmentsByBooking.has(a.bookingId)) idx.attachmentsByBooking.set(a.bookingId, []);
-  idx.attachmentsByBooking.get(a.bookingId).push(a);
+  const list = idx.attachmentsByBooking.get(a.bookingId) ?? [];
+  idx.attachmentsByBooking.set(a.bookingId, [...list, a]);
   return a;
 }
 
-export function findAttachment(id) {
+export function findAttachment(id: string | null | undefined) {
   return db.attachments.find((a) => a.id === id) || null;
 }
 
-export function removeAttachment(id) {
+export function removeAttachment(id: string) {
   const a = findAttachment(id);
   if (!a) return null;
   db.attachments = db.attachments.filter((x) => x.id !== id);
@@ -141,18 +143,18 @@ export function removeAttachment(id) {
   return a;
 }
 
-export function attachmentsFor(bookingId, stage) {
+export function attachmentsFor(bookingId: string, stage?: Attachment['stage']) {
   const list = idx.attachmentsByBooking.get(bookingId) || [];
   return stage ? list.filter((a) => a.stage === stage) : list.slice();
 }
 
-export function nextPermitNo(ref) {
+export function nextPermitNo(ref: string) {
   const n = db.checkins.filter((c) => c.permitNo).length + 1;
   return 'PG-' + String(ref).replace(/\D/g, '') + '-' + String(n).padStart(4, '0');
 }
 
 export function statusCounts() {
-  const out = {};
+  const out: Record<string, number> = {};
   for (const [status, set] of idx.byStatus) out[status] = set.size;
   return out;
 }
@@ -160,20 +162,19 @@ export function statusCounts() {
 // Server-side search, filter, sort and pagination over the indexed sets.
 export function listBookings({ q = '', status = '', gate = '', page = 1, pageSize = 10 } = {}) {
   const needle = String(q).trim().toLowerCase();
-  let candidates;
-  if (status && idx.byStatus.has(status)) {
-    candidates = [...idx.byStatus.get(status)].map((id) => idx.byId.get(id));
-  } else if (gate && idx.byGate.has(gate)) {
-    candidates = [...idx.byGate.get(gate)].map((id) => idx.byId.get(id));
-  } else {
-    candidates = db.bookings.slice();
-  }
+  const byStatus = status ? idx.byStatus.get(status) : undefined;
+  const byGate = gate ? idx.byGate.get(gate) : undefined;
+  const matched = byStatus ?? byGate;
+  let candidates = matched ? [...matched].flatMap((id) => {
+    const value = idx.byId.get(id);
+    return value ? [value] : [];
+  }) : db.bookings.slice();
   if (needle) candidates = candidates.filter((b) => b.searchKey.includes(needle));
 
   const counts = { all: candidates.length, expected: 0, checked_in: 0, permitted: 0, exception: 0, rejected: 0 };
   for (const b of candidates) counts[b.status] = (counts[b.status] || 0) + 1;
 
-  candidates.sort((a, b) => new Date(a.expectedArrival) - new Date(b.expectedArrival) || a.ref.localeCompare(b.ref));
+  candidates.sort((a, b) => Date.parse(a.expectedArrival) - Date.parse(b.expectedArrival) || a.ref.localeCompare(b.ref));
   const total = candidates.length;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const safePage = Math.min(Math.max(1, page), totalPages);
@@ -182,5 +183,5 @@ export function listBookings({ q = '', status = '', gate = '', page = 1, pageSiz
 }
 
 export function customsFiles() {
-  return get().bookings.map((b) => b.customs).filter(Boolean);
+  return get().bookings.flatMap((b) => b.customsFile ? [{ ...b.customsFile, bookingId: b.id, bookingRef: b.ref }] : []);
 }

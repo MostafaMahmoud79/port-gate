@@ -4,7 +4,7 @@
 // into an escalation the supervisor can see and clear, with the minutes late
 // and two levels so a truck an hour and a half late does not read like one that
 // is ten minutes behind.
-import * as store from './store.js';
+import * as store from './store.ts';
 import * as notify from './notify.js';
 
 export const GRACE_MIN = 30;
