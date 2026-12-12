@@ -1184,3 +1184,110 @@ body.pg-modal-open { overflow: hidden; }
   .pg-install-actions { width: 100%; }
   .pg-install-actions .pg-btn { flex: 1; }
 }
+
+/* ---------- the dispatcher's queue page ---------- */
+.pg-public { max-width: 900px; margin: 0 auto; padding: 18px 14px 40px; }
+.pg-public-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.pg-public-brand { font-size: 12px; color: var(--brand); font-weight: 700; letter-spacing: .02em; }
+.pg-public-foot { margin-top: 18px; font-size: 12px; color: var(--muted); text-align: center; }
+.pg-now-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pg-now-row { display: grid; grid-template-columns: 30px minmax(0,1fr) auto; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; }
+.pg-now-first { border-color: var(--ok); background: var(--ok-tint); }
+.pg-now-pos { width: 26px; height: 26px; border-radius: 50%; background: var(--brand-tint); color: var(--brand); display: grid; place-items: center; font-weight: 700; font-size: 12px; }
+.pg-now-main { min-width: 0; display: grid; gap: 1px; }
+.pg-now-wait { font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+.pg-now-late { color: var(--danger); }
+@media (max-width: 480px) {
+  .pg-now-row { grid-template-columns: 26px minmax(0,1fr); }
+  .pg-now-wait { grid-column: 2; }
+}
+
+/* ==========================================================================
+   port-gate identity: maritime navy, signal yellow, squared industrial cards,
+   figures heavy enough to read across a lane. Tokens only, so every screen and
+   every proof keeps working.
+   ========================================================================== */
+:root {
+  --bg: #e6ebf1;
+  --surface: #ffffff;
+  --ink: #08192a;
+  --ink-2: #33495e;
+  --muted: #5c7186;
+  --line: #cfdae6;
+  --line-2: #e4eaf1;
+  --brand: #0b3a66;
+  --brand-dark: #082b4d;
+  --brand-tint: #dbe7f3;
+  --accent: #f2b705;
+  --accent-ink: #241a00;
+  --accent-tint: #fdf3d6;
+  --ok: #0f6b45;
+  --ok-tint: #e2f2ea;
+  --warn: #9a5b00;
+  --warn-tint: #fdf0d8;
+  --danger: #a5231a;
+  --danger-tint: #fbe7e5;
+  --radius: 4px;
+  --font-display: "Plex Arabic", "Noto Kufi Arabic", system-ui, sans-serif;
+}
+[data-theme="dark"] {
+  --bg: #071320;
+  --surface: #0d1e2e;
+  --ink: #e9f1f8;
+  --ink-2: #b3c6d8;
+  --muted: #8fa6bb;
+  --line: #1f3448;
+  --line-2: #14283a;
+  --brand: #79b0dd;
+  --brand-dark: #5d9ccd;
+  --brand-tint: #102c44;
+  --accent: #ffc81a;
+  --accent-ink: #1a1200;
+  --accent-tint: #2a2310;
+  --ok: #4ecb93;
+  --ok-tint: #10301f;
+  --warn: #f0b95a;
+  --warn-tint: #322610;
+  --danger: #f07f72;
+  --danger-tint: #331a18;
+}
+/* the shell reads as a gate house: navy bar, yellow rule under it */
+.pg-topbar { background: var(--brand); border-block-end: 3px solid var(--accent); }
+[data-theme="dark"] .pg-topbar { background: #0a1d2f; }
+.pg-topbar .pg-brand-name, .pg-topbar .pg-lang-btn, .pg-topbar .pg-menu-btn { color: #f4f8fc; }
+.pg-topbar .pg-brand-sub { color: #b9cfe3; }
+.pg-topbar .pg-lang-btn, .pg-topbar .pg-menu-btn { border-color: rgba(255,255,255,.35); background: transparent; }
+.pg-topbar .pg-lang-btn:hover, .pg-topbar .pg-menu-btn:hover { background: rgba(255,255,255,.12); }
+.pg-topbar .pg-notif-btn { color: #f4f8fc; }
+.pg-brand-name { letter-spacing: .01em; font-weight: 800; }
+/* headings and figures carry the weight */
+.pg-page-title { font-weight: 800; letter-spacing: -.01em; }
+.pg-card-title { font-weight: 800; }
+.pg-kpi { border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); }
+.pg-kpi-value { font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.02em; font-size: 26px; }
+.pg-kpi-label { text-transform: none; font-weight: 600; color: var(--muted); }
+.pg-card { border-radius: var(--radius); box-shadow: none; }
+.pg-card-head { border-block-end: 1px solid var(--line); }
+.pg-btn { border-radius: var(--radius); font-weight: 600; }
+.pg-btn-primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+.pg-btn-primary:hover { background: var(--brand-dark); }
+.pg-btn-ok { background: var(--ok); border-color: var(--ok); color: #fff; }
+.pg-btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.pg-chip { border-radius: 3px; font-weight: 600; }
+.pg-input, .pg-select { border-radius: var(--radius); }
+.pg-table th { font-weight: 700; color: var(--ink-2); border-block-end: 1px solid var(--line); }
+.pg-table td { border-block-end: 1px solid var(--line-2); }
+.pg-num, .pg-mono { font-variant-numeric: tabular-nums; }
+.pg-permit-no { letter-spacing: .02em; }
+/* a yellow marker on the one figure that matters in a card head */
+.pg-card-head .pg-count { background: var(--accent-tint); color: var(--ink); border-radius: 3px; padding: 1px 7px; font-weight: 600; }
+[data-theme="dark"] .pg-card-head .pg-count { color: var(--accent); }
+.pg-brand .pg-mark { border-radius: 4px; }
+
+/* the shell's icon buttons sit on navy, and the selected chip carries the signal */
+.pg-topbar .pg-icon-btn, .pg-topbar .pg-menu-btn { background: transparent; border-color: rgba(255,255,255,.4); color: #f4f8fc; }
+.pg-topbar .pg-icon-btn:hover, .pg-topbar .pg-menu-btn:hover { background: rgba(255,255,255,.14); }
+.pg-topbar .pg-icon-btn svg, .pg-topbar .pg-menu-btn svg { color: #f4f8fc; }
+.pg-chip-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.pg-card-head .pg-count { font-size: 12px; padding: 0 6px; }
+.pg-kpi-warn .pg-kpi-value { color: var(--warn); }

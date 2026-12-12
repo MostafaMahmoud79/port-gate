@@ -13,7 +13,7 @@ import { InstallCard, InstallPrompt, OfflineBanner, UpdateBar } from './componen
 
 import {
   Login, Bookings, CheckIn, Supervisor, Dashboard, Appointments, Queue, Docs, Pass, Status,
-  Statement, Reports, NotFound, Customs, Profile, Import, GateMap, Audit, Registry, Weighbridge, Users, Book, AnalyticsScreen, SCREEN_IMPORTS
+  Statement, Reports, NotFound, Customs, Profile, Import, GateMap, Audit, Registry, Weighbridge, Users, Book, AnalyticsScreen, Now, SCREEN_IMPORTS
 } from './screens/registry';
 
 type Route = 'book' | 'analytics' | 'bookings' | 'checkin' | 'exceptions' | 'reports' | 'dashboard' | 'appointments' | 'queue' | 'customs' | 'profile' | 'import' | 'map' | 'audit' | 'registry' | 'weighbridge' | 'users';
@@ -245,6 +245,9 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
 
   const body = (() => {
     if (path === '/docs') return <Docs t={t} lang={lang} setLang={setLang} />;
+
+    const nowMatch = path.match(/^\/now\/([A-Za-z0-9_.-]+)$/);
+    if (nowMatch) return <Now t={t} lang={lang} token={nowMatch[1]} />;
 
     const publicMatch = path.match(/^\/(pass|status|statement)\/([^/]+)$/);
     if (publicMatch) {

@@ -2,6 +2,7 @@ export type Lang = 'ar' | 'en';
 
 export const dict: Record<string, { ar: string; en: string }> = {
   'nav.profile': { ar: 'الحساب', en: 'Account' },
+  'common.copy': { ar: 'انسخ', en: 'Copy' },
   'common.save': { ar: 'حفظ', en: 'Save' },
   'profile.title': { ar: 'الحساب والإعدادات', en: 'Account and settings' },
   'profile.sub': { ar: 'بياناتك وتفضيلاتك في الوردية', en: 'Your details and shift preferences' },
@@ -823,6 +824,17 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'pwa.steps.android': { ar: 'من قائمة المتصفح (⋮) اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».', en: 'In the browser menu (⋮) choose “Install app” or “Add to Home screen”.' },
   'pwa.steps.desktop': { ar: 'من أيقونة التثبيت في شريط العنوان، أو من قائمة المتصفح اختار «تثبيت».', en: 'Use the install icon in the address bar, or “Install” in the browser menu.' },
   'pwa.later': { ar: 'بعدين', en: 'Later' },
+  'now.title': { ar: 'طابور البوابة', en: 'Gate queue' },
+  'now.sub': { ar: 'عربيات شركتك على البوابة، من غير تسجيل دخول.', en: 'Your company trucks at the gate, no sign-in needed.' },
+  'now.total': { ar: 'في الطابور', en: 'In the queue' },
+  'now.empty': { ar: 'مفيش عربيات لشركتك في الطابور دلوقتي.', en: 'None of your trucks is in the queue right now.' },
+  'now.slot': { ar: 'ميعاد', en: 'slot' },
+  'now.next': { ar: 'التالي', en: 'Next' },
+  'now.minutes': { ar: 'مستنية {n} دقيقة', en: 'Waiting {n} min' },
+  'now.expired': { ar: 'الرابط ده مش صالح أو انتهت مدته. اطلب رابط جديد من مكتب الشحن.', en: 'This link is not valid or has expired. Ask the shipping office for a new one.' },
+  'now.foot': { ar: 'آخر تحديث {time} · الصفحة بتتحدث لوحدها كل نص دقيقة', en: 'Updated {time} · the page refreshes itself every half minute' },
+  'queue.share': { ar: 'رابط طابور المندوب', en: 'Dispatcher link' },
+  'queue.shareCopied': { ar: 'الرابط اتنسخ، ابعته للمندوب على واتساب', en: 'Link copied, send it to the dispatcher on WhatsApp' },
   'pwa.offline': { ar: "مفيش نت دلوقتي — اللي على الشاشة آخر نسخة محفوظة.", en: "No connection — this is the last saved copy." },
 };
 
