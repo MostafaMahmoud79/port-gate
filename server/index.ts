@@ -1088,6 +1088,7 @@ app.get('/api/trips/:ref/statement', auth(...ALL_ROLES), (req, res) => {
   if (!b) return res.status(404).json({ error: 'not_found', message: 'Booking not found' });
   const ci = store.checkinFor(b.id);
   if (!ci || !ci.permitAt) return res.status(409).json({ error: 'no_permit_yet', message: 'No permit yet, nothing to bill' });
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   res.json(statementPayload(b, ci));
 });
 
@@ -1350,6 +1351,7 @@ app.get('/api/public/statement/:token', publicRead, (req, res) => {
   const ci = store.checkinFor(b.id);
   if (!ci || !ci.permitAt) return res.status(409).json({ error: 'no_permit_yet', message: 'No permit yet, nothing to bill' });
   res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   res.json(statementPayload(b, ci));
 });
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { schema } from '../web/src/api-contracts.ts';
 
 // Default to a real HTTP listener backed by a fresh in-memory demo process.
 // BASE can point to an already running candidate for its post-deploy smoke check.
@@ -39,6 +40,7 @@ test('shared statements expose only billing fields and accept only statement lin
   const response = await fetch(base + '/api/public/statement/' + statement);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow');
   const data: unknown = await response.json();
   assert.deepEqual(keys(data), ['statement','trip']);
   assert.deepEqual(keys(get(data, 'trip')), ['company','container','gate','plate','ref']);
@@ -57,4 +59,29 @@ test('shared statements expose only billing fields and accept only statement lin
   assert.equal(html.headers.get('x-robots-tag'), 'noindex, nofollow');
   assert.ok(!(await html.text()).includes(statement));
   assert.equal((await fetch(base + '/api/trips/' + ref + '/statement')).status, 401);
+
+  // This changes a booking, so only run against this test's isolated server.
+  if (!process.env.BASE) {
+    const expected = schema.bookings(await (await fetch(base + '/api/bookings?status=expected&pageSize=50', { headers })).json());
+    const truck = expected.bookings.find((row) => row.cargoReleased && Date.parse(row.appointmentWindow.to) > Date.now());
+    assert.ok(truck && truck.sealNo);
+    assert.equal(truck.statementUrl, undefined);
+    const request = { plate: truck.plate, container: truck.container, driverId: truck.driverId, weightKg: truck.expectedWeightKg, sealNo: truck.sealNo };
+    const arrived = await fetch(base + '/api/bookings/' + truck.id + '/checkin', {
+      method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(request),
+    });
+    assert.equal(arrived.status, 200);
+    const { checkin, verdict } = schema.checkin(await arrived.json());
+    assert.equal(verdict, 'ok');
+    const issued = await fetch(base + '/api/checkins/' + checkin.id + '/permit', { method: 'POST', headers });
+    assert.equal(issued.status, 200);
+    const permit = schema.permit(await issued.json());
+    assert.ok(permit.booking.statementUrl?.startsWith('/statement/v1.'));
+    const shared = await fetch(base + '/api/public' + permit.booking.statementUrl);
+    assert.equal(shared.status, 200);
+    const bill = schema.publicStatement(await shared.json());
+    assert.equal(bill.trip.ref, truck.ref);
+    assert.equal(bill.statement.permitNo, permit.checkin.permitNo);
+  }
+
 });
