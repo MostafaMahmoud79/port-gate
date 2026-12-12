@@ -8,7 +8,7 @@ exception the supervisor decides. Everything is bilingual Arabic/English with th
 flipping, and the whole flow runs on seeded data with no external services.
 
 **Live demo:** runs locally with the steps below. 
-![Dashboard](docs/screenshots/dashboard-ar.png)
+![Dashboard](docs/screenshots/375/dashboard-light.png)
 
 ## What it does
 
@@ -388,13 +388,7 @@ STORAGE_KEY=<access key>
 STORAGE_SECRET=<secret>
 ```
 
-## Screenshots
-
-| | |
-| --- | --- |
-| ![Bookings](docs/screenshots/bookings-ar.png) | ![Check-in](docs/screenshots/checkin-ar.png) |
-| ![Exception](docs/screenshots/exception-modal-ar.png) | ![Customs](docs/screenshots/customs-released-ar.png) |
-| ![Dashboard phone](docs/screenshots/dashboard-375.png) | ![Tabs](docs/screenshots/customs-tabs-ar.png) |
+## Icons and social card
 
 The mark and the social card live in `web/public`: `icon.svg`, `favicon.ico`, `favicon.svg`,
 `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `manifest.webmanifest`
