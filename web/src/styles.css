@@ -604,7 +604,7 @@ body.pg-modal-open { overflow: hidden; }
 @media (max-width: 480px) {
   /* Text wraps instead of being cut mid-word, everywhere it can be tight. */
   .pg-kpi, .pg-kpi-label, .pg-kpi-value, .pg-card-title, .pg-page-title, .pg-page-sub,
-  .pg-booking-company, .pg-company, .pg-badge, .pg-chip, .pg-btn, .pg-nav a, .pg-nav button,
+  .pg-booking-company, .pg-company, .pg-btn, .pg-nav a, .pg-nav button,
   .pg-tab, .pg-table td, .pg-table th, .pg-exc-head, .pg-tile-name {
     white-space: normal;
     overflow-wrap: anywhere;
@@ -627,6 +627,15 @@ body.pg-modal-open { overflow: hidden; }
   .pg-table-foot { gap: 8px; }
   .pg-table td::before { max-width: 42%; overflow-wrap: anywhere; }
 }
+
+/* A status pill is a label, not a paragraph: it never wraps and never shrinks.
+   A squeezed badge that breaks a word reads as a defect, so the row's text
+   yields instead. */
+.pg-chip, .pg-badge {
+  white-space: nowrap; overflow-wrap: normal; word-break: normal; hyphens: none;
+  flex: 0 0 auto; min-width: max-content;
+}
+.pg-pickrow-main { min-width: 0; }
 
 @media (max-width: 340px) {
   .pg-kpis { grid-template-columns: minmax(0, 1fr); }

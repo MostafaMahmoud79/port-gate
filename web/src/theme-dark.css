@@ -429,7 +429,7 @@
 }
 @media (max-width: 480px) {[data-theme="dark"] /* Text wraps instead of being cut mid-word, everywhere it can be tight. */
   .pg-kpi, .pg-kpi-label, .pg-kpi-value, .pg-card-title, .pg-page-title, .pg-page-sub,
-  .pg-booking-company, .pg-company, .pg-badge, .pg-chip, .pg-btn, .pg-nav a, .pg-nav button,
+  .pg-booking-company, .pg-company, .pg-btn, .pg-nav a, .pg-nav button,
   .pg-tab, .pg-table td, .pg-table th, .pg-exc-head, .pg-tile-name {
     white-space: normal;
     overflow-wrap: anywhere;
@@ -722,4 +722,10 @@
   [data-theme="dark"] .pg-quick-tabs[data-count="4"] button { font-size: 11px; }
   [data-theme="dark"] .pg-quick-tabs[data-count="5"] button { font-size: 10.5px; }
   [data-theme="dark"] .pg-quick-tabs button > span:not(.pg-quick-count) { display: block; max-width: 100%; overflow-wrap: anywhere; }
+}
+
+/* Status pills keep one line in dark too. */
+[data-theme="dark"] .pg-chip, [data-theme="dark"] .pg-badge {
+  white-space: nowrap; overflow-wrap: normal; word-break: normal; hyphens: none;
+  flex: 0 0 auto; min-width: max-content;
 }
