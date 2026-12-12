@@ -1150,3 +1150,8 @@ body.pg-modal-open { overflow: hidden; }
   .pg-late-row { grid-template-columns: minmax(0,1fr); }
   .pg-late-row .pg-btn { width: 100%; }
 }
+
+/* service type inside the slot grid */
+.pg-book-services { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.pg-book-services-label { font-size: 12px; color: var(--muted); }
+.pg-book-services .pg-chip-btn[disabled] { opacity: .45; cursor: not-allowed; }

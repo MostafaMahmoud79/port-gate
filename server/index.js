@@ -459,12 +459,13 @@ app.post('/api/bookings/import/commit', auth('supervisor', 'manager'), (req, res
 function readMeasured(body) {
   const plate = V.text(body?.plate ?? '', { max: 24 });
   const container = V.text(body?.container ?? '', { max: 24 });
+  const sealNo = V.text(body?.sealNo ?? '', { max: 40 });
   const driverId = V.text(body?.driverId ?? '', { max: 24 });
   const rawWeight = body?.weightKg;
   const weightKg = rawWeight === '' || rawWeight == null ? null : V.num(rawWeight, { min: 1, max: 200000 });
-  if (plate === null || container === null || driverId === null) return null;
+  if (plate === null || container === null || driverId === null || sealNo === null) return null;
   if (rawWeight !== '' && rawWeight != null && weightKg === null) return null;
-  return { plate, container, driverId, weightKg };
+  return { plate, container, driverId, sealNo: sealNo || '', weightKg };
 }
 
 app.post('/api/bookings/:id/preview', auth('guard', 'supervisor'), (req, res) => {

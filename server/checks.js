@@ -18,6 +18,11 @@ export function normalizeContainer(v = '') {
 export function evaluate(booking, input, now = new Date()) {
   const plateOk = normalizePlate(input.plate) === normalizePlate(booking.plate);
   const containerOk = normalizeContainer(input.container) === normalizeContainer(booking.container);
+  // The seal on the door is the one thing a container cannot fake: when the
+  // booking carries a seal number it is checked like the plate.
+  const hasSeal = !!(booking.sealNo && String(booking.sealNo).trim());
+  const sealOk = !hasSeal || String(input.sealNo || '').trim().toUpperCase().replace(/[^0-9A-Z]/g, '') ===
+    String(booking.sealNo).toUpperCase().replace(/[^0-9A-Z]/g, '');
 
   const weight = Number(input.weightKg);
   const expected = booking.expectedWeightKg;
@@ -36,6 +41,7 @@ export function evaluate(booking, input, now = new Date()) {
   const checks = [
     { key: 'plate', ok: plateOk, expected: booking.plate, actual: input.plate || '' },
     { key: 'container', ok: containerOk, expected: booking.container, actual: input.container || '' },
+    ...(hasSeal ? [{ key: 'seal', ok: sealOk, expected: booking.sealNo, actual: input.sealNo || '' }] : []),
     { key: 'driverId', ok: driverOk, expected: booking.driverId, actual: driverId },
     { key: 'window', ok: windowOk, expected: windowTo.toISOString(), lateMin },
     {
@@ -52,6 +58,7 @@ export const REASONS = ['overweight', 'plate_mismatch', 'container_mismatch', 'd
 
 export function suggestReason(failed) {
   if (failed.includes('weight')) return 'overweight';
+  if (failed.includes('seal')) return 'container_mismatch';
   if (failed.includes('plate')) return 'plate_mismatch';
   if (failed.includes('container')) return 'container_mismatch';
   if (failed.includes('driverId')) return 'driver_mismatch';

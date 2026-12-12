@@ -16,6 +16,24 @@ export const OPEN_HOUR = 6;
 export const CLOSE_HOUR = 22;
 export const DAYS_AHEAD = 13;
 
+// What a truck is doing at the gate decides how much of the slot it can use:
+// an empty return is quicker than an import move, and a reefer needs the lane
+// that has the plug. Each service has its own cap inside the slot.
+export const SERVICE_OPTIONS = [
+  { key: 'import', ar: 'وارد', en: 'Import' },
+  { key: 'export', ar: 'صادر', en: 'Export' },
+  { key: 'empty', ar: 'حاوية فاضية', en: 'Empty return' },
+  { key: 'reefer', ar: 'مبردة', en: 'Reefer' }
+];
+
+export const GATE_SERVICES = {
+  G1: ['import', 'export'],
+  G2: ['import', 'empty'],
+  G3: ['reefer', 'export']
+};
+
+export const SERVICE_CAPACITY = { import: 2, export: 2, empty: 1, reefer: 1 };
+
 export const CARGO_OPTIONS = [
   { key: 'containers', ar: 'حاويات وارد', en: 'Inbound containers' },
   { key: 'general', ar: 'بضائع عامة', en: 'General cargo' },
@@ -99,6 +117,7 @@ export function slotsFor(dateKey, bookings, now = new Date()) {
   const { from: dayFrom, to: dayTo } = dayBounds(dateKey);
 
   const taken = new Map(); // gate|from -> count
+  const takenByService = new Map(); // gate|from|service -> count
   for (const b of bookings) {
     const at = new Date(b.expectedArrival).getTime();
     if (!(at >= dayFrom.getTime() && at < dayTo.getTime())) continue;
@@ -106,6 +125,8 @@ export function slotsFor(dateKey, bookings, now = new Date()) {
     const startMin = Math.floor((p.hour * 60 + p.minute) / SLOT_MINUTES) * SLOT_MINUTES;
     const key = b.gate + '|' + startMin;
     taken.set(key, (taken.get(key) || 0) + 1);
+    const service = b.service?.key || 'import';
+    takenByService.set(key + '|' + service, (takenByService.get(key + '|' + service) || 0) + 1);
   }
 
   const gates = GATE_IDS.map((gate) => {
@@ -117,6 +138,17 @@ export function slotsFor(dateKey, bookings, now = new Date()) {
       const end = new Date(start.getTime() + SLOT_MINUTES * 60000);
       const booked = taken.get(gate + '|' + min) || 0;
       const past = end.getTime() <= now.getTime();
+      const services = {};
+      for (const key of GATE_SERVICES[gate] || []) {
+        const used = takenByService.get(gate + '|' + min + '|' + key) || 0;
+        const free = Math.min(SLOT_CAPACITY - booked, (SERVICE_CAPACITY[key] || SLOT_CAPACITY) - used);
+        services[key] = {
+          booked: used,
+          capacity: Math.min(SERVICE_CAPACITY[key] || SLOT_CAPACITY, SLOT_CAPACITY),
+          available: Math.max(0, free),
+          state: past ? 'past' : free <= 0 ? 'full' : 'open'
+        };
+      }
       rows.push({
         gate,
         from: start.toISOString(),
@@ -126,11 +158,17 @@ export function slotsFor(dateKey, bookings, now = new Date()) {
         capacity: SLOT_CAPACITY,
         booked,
         available: Math.max(0, SLOT_CAPACITY - booked),
-        state: past ? 'past' : booked >= SLOT_CAPACITY ? 'full' : 'open'
+        state: past ? 'past' : booked >= SLOT_CAPACITY ? 'full' : 'open',
+        services
       });
     }
     const open = rows.filter((r) => r.state === 'open').length;
-    return { gate, slots: rows, open, capacity: rows.length * SLOT_CAPACITY };
+    const services = (GATE_SERVICES[gate] || []).map((key) => ({
+      key,
+      capacity: rows.reduce((n, r) => n + (r.services[key]?.capacity || 0), 0),
+      open: rows.filter((r) => r.services[key]?.state === 'open').length
+    }));
+    return { gate, slots: rows, open, capacity: rows.length * SLOT_CAPACITY, services };
   });
 
   return {
@@ -139,6 +177,7 @@ export function slotsFor(dateKey, bookings, now = new Date()) {
     gates,
     slotMinutes: SLOT_MINUTES,
     capacity: SLOT_CAPACITY,
+    services: SERVICE_OPTIONS,
     openFrom: OPEN_HOUR,
     openTo: CLOSE_HOUR,
     cargo: CARGO_OPTIONS,
@@ -186,6 +225,11 @@ export function validateBooking(body, { bookings, date, gate, from }) {
   const cargo = cargoByKey(body?.cargo);
   if (!cargo) fail('cargo', 'invalid_cargo');
 
+  const serviceKey = String(body?.service || 'import');
+  const service = SERVICE_OPTIONS.find((x) => x.key === serviceKey) || null;
+  if (!service) fail('service', 'invalid_service');
+  else if (gate && !(GATE_SERVICES[gate] || []).includes(service.key)) fail('service', 'service_not_on_gate');
+
   if (!date || !gate || !from) fail('slot', 'invalid_slot');
 
   if (date && gate && from) {
@@ -193,12 +237,13 @@ export function validateBooking(body, { bookings, date, gate, from }) {
     if (!slot) fail('slot', 'slot_outside_grid');
     else if (slot.state === 'past') fail('slot', 'slot_past');
     else if (slot.state === 'full') fail('slot', 'slot_full');
+    else if (service && slot.services[service.key]?.state !== 'open') fail('slot', 'service_slot_full');
   }
 
   const dup = bookings.find((b) => String(b.container).toUpperCase() === container && cairoDateKey(new Date(b.expectedArrival)) === date);
   if (dup) fail('container', 'container_already_booked');
 
-  return { errors, value: { plate, container, driverName, driverId, phone: String(body?.driverPhone ?? '').trim(), weightKg, cargo } };
+  return { errors, value: { plate, container, driverName, driverId, phone: String(body?.driverPhone ?? '').trim(), weightKg, cargo, service } };
 }
 
 // The booking a carrier's own slot becomes: same shape as a seeded booking, so
@@ -214,6 +259,7 @@ export function buildCarrierBooking({ id, ref, slot, value, company, createdAt =
     company,
     container: value.container,
     cargo: value.cargo,
+    service: value.service,
     expectedWeightKg: Math.round(value.weightKg),
     expectedArrival: slot.from,
     appointmentWindow: { from: slot.from, to: slot.to },
