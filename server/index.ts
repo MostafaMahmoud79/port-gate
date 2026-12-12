@@ -1693,6 +1693,8 @@ function pageShell({ title, description, robots = 'noindex, nofollow', canonical
     '<meta name="twitter:title" content="' + esc(title) + '" />',
     '<meta name="twitter:description" content="' + esc(description) + '" />',
     '<meta name="twitter:image" content="' + esc(base + '/og.png') + '" />',
+    // The single source of the product's theme colour: manifest.webmanifest and
+    // web/public/offline.html carry the same literal because neither is rendered here.
     '<meta name="theme-color" content="#0b3a66" />'
   ].join('\n    ');
   return shell
