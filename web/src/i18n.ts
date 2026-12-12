@@ -819,6 +819,10 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'checkin.seal': { ar: 'رقم الرصاص (السيل)', en: 'Seal number' },
   'checkin.sealHint': { ar: 'الرقم اللي على رصاص باب الحاوية، بيتطابق مع الحجز.', en: 'The number on the container door seal; it is matched against the booking.' },
   'check.seal': { ar: 'الرصاص', en: 'Seal' },
+  'pwa.steps.ios': { ar: 'من زرار المشاركة في سفاري، اختار «إضافة إلى الشاشة الرئيسية».', en: 'In Safari, tap Share, then “Add to Home Screen”.' },
+  'pwa.steps.android': { ar: 'من قائمة المتصفح (⋮) اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».', en: 'In the browser menu (⋮) choose “Install app” or “Add to Home screen”.' },
+  'pwa.steps.desktop': { ar: 'من أيقونة التثبيت في شريط العنوان، أو من قائمة المتصفح اختار «تثبيت».', en: 'Use the install icon in the address bar, or “Install” in the browser menu.' },
+  'pwa.later': { ar: 'بعدين', en: 'Later' },
   'pwa.offline': { ar: "مفيش نت دلوقتي — اللي على الشاشة آخر نسخة محفوظة.", en: "No connection — this is the last saved copy." },
 };
 
