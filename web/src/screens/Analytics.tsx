@@ -7,7 +7,7 @@ import { readCache, writeCache } from '../cache';
 type T = (k: string, v?: Record<string, string | number>) => string;
 
 export default function AnalyticsScreen({ t, lang, tick }: { t: T; lang: Lang; tick: number }) {
-  const [d, setD] = useState<Analytics | null>(() => readCache<Analytics>('analytics'));
+  const [d, setD] = useState<Analytics | null>(() => readCache('analytics'));
   const [error, setError] = useState(false);
   const [nonce, setNonce] = useState(0);
 

@@ -214,7 +214,7 @@ const upload = multer({
 
 /* ---------------- serializers ---------------- */
 const publicCheckin = (c: Checkin | null) => c ? { ...c } : null;
-type Timeline = { at: string | null; key: string; reason?: string; permitNo?: string; by?: string | null; note?: string | null };
+type Timeline = { at: string; key: string; reason?: string; permitNo?: string; by?: string | null; note?: string | null };
 
 const publicTrip = (b: Booking) => {
   const ci = store.checkinFor(b.id);
@@ -222,9 +222,9 @@ const publicTrip = (b: Booking) => {
   if (ci) {
     timeline.push({ at: ci.at, key: 'arrived' });
     if (ci.reason) timeline.push({ at: ci.at, key: 'exception', reason: ci.reason });
-    if (ci.decision === 'approved') timeline.push({ at: ci.decidedAt, key: 'approved' });
-    if (ci.decision === 'rejected') timeline.push({ at: ci.decidedAt, key: 'rejected' });
-    if (ci.permitNo) timeline.push({ at: ci.permitAt, key: 'permitted', permitNo: ci.permitNo });
+    if (ci.decidedAt && ci.decision === 'approved') timeline.push({ at: ci.decidedAt, key: 'approved' });
+    if (ci.decidedAt && ci.decision === 'rejected') timeline.push({ at: ci.decidedAt, key: 'rejected' });
+    if (ci.permitAt && ci.permitNo) timeline.push({ at: ci.permitAt, key: 'permitted', permitNo: ci.permitNo });
   }
   timeline.sort((x, y) => (Date.parse(x.at ?? '') - Date.parse(y.at ?? '')));
   return {
@@ -253,9 +253,9 @@ const tripTimeline = (b: Booking) => {
   if (ci) {
     rows.push({ at: ci.at, key: 'arrived' });
     if (ci.reason) rows.push({ at: ci.at, key: 'exception', reason: ci.reason });
-    if (ci.decision === 'approved') rows.push({ at: ci.decidedAt, key: 'approved', by: ci.decidedBy, note: ci.decisionNote });
-    if (ci.decision === 'rejected') rows.push({ at: ci.decidedAt, key: 'rejected', by: ci.decidedBy, note: ci.decisionNote });
-    if (ci.permitNo) rows.push({ at: ci.permitAt, key: 'permitted', permitNo: ci.permitNo });
+    if (ci.decidedAt && ci.decision === 'approved') rows.push({ at: ci.decidedAt, key: 'approved', by: ci.decidedBy, note: ci.decisionNote });
+    if (ci.decidedAt && ci.decision === 'rejected') rows.push({ at: ci.decidedAt, key: 'rejected', by: ci.decidedBy, note: ci.decisionNote });
+    if (ci.permitAt && ci.permitNo) rows.push({ at: ci.permitAt, key: 'permitted', permitNo: ci.permitNo });
   }
   return rows.sort((x, y) => (Date.parse(x.at ?? '') - Date.parse(y.at ?? '')));
 };
@@ -372,7 +372,7 @@ app.get('/api/bookings/suggest', auth(...ALL_ROLES), (req, res) => {
 });
 
 app.get('/api/bookings/:id', auth(...ALL_ROLES), (req, res) => {
-  const id = V.text(req.params.id, { max: 40, pattern: /^(bk-\d{3}|BK-\d{4,6})$/ });
+  const id = V.text(req.params.id, { max: 40, pattern: /^(bk-(?:\d{3,}|[0-9a-f]{8})|BK-\d{4,6})$/ });
   if (!id) return bad(res, 'invalid_id', 'Booking id is not valid');
   const b = store.findBooking(id);
   if (!b) return res.status(404).json({ error: 'not_found', message: 'Booking not found' });
@@ -1338,7 +1338,8 @@ app.get('/api/public/queue/:token', publicRead, (req, res) => {
     return { gate, waiting: rows.length, trucks: rows.map((t, i) => ({ ...t, position: i + 1 })) };
   });
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ company, gates, total: gates.reduce((n, g) => n + g.waiting, 0), generatedAt: new Date().toISOString() });
+  const companyName = USERS.find((user) => user.company?.en === company)?.company ?? { ar: company, en: company };
+  res.json({ company: companyName, gates, total: gates.reduce((n, g) => n + g.waiting, 0), generatedAt: new Date().toISOString() });
 });
 
 // The statement is sent to the haulier and printed, so it has to open without a

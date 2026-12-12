@@ -1,4 +1,4 @@
-import { boolean, fields, list, localized, localizedOrText, nullable, number, string } from './parse';
+import { boolean, fields, list, localized, localizedOrText, nullable, number, string } from './parse.ts';
 
 const registryRow = (v: unknown) => fields(v, (get) => ({
   plate: string(get('plate')), driver: localizedOrText(get('driver')), driverId: string(get('driverId')),
