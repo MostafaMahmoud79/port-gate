@@ -1106,3 +1106,19 @@ body.pg-modal-open { overflow: hidden; }
 .pg-ana-gate-rows > div { display: flex; justify-content: space-between; gap: 8px; }
 .pg-ana-gate-rows span { color: var(--muted); }
 .pg-kpi-money .pg-kpi-value { color: var(--ok); }
+
+/* ---------- supervisor decisions from a phone ---------- */
+.pg-btn-tap { min-height: 46px; font-size: 15px; font-weight: 600; }
+.pg-exc-quick { display: flex; gap: 10px; padding: 0 16px 14px; }
+.pg-exc-quick .pg-btn { flex: 1; }
+.pg-exc-evidence { display: flex; gap: 8px; padding: 0 16px 10px; flex-wrap: wrap; }
+.pg-exc-evidence .pg-evidence-thumb { width: 64px; height: 64px; }
+@media (max-width: 640px) {
+  /* dialogs become bottom sheets on a phone: full width, thumb-reach footer */
+  .pg-modal { width: 100%; max-width: none; margin: 0; border-radius: 16px 16px 0 0; max-height: 92vh; align-self: flex-end; }
+  .pg-backdrop { align-items: flex-end; padding: 0; }
+  .pg-modal-foot { position: sticky; bottom: 0; background: var(--surface); border-block-start: 1px solid var(--line); }
+  .pg-modal-foot .pg-btn { flex: 1; min-height: 46px; }
+  .pg-exc-quick { padding: 0 12px 12px; }
+  .pg-exc-evidence { padding: 0 12px 10px; }
+}
