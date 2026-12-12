@@ -315,6 +315,9 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
 
     const sections = sectionsOf(routes);
     const tabs = sections.slice(0, MAX_TABS);
+    // A bar with one destination is a 64px strip that navigates nowhere; the
+    // header and the drawer already cover that role.
+    const showBar = sections.length > 1;
     const hasMore = sections.length > MAX_TABS;
     // Inside a section that has no tab of its own, «المزيد» carries the state so
     // the bar is never blank of it.
@@ -326,7 +329,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
     }));
 
     return (
-      <div className="pg-shell">
+      <div className={'pg-shell' + (showBar ? ' has-quick-tabs' : '')}>
         <OfflineBanner t={t} />
         <UpdateBar t={t} />
         <header className="pg-topbar">
@@ -362,7 +365,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
           </Suspense>
         </main>
         <footer className="pg-foot">{t('app.demoNote')} · {t('common.tz')}</footer>
-        <nav className="pg-quick-tabs" data-count={tabs.length + (hasMore ? 1 : 0)} aria-label={t('nav.quick')}>
+        {showBar && <nav className="pg-quick-tabs" data-count={tabs.length + (hasMore ? 1 : 0)} aria-label={t('nav.quick')}>
           {tabs.map((r) => {
             const Icon = NAV_ICONS[r];
             const active = shown === r;
@@ -387,7 +390,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
               <span>{t('nav.more')}</span>
             </button>
           )}
-        </nav>
+        </nav>}
       </div>
     );
   })();

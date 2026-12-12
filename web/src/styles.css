@@ -1404,7 +1404,7 @@ html .pg-sheet-overlay .pg-sheet-item.is-on { background: color-mix(in srgb, var
 
 .pg-quick-tabs { display: none; }
 @media (max-width: 767px) {
-  .pg-shell { --pg-tab-space: calc(66px + env(safe-area-inset-bottom, 0px)); padding-block-end: var(--pg-tab-space); }
+  .pg-shell.has-quick-tabs { --pg-tab-space: calc(66px + env(safe-area-inset-bottom, 0px)); padding-block-end: var(--pg-tab-space); }
   .pg-quick-tabs {
     position: fixed; display: flex; z-index: 24; inset: auto 0 0;
     min-height: calc(64px + env(safe-area-inset-bottom, 0px)); border-block-start: 1px solid var(--line);
