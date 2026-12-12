@@ -219,6 +219,7 @@ export default function ProfileScreen({
                     value={p.graceMinutes ?? 30}
                     onChange={(e) => set({ graceMinutes: Number(e.target.value) })}
                   />
+                  <span className="pg-hint">{t('profile.graceHint')}</span>
                 </label>
                 <label className="pg-field">
                   <span className="pg-label">{t('profile.rate')}</span>
@@ -227,6 +228,7 @@ export default function ProfileScreen({
                     value={p.hourlyRate ?? 850}
                     onChange={(e) => set({ hourlyRate: Number(e.target.value) })}
                   />
+                  <span className="pg-hint">{t('profile.rateHint')}</span>
                 </label>
               </div>
             </div>

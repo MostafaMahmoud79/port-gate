@@ -20,6 +20,8 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'profile.shiftLabel': { ar: 'الوردية', en: 'Shift' },
   'profile.gateLabel': { ar: 'البوابة', en: 'Gate' },
   'profile.defaults': { ar: 'الافتراضيات', en: 'Defaults' },
+  'profile.graceHint': { ar: 'من 0 لـ 240 دقيقة، أرقام صحيحة بس.', en: '0 to 240 minutes, whole numbers only.' },
+  'profile.rateHint': { ar: 'من 1 لـ 100,000 جنيه في الساعة، والكسور بتتقرب لقرشين.', en: '1 to 100,000 EGP per hour; fractions round to two decimals.' },
   'profile.grace': { ar: 'مدة السماح (دقيقة)', en: 'Grace period (minutes)' },
   'profile.rate': { ar: 'سعر الساعة (جنيه)', en: 'Hourly rate (EGP)' },
   'profile.password': { ar: 'كلمة المرور', en: 'Password' },
