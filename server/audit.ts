@@ -3,13 +3,17 @@
 import crypto from 'node:crypto';
 
 const GENESIS = 'GENESIS';
-let entries = [];
+type AuditInput = { actor?: string; action?: string; subject?: string; detail?: unknown };
+type AuditEntry = Required<Pick<AuditInput, 'actor' | 'action' | 'subject'>> & {
+  seq: number; at: string; detail: unknown; prevHash: string; hash: string;
+};
+let entries: AuditEntry[] = [];
 
-const canonical = (e) =>
+const canonical = (e: Omit<AuditEntry, 'hash'>) =>
   JSON.stringify([e.seq, e.at, e.actor, e.action, e.subject, e.detail ?? null, e.prevHash]);
 
-export function append({ actor, action, subject, detail = null }) {
-  const prevHash = entries.length ? entries[entries.length - 1].hash : GENESIS;
+export function append({ actor, action, subject, detail = null }: AuditInput) {
+  const prevHash = entries.at(-1)?.hash ?? GENESIS;
   const entry = {
     seq: entries.length + 1,
     at: new Date().toISOString(),
@@ -19,9 +23,9 @@ export function append({ actor, action, subject, detail = null }) {
     detail: detail ?? null,
     prevHash
   };
-  entry.hash = crypto.createHash('sha256').update(canonical(entry)).digest('hex');
-  entries.push(entry);
-  return entry;
+  const record: AuditEntry = { ...entry, hash: crypto.createHash('sha256').update(canonical(entry)).digest('hex') };
+  entries.push(record);
+  return record;
 }
 
 export function list(limit = 100) {
@@ -37,20 +41,20 @@ export function verify() {
   for (const e of entries) {
     const recomputed = crypto.createHash('sha256').update(canonical(e)).digest('hex');
     if (e.prevHash !== prev || recomputed !== e.hash) {
-      return { ok: false, count: entries.length, brokenAt: e.seq, head: entries[entries.length - 1].hash };
+      return { ok: false, count: entries.length, brokenAt: e.seq, head: entries.at(-1)?.hash ?? GENESIS };
     }
     prev = e.hash;
   }
   return { ok: true, count: entries.length, brokenAt: null, head: prev };
 }
 
-export function reset(seedEntries = []) {
+export function reset(seedEntries: AuditInput[] = []) {
   entries = [];
   for (const e of seedEntries) append(e);
 }
 
 // Used only by the tamper test to prove verification catches an edited record.
-export function tamper(seq, patch) {
+export function tamper(seq: number, patch: Partial<AuditEntry>) {
   const e = entries.find((x) => x.seq === seq);
   if (e) Object.assign(e, patch);
   return e || null;

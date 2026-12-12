@@ -2,7 +2,7 @@
 // In a real deployment these are the columns that carry a database index;
 // here they are Maps so lookups stay O(1) instead of scanning every booking.
 import { buildSeed } from './seed.js';
-import * as audit from './audit.js';
+import * as audit from './audit.ts';
 
 const idx = {
   byId: new Map(),

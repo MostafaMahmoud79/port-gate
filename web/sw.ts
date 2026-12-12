@@ -1,3 +1,6 @@
+export {};
+declare const self: ServiceWorkerGlobalScope;
+
 /* Cache static assets only. Sessions, signed links, HTML and records always go to the server. */
 const BUILD = '__BUILD__';
 const ASSETS = 'pg-' + BUILD + '-assets';
@@ -20,7 +23,8 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data?.type === 'skip-waiting') self.skipWaiting();
+  const data: unknown = event.data;
+  if (data && typeof data === 'object' && 'type' in data && data.type === 'skip-waiting') event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener('fetch', (event) => {

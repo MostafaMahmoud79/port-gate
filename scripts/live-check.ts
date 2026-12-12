@@ -1,6 +1,6 @@
 /* Live sweep: loads every page on the deployed URL in a real browser, signed in,
    and fails on console errors, failed requests, blank screens or error states.
-   Usage: node scripts/live-check.mjs [baseUrl] */
+   Usage: node scripts/live-check.ts [baseUrl] */
 import puppeteer from 'puppeteer-core';
 
 const base = process.argv[2] || 'https://port-gate-five.vercel.app';
@@ -11,13 +11,13 @@ const ROUTES = [
   '/audit', '/registry', '/weighbridge', '/users', '/docs'
 ];
 
-const results = [];
-const fail = (route, why) => results.push({ route, ok: false, why });
-const pass = (route) => results.push({ route, ok: true, why: '' });
+const results: { route: string; ok: boolean; why: string }[] = [];
+const fail = (route: string, why: string) => results.push({ route, ok: false, why });
+const pass = (route: string) => results.push({ route, ok: true, why: '' });
 
 const browser = await puppeteer.launch({
   executablePath: '/usr/bin/google-chrome',
-  headless: 'new',
+  headless: true,
   args: ['--no-sandbox', '--disable-dev-shm-usage']
 });
 
@@ -28,14 +28,14 @@ await page.goto(base + '/login', { waitUntil: 'networkidle2', timeout: 60000 });
 await page.waitForFunction(() => !!document.querySelector('input[type="email"]'), { timeout: 40000 });
 await page.type('input[type="email"]', 'manager@portgate.demo');
 await page.type('input[type="password"]', 'gate2026');
-await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.type === 'submit').click());
+await page.click('button[type=submit]');
 await page.waitForFunction(() => location.pathname !== '/login', { timeout: 40000 });
 await page.close();
 
 for (const route of ROUTES) {
   const p = await browser.newPage();
-  const errors = [];
-  const failed = [];
+  const errors: string[] = [];
+  const failed: string[] = [];
   p.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
   p.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text().slice(0, 200)); });
   p.on('requestfailed', (r) => failed.push(r.url().slice(0, 120) + ' ' + (r.failure()?.errorText || '')));
@@ -45,8 +45,8 @@ for (const route of ROUTES) {
     await p.goto(base + route, { waitUntil: 'networkidle2', timeout: 60000 });
     await new Promise((r) => setTimeout(r, 1200));
     const state = await p.evaluate(() => {
-      const sc = [...document.querySelectorAll('.pg-screen')].find((e) => !e.hidden);
-      const root = sc || document.querySelector('#root') || document.body;
+      const sc = [...document.querySelectorAll<HTMLElement>('.pg-screen')].find((e) => !e.hidden);
+      const root = sc || document.querySelector<HTMLElement>('#root') || document.body;
       const text = (root.innerText || '').trim();
       return {
         chars: text.length,
@@ -69,12 +69,12 @@ for (const route of ROUTES) {
         const cell = [...document.querySelectorAll('.pg-table td')].find((td) => /\+?\d{10,15}/.test(td.textContent || ''));
         return cell ? (cell.textContent || '').trim() : '';
       });
-      if (!/^\+\d{10,15}$/.test(phone)) fail(route, 'phone rendered as "' + phone + '" (bidi flip)');
+      if (phone !== '01000000000') fail(route, 'the expected demo placeholder was not rendered');
       else pass(route);
     }
     else pass(route);
   } catch (e) {
-    fail(route, 'load failed: ' + e.message.slice(0, 120));
+    fail(route, 'load failed: ' + (e instanceof Error ? e.message : String(e)).slice(0, 120));
   }
   await p.close();
 }

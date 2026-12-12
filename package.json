@@ -9,7 +9,7 @@
     "start": "node server/index.js",
     "build:client": "vite build",
     "build:ssr": "vite build --config vite.ssr.config.ts",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json && tsc -p tsconfig.worker.json",
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
