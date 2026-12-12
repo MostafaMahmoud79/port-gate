@@ -4,6 +4,7 @@ import { lazy } from 'react';
 // the screen will ask for.
 export const SCREEN_IMPORTS: Record<string, () => Promise<unknown>> = {
   book: () => import('./Book'),
+  analytics: () => import('./Analytics'),
   bookings: () => import('./Bookings'),
   checkin: () => import('./CheckIn'),
   exceptions: () => import('./Supervisor'),
@@ -26,6 +27,7 @@ export const SCREEN_IMPORTS: Record<string, () => Promise<unknown>> = {
 // client render (error #421) on the first paint.
 export { default as Login } from './Login';
 export const Book = lazy(() => import('./Book'));
+export const AnalyticsScreen = lazy(() => import('./Analytics'));
 export const Bookings = lazy(() => import('./Bookings'));
 export const CheckIn = lazy(() => import('./CheckIn'));
 export const Supervisor = lazy(() => import('./Supervisor'));

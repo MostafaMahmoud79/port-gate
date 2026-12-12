@@ -12,6 +12,7 @@ import { evaluate, REASONS, suggestReason, waiting, WAITING_GRACE_MIN, WEIGHT_TO
 import { standing, receiveDoc, releaseFile, buildCustomsFile, fileSummary as customsSummary, DOC_KEYS, STEP_KEYS } from './customs.js';
 import { mapColumns, validateRows } from './import.js';
 import * as slots from './slots.js';
+import { analytics as analyticsPayload } from './analytics.js';
 import {
   hashPassword, verifyPassword, signToken, verifyToken, sniffType, safeFilename,
   ALLOWED_UPLOADS, limiter, securityHeaders, sameOriginWrites, V, bad
@@ -825,6 +826,13 @@ app.get('/api/dashboard', auth('manager'), (req, res) => {
   res.json(dashboardPayload());
 });
 
+/* ---------------- revenue and lane utilisation ---------------- */
+app.get('/api/analytics', auth('supervisor', 'manager'), (req, res) => {
+  const date = slots.parseDateKey(req.query.date) || slots.cairoDateKey();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(analyticsPayload(date));
+});
+
 /* ---------------- live gate queue ---------------- */
 // Live gate board: every lane is listed even when it is idle, with the truck
 // standing at it right now and how long it has been there, so a supervisor can
@@ -1486,6 +1494,7 @@ const META = {
     desc: 'واجهة برمجية بترجع رحلات المكتب مع التصاريح ووقت الانتظار والمستحق. Trips API for the shipping office: permits, waiting minutes and amounts.'
   },
   '/login': { title: 'بوابة الميناء — تسجيل الدخول', en: 'Port Gate — sign in', desc: 'تسجيل دخول أمن البوابة والمشرف ومدير التشغيل وشركة الشحن.' },
+  '/analytics': { title: 'بوابة الميناء — الإيراد واستخدام البوابات', en: 'Port Gate — revenue and gate utilisation', desc: 'إيراد الوردية من الانتظار ورسوم البوابة، واستخدام كل بوابة مقابل سعتها.' },
   '/book': { title: 'بوابة الميناء — حجز ميعاد على البوابة', en: 'Port Gate — book a gate slot', desc: 'شركة الشحن تحجز ميعاد دخول العربية على البوابة من شبكة المواعيد المتاحة.' },
   '/audit': { title: 'بوابة الميناء — سجل التدقيق', en: 'Port Gate — audit trail', desc: 'سجل تدقيق مربوط بالهاش لكل حركة على الحجز: الفاعل والوقت والقرار.' },
   '/registry': { title: 'بوابة الميناء — سجل العربيات والسواقين', en: 'Port Gate — vehicle and driver registry', desc: 'كل نمرة عربية شافتها البوابة: السواق والشركة وعدد الزيارات والاستثناءات.' },
@@ -1539,7 +1548,7 @@ function pageShell({ title, description, robots = 'noindex, nofollow', canonical
       '</head>');
 }
 
-const APP_PATHS = new Set(['/', '/login', '/book', '/bookings', '/checkin', '/dashboard', '/reports',
+const APP_PATHS = new Set(['/', '/login', '/book', '/bookings', '/analytics', '/checkin', '/dashboard', '/reports',
   '/supervisor', '/queue', '/appointments', '/docs', '/statement', '/customs', '/profile', '/import', '/map', '/audit', '/registry', '/weighbridge', '/users']);
 
 app.use(express.static(dist, {

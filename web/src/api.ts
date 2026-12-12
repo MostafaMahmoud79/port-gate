@@ -270,6 +270,16 @@ export type ImportPreview = {
 export type ImportFile = { headers: string[]; rows: string[][] };
 
 
+export type Analytics = {
+  date: string; currency: string; gateFee: number; capacity: number;
+  expected: number; entered: number; utilisation: number;
+  revenue: { total: number; waiting: number; fees: number; perTruck: number };
+  hours: { hour: number; entered: number; expected: number; waiting: number; fees: number; revenue: number; capacity: number }[];
+  gates: { gate: string; capacity: number; booked: number; entered: number; utilisation: number; avgWaitMin: number; turnaroundMin: number; waiting: number; fees: number; revenue: number }[];
+  companies: { name: Bi; trucks: number; entered: number; revenue: number }[];
+  generatedAt: string;
+};
+
 export type GateSlot = {
   gate: string; from: string; to: string; hour: number; minute: number;
   capacity: number; booked: number; available: number; state: 'open' | 'full' | 'past';
@@ -365,6 +375,7 @@ export const api = {
     return body as { attachments: Attachment[]; booking: Booking };
   },
   removeAttachment: (id: string) => req<{ ok: true }>('/api/attachments/' + id, { method: 'DELETE' }),
+  analytics: (date?: string) => req<Analytics>('/api/analytics' + qs({ date })),
   carrierSlots: (date?: string) => req<SlotsDay>('/api/carrier/slots' + qs({ date })),
   carrierBookings: () => req<{ bookings: Booking[]; company: Bi; count: number; today: string }>('/api/carrier/bookings'),
   carrierBook: (body: CarrierBookingInput) =>

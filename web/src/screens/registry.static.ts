@@ -3,6 +3,7 @@ export const SCREEN_IMPORTS: Record<string, () => Promise<unknown>> = {};
 
 export { default as Login } from './Login';
 export { default as Book } from './Book';
+export { default as AnalyticsScreen } from './Analytics';
 export { default as Bookings } from './Bookings';
 export { default as CheckIn } from './CheckIn';
 export { default as Supervisor } from './Supervisor';

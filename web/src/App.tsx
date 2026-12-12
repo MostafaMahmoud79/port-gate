@@ -12,17 +12,17 @@ import { InstallButton, InstallCard, OfflineBanner, UpdateBar } from './componen
 
 import {
   Login, Bookings, CheckIn, Supervisor, Dashboard, Appointments, Queue, Docs, Pass, Status,
-  Statement, Reports, NotFound, Customs, Profile, Import, GateMap, Audit, Registry, Weighbridge, Users, Book, SCREEN_IMPORTS
+  Statement, Reports, NotFound, Customs, Profile, Import, GateMap, Audit, Registry, Weighbridge, Users, Book, AnalyticsScreen, SCREEN_IMPORTS
 } from './screens/registry';
 
-type Route = 'book' | 'bookings' | 'checkin' | 'exceptions' | 'reports' | 'dashboard' | 'appointments' | 'queue' | 'customs' | 'profile' | 'import' | 'map' | 'audit' | 'registry' | 'weighbridge' | 'users';
+type Route = 'book' | 'analytics' | 'bookings' | 'checkin' | 'exceptions' | 'reports' | 'dashboard' | 'appointments' | 'queue' | 'customs' | 'profile' | 'import' | 'map' | 'audit' | 'registry' | 'weighbridge' | 'users';
 
 // Everything a role can reach, in menu order.
 const NAV: Record<string, Route[]> = {
   carrier: ['book', 'profile'],
   guard: ['bookings', 'checkin', 'map', 'queue', 'appointments', 'registry', 'weighbridge', 'profile'],
-  supervisor: ['exceptions', 'bookings', 'customs', 'import', 'map', 'queue', 'appointments', 'reports', 'audit', 'registry', 'weighbridge', 'users', 'profile'],
-  manager: ['dashboard', 'bookings', 'customs', 'import', 'map', 'queue', 'appointments', 'reports', 'audit', 'registry', 'weighbridge', 'users', 'profile']
+  supervisor: ['exceptions', 'analytics', 'bookings', 'customs', 'import', 'map', 'queue', 'appointments', 'reports', 'audit', 'registry', 'weighbridge', 'users', 'profile'],
+  manager: ['dashboard', 'analytics', 'bookings', 'customs', 'import', 'map', 'queue', 'appointments', 'reports', 'audit', 'registry', 'weighbridge', 'users', 'profile']
 };
 
 // The two or three screens worth a permanent tab; the rest live in the menu.
@@ -35,6 +35,7 @@ const PRIMARY: Record<string, Route[]> = {
 
 const ROUTE_PATH: Record<Route, string> = {
   book: '/book',
+  analytics: '/analytics',
   bookings: '/bookings', checkin: '/checkin', exceptions: '/supervisor', reports: '/reports',
   dashboard: '/dashboard', appointments: '/appointments', queue: '/queue', customs: '/customs',
   profile: '/profile', import: '/import', map: '/map', audit: '/audit', registry: '/registry', weighbridge: '/weighbridge', users: '/users'
@@ -42,12 +43,13 @@ const ROUTE_PATH: Record<Route, string> = {
 
 const PATH_ROUTE: Record<string, Route> = {
   book: 'book',
+  analytics: 'analytics',
   bookings: 'bookings', checkin: 'checkin', exceptions: 'exceptions', supervisor: 'exceptions',
   reports: 'reports', dashboard: 'dashboard', appointments: 'appointments', queue: 'queue',
   customs: 'customs', profile: 'profile', import: 'import', map: 'map', audit: 'audit', registry: 'registry', weighbridge: 'weighbridge', users: 'users'
 };
 
-const APP_PATHS = ['/', '/login', '/book', '/bookings', '/checkin', '/dashboard', '/reports',
+const APP_PATHS = ['/', '/login', '/book', '/analytics', '/bookings', '/checkin', '/dashboard', '/reports',
   '/supervisor', '/queue', '/appointments', '/docs', '/statement', '/customs', '/profile', '/import', '/map', '/audit', '/registry', '/weighbridge', '/users'];
 
 const BootScreen = () => (
@@ -265,6 +267,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
             />
           );
         case 'dashboard': return <Dashboard t={t} lang={lang} tick={tk} />;
+        case 'analytics': return <AnalyticsScreen t={t} lang={lang} tick={tk} />;
         case 'appointments': return <Appointments t={t} lang={lang} tick={tk} bump={bump} />;
         case 'queue': return <Queue t={t} lang={lang} tick={tk} />;
         case 'exceptions': return <Supervisor t={t} lang={lang} tick={tk} bump={bump} />;
