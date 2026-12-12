@@ -7,7 +7,7 @@
 // never disagree about who is expected and when.
 import { normalizePlate } from './checks.ts';
 import { containerCheckDigit } from './seed.js';
-import { buildCustomsFile } from './customs.js';
+import { buildCustomsFile } from './customs.ts';
 
 export const GATE_IDS = ['G1', 'G2', 'G3'];
 export const SLOT_MINUTES = 30;

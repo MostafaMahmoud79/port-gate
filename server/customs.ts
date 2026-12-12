@@ -2,8 +2,8 @@
 // a document checklist, amendments and rejections. Releasing a file here is what
 // sets cargoReleased on the booking, which is what the appointment board checks.
 
-export const STEP_KEYS = ['manifest', 'declaration', 'inspection', 'duty', 'release'];
-export const DOC_KEYS = ['invoice', 'packing', 'bl', 'origin', 'permit'];
+export const STEP_KEYS = ['manifest', 'declaration', 'inspection', 'duty', 'release'] as const;
+export const DOC_KEYS = ['invoice', 'packing', 'bl', 'origin', 'permit'] as const;
 
 const IMPORTERS = Array.from({ length: 5 }, (_, i) => ({ ar: 'مستورد تجريبي ' + (i + 1), en: 'Demo Importer ' + (i + 1) }));
 const BROKERS = Array.from({ length: 4 }, (_, i) => ({ ar: 'مخلّص جمركي تجريبي ' + (i + 1), en: 'Demo Customs Broker ' + (i + 1) }));
@@ -17,14 +17,32 @@ const HS = [
   { code: '1006.30', ar: 'أرز أبيض', en: 'Milled rice' }
 ];
 
-const pad = (n, len) => String(n).padStart(len, '0');
+type Localized = { ar: string; en: string };
+export type DocKey = (typeof DOC_KEYS)[number];
+export type StepKey = (typeof STEP_KEYS)[number];
+export type CustomsStep = { key: StepKey; state: 'done' | 'pending' | 'active' | 'blocked'; at: string | null; note?: string | null; by?: string };
+export type CustomsDoc = { key: DocKey; received: boolean; receivedAt: string | null; receivedBy?: string };
+export type CustomsFile = {
+  declarationNo: string; ucr: string; importer: Localized; broker: Localized; hs: Localized & { code: string };
+  releaseStatus: 'released' | 'held' | 'pending'; releasedAt: string | null; steps: CustomsStep[]; documents: CustomsDoc[];
+  amendments: {at: string; by: string; field: string; from: string; to: string; reason: string}[];
+  rejections: {at: string; by: string; reason: string; note: string; resolvedAt: string | null}[];
+};
 
-export function buildCustomsFile(booking, i, now = new Date()) {
+function cyclic<T>(entries: readonly T[], index: number): T {
+  const first = entries[0];
+  if (first === undefined) throw new Error('Customs fixture list is empty');
+  return entries[index % entries.length] ?? first;
+}
+
+const pad = (n: number, len: number) => String(n).padStart(len, '0');
+
+export function buildCustomsFile(booking: {cargoReleased: boolean; expectedWeightKg: number}, i: number, now = new Date()): CustomsFile {
   const released = booking.cargoReleased;
   const held = !released && i % 2 === 1;
-  const at = (minutesAgo) => new Date(now.getTime() - minutesAgo * 60000).toISOString();
+  const at = (minutesAgo: number) => new Date(now.getTime() - minutesAgo * 60000).toISOString();
 
-  const steps = STEP_KEYS.map((key, idx) => {
+  const steps = STEP_KEYS.map<CustomsStep>((key, idx) => {
     if (released) return { key, state: 'done', at: at(300 - idx * 40) };
     if (idx < 2) return { key, state: 'done', at: at(280 - idx * 40) };
     if (idx === 2) {
@@ -46,12 +64,12 @@ export function buildCustomsFile(booking, i, now = new Date()) {
     };
   });
 
-  const file = {
+  const file: CustomsFile = {
     declarationNo: 'EG-2026-' + pad(41820 + i * 37, 7),
     ucr: 'UCR-' + pad(8837201945 + i * 1013, 10),
-    importer: IMPORTERS[i % IMPORTERS.length],
-    broker: BROKERS[i % BROKERS.length],
-    hs: HS[i % HS.length],
+    importer: cyclic(IMPORTERS, i),
+    broker: cyclic(BROKERS, i),
+    hs: cyclic(HS, i),
     releaseStatus: released ? 'released' : held ? 'held' : 'pending',
     releasedAt: released ? at(60) : null,
     steps,
@@ -84,7 +102,7 @@ export function buildCustomsFile(booking, i, now = new Date()) {
   return file;
 }
 
-export function standing(file) {
+export function standing(file: CustomsFile) {
   const missingDocs = file.documents.filter((d) => !d.received).map((d) => d.key);
   const blockedStep = file.steps.find((s) => s.state === 'blocked') || null;
   const activeStep = file.steps.find((s) => s.state === 'active') || null;
@@ -101,7 +119,7 @@ export function standing(file) {
 
 // What the gate needs to know about a shipment's customs file, without the
 // whole file: where it stands, what is missing, and whether it is released.
-export function fileSummary(file) {
+export function fileSummary(file: CustomsFile | null | undefined) {
   if (!file) return null;
   const st = standing(file);
   const rejection = (file.rejections || []).find((r) => !r.resolvedAt) || null;
@@ -120,7 +138,7 @@ export function fileSummary(file) {
   };
 }
 
-export function receiveDoc(file, key, actor) {
+export function receiveDoc(file: CustomsFile, key: DocKey, actor: string) {
   const doc = file.documents.find((d) => d.key === key);
   if (!doc || doc.received) return null;
   doc.received = true;
@@ -140,7 +158,7 @@ export function receiveDoc(file, key, actor) {
   return doc;
 }
 
-export function releaseFile(file, actor) {
+export function releaseFile(file: CustomsFile, actor: string) {
   const st = standing(file);
   if (st.released) return { error: 'already_released' };
   if (!st.canRelease) return { error: 'file_not_ready', missingDocs: st.missingDocs, blocked: st.blocked };
@@ -151,7 +169,8 @@ export function releaseFile(file, actor) {
       s.at = now;
     }
   }
-  file.steps[file.steps.length - 1].by = actor;
+  const final = file.steps.at(-1);
+  if (final) final.by = actor;
   file.releaseStatus = 'released';
   file.releasedAt = now;
   return { ok: true, releasedAt: now };
