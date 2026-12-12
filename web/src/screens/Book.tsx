@@ -50,7 +50,7 @@ export default function Book({ t, lang, tick, bump }: { t: T; lang: Lang; tick: 
       .then((r) => {
         setDay(r);
         setDate(r.date);
-        setGate((g) => (r.gates.some((x) => x.gate === g) ? g : r.gates[0].gate));
+        setGate((g) => (r.gates.some((x) => x.gate === g) ? g : (r.gates[0]?.gate ?? '')));
       })
       .catch(() => setLoadError(true))
       .finally(() => setLoading(false));

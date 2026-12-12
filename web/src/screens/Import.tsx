@@ -17,8 +17,9 @@ async function readSheet(file: File): Promise<ImportFile> {
     ? XLSX.read(await file.text(), { type: 'string', raw: false })
     : XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
   const name = wb.SheetNames[0];
-  if (!name) return { headers: [], rows: [] };
-  const grid = XLSX.utils.sheet_to_json<any[]>(wb.Sheets[name], {
+  const sheet = name ? wb.Sheets[name] : undefined;
+  if (!sheet) return { headers: [], rows: [] };
+  const grid = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
     header: 1, raw: true, defval: '', blankrows: false
   });
   const cell = (v: unknown) => {

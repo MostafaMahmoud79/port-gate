@@ -50,6 +50,7 @@ export default function Dialog({ open, onClose, title, description, children, fo
       if (items.length === 0) { event.preventDefault(); node.focus(); return; }
       const first = items[0];
       const last = items[items.length - 1];
+      if (!first || !last) return;
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     };
