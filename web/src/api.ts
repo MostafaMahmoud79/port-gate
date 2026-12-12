@@ -130,6 +130,7 @@ export type Booking = {
   priority?: 'normal' | 'priority';
   passUrl: string;
   statusUrl: string;
+  customs?: BookingCustoms | null;
   timeline?: { at: string; key: string; reason?: string; by?: string; note?: string; permitNo?: string }[];
 };
 
@@ -187,7 +188,21 @@ export type CustomsSummary = {
 
 export type CustomsDetail = { file: CustomsFile; summary: CustomsSummary; standing: CustomsStanding };
 
-export type User = { username: string; email?: string; role: 'guard' | 'supervisor' | 'manager'; name: Bi };
+export type BookingCustoms = {
+  status: 'released' | 'pending' | 'held';
+  declarationNo: string;
+  current: string;
+  blocked: string | null;
+  missingDocs: string[];
+  canRelease: boolean;
+  releasedAt: string | null;
+  importer: Bi;
+  broker: Bi;
+  rejection: { reason: string; note: string; at: string } | null;
+  steps: { key: string; state: 'done' | 'active' | 'blocked' | 'pending' }[];
+};
+
+export type User = { username: string; email?: string; role: 'guard' | 'supervisor' | 'manager' | 'carrier'; name: Bi; company?: Bi | null };
 
 export class ApiError extends Error {
   status: number;
