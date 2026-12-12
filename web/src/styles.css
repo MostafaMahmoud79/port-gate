@@ -1066,3 +1066,26 @@ body.pg-modal-open { overflow: hidden; }
   .pg-book-next { margin-inline-start: 0; }
   .pg-book-slots { gap: 5px; }
 }
+
+/* ---------- customs file on the truck's check-in screen ---------- */
+.pg-customs-strip {
+  margin: 0 16px 14px;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-inline-start: 4px solid var(--muted);
+  border-radius: 9px;
+  background: var(--surface);
+  display: grid;
+  gap: 4px;
+}
+.pg-customs-released { border-inline-start-color: var(--ok); background: var(--ok-tint); }
+.pg-customs-held { border-inline-start-color: var(--danger); background: var(--danger-tint); }
+.pg-customs-pending { border-inline-start-color: var(--warn); background: var(--warn-tint); }
+.pg-customs-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.pg-customs-detail { font-size: 12.5px; color: var(--ink-2); }
+.pg-customs-note { font-size: 12.5px; }
+.pg-customs-ok { color: var(--ok); }
+.pg-customs-warn { color: var(--ink-2); font-weight: 500; }
+@media (max-width: 640px) {
+  .pg-customs-strip { margin: 0 12px 12px; }
+}

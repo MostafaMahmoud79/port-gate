@@ -9,7 +9,7 @@ import QRCode from 'qrcode';
 import * as store from './store.js';
 import * as audit from './audit.js';
 import { evaluate, REASONS, suggestReason, waiting, WAITING_GRACE_MIN, WEIGHT_TOLERANCE } from './checks.js';
-import { standing, receiveDoc, releaseFile, buildCustomsFile, DOC_KEYS, STEP_KEYS } from './customs.js';
+import { standing, receiveDoc, releaseFile, buildCustomsFile, fileSummary as customsSummary, DOC_KEYS, STEP_KEYS } from './customs.js';
 import { mapColumns, validateRows } from './import.js';
 import * as slots from './slots.js';
 import {
@@ -234,6 +234,7 @@ const serializeBooking = (b) => {
   const ci = store.checkinFor(b.id);
   return {
     ...rest,
+    customs: customsSummary(b.customsFile),
     timeline: tripTimeline(b),
     checkin: ci ? publicCheckin(ci) : null,
     attachments: store.attachmentsFor(b.id),

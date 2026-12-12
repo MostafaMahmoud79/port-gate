@@ -111,6 +111,27 @@ export function standing(file) {
   };
 }
 
+// What the gate needs to know about a shipment's customs file, without the
+// whole file: where it stands, what is missing, and whether it is released.
+export function fileSummary(file) {
+  if (!file) return null;
+  const st = standing(file);
+  const rejection = (file.rejections || []).find((r) => !r.resolvedAt) || null;
+  return {
+    status: file.releaseStatus,
+    declarationNo: file.declarationNo,
+    current: st.current,
+    blocked: st.blocked,
+    missingDocs: st.missingDocs,
+    canRelease: st.canRelease,
+    releasedAt: file.releasedAt,
+    importer: file.importer,
+    broker: file.broker,
+    rejection: rejection ? { reason: rejection.reason, note: rejection.note, at: rejection.at } : null,
+    steps: (file.steps || []).map((s) => ({ key: s.key, state: s.state }))
+  };
+}
+
 export function receiveDoc(file, key, actor) {
   const doc = file.documents.find((d) => d.key === key);
   if (!doc || doc.received) return null;

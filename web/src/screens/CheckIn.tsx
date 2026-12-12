@@ -131,6 +131,9 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
                     <span className="pg-mono pg-strong">{b.plate} · {b.ref}</span>
                     <span className="pg-cell-sub">{bi(b.company, lang)} · {bi(b.driver, lang)}</span>
                   </span>
+                  {b.customs && b.customs.status !== 'released' && (
+                    <span className="pg-chip pg-chip-exception">{t('customs.state.' + b.customs.status)}</span>
+                  )}
                   <span className="pg-num pg-muted">{fmtTime(b.expectedArrival)}</span>
                 </button>
               ))}
@@ -164,6 +167,29 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
             <span>{bi(booking.cargo, lang)}</span>
           </span>
         </div>
+
+        {booking.customs && (() => {
+          const c = booking.customs;
+          const state = c.status === 'released' ? 'released' : c.status === 'held' ? 'held' : 'pending';
+          const missing = c.missingDocs.map((k) => t('doc.' + k));
+          return (
+            <div className={'pg-customs-strip pg-customs-' + state}>
+              <div className="pg-customs-line">
+                <span className={'pg-chip pg-chip-' + (state === 'released' ? 'permitted' : 'rejected')}>
+                  {t('customs.state.' + state)}
+                </span>
+                <b>{t('checkin.customsTitle')}</b>
+                <span className="pg-mono" dir="ltr">{c.declarationNo}</span>
+                {state !== 'released' && <span className="pg-muted">{t('customs.atStep', { step: t('step.' + c.current) })}</span>}
+              </div>
+              {missing.length > 0 && <div className="pg-customs-detail">{t('customs.missingList', { list: missing.join('، ') })}</div>}
+              {c.rejection && <div className="pg-customs-detail">{t('customs.rejectionReason.' + c.rejection.reason)} — {c.rejection.note}</div>}
+              <div className={'pg-customs-note ' + (state === 'released' ? 'pg-customs-ok' : 'pg-customs-warn')}>
+                {state === 'released' ? t('checkin.customsClear') : t('checkin.customsBlocked')}
+              </div>
+            </div>
+          );
+        })()}
 
         <Tabs
           id="trip"
@@ -355,7 +381,12 @@ export default function CheckIn({ t, lang, bookingId, tick, bump, onSelect, onGo
 
                             <div className="pg-actions" style={{ marginTop: 16 }}>
                               {verdict === 'ok' && (
-                                <button className="pg-btn pg-btn-ok" disabled={busy} onClick={() => setConfirmOpen(true)}>
+                                <button
+                                  className="pg-btn pg-btn-ok"
+                                  disabled={busy || !booking.cargoReleased}
+                                  title={booking.cargoReleased ? undefined : t('checkin.customsBlocked')}
+                                  onClick={() => setConfirmOpen(true)}
+                                >
                                   {t('action.permit')}
                                 </button>
                               )}
