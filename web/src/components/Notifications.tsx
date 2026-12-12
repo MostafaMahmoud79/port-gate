@@ -3,7 +3,7 @@ import { Bell } from 'lucide-react';
 import { api } from '../api';
 import { fmtTime } from '../i18n';
 
-type Row = { id: string; kind: string; ref: string; bookingId: string; at: string; read: boolean };
+import type { NotificationRow as Row } from '../api-directory';
 type T = (k: string, v?: Record<string, string | number>) => string;
 
 const TARGET: Record<string, 'exceptions' | 'customs' | 'bookings'> = {

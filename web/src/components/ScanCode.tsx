@@ -26,7 +26,21 @@ export function classifyScan(raw: string): ScanResult | null {
   return null;
 }
 
-type Detector = { detect: (source: CanvasImageSource) => Promise<{ rawValue: string }[]> };
+type Detector = { detect: (source: CanvasImageSource) => Promise<unknown> };
+declare global {
+  interface Window {
+    BarcodeDetector?: new (options: { formats: string[] }) => Detector;
+  }
+}
+
+function decodedValue(result: unknown): string | null {
+  if (!Array.isArray(result)) return null;
+  for (const entry of result) {
+    const value: unknown = entry;
+    if (value && typeof value === 'object' && 'rawValue' in value && typeof value.rawValue === 'string') return value.rawValue;
+  }
+  return null;
+}
 
 export default function ScanCode({ open, onClose, onResult, t }: {
   open: boolean; onClose: () => void; onResult: (r: ScanResult) => void; t: T;
@@ -61,8 +75,8 @@ export default function ScanCode({ open, onClose, onResult, t }: {
   // The frame loop: BarcodeDetector where the browser has one (Chrome on
   // Android reads QR and Code 128 natively), jsQR loaded on demand otherwise.
   const startLoop = useCallback(async (video: HTMLVideoElement) => {
-    const detector: Detector | null = 'BarcodeDetector' in window
-      ? new (window as unknown as { BarcodeDetector: new (o: { formats: string[] }) => Detector }).BarcodeDetector({
+    const detector: Detector | null = typeof window.BarcodeDetector === 'function'
+      ? new window.BarcodeDetector({
           formats: ['qr_code', 'code_128', 'code_39', 'ean_13']
         })
       : null;
@@ -77,7 +91,7 @@ export default function ScanCode({ open, onClose, onResult, t }: {
         try {
           if (detector) {
             const codes = await detector.detect(v);
-            const raw = codes?.[0]?.rawValue;
+            const raw = decodedValue(codes);
             if (raw && emit(raw)) return;
           } else if (jsQR) {
             canvas.width = v.videoWidth;

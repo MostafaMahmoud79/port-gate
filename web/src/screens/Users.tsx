@@ -1,19 +1,10 @@
 import { useEffect, useState } from 'react';
 import { api, Lang } from '../api';
+import type { UserRow, Capability as Cap } from '../api-directory';
 import { bi, fmtDateTime } from '../i18n';
 import { EmptyState, ErrorState, Skeleton, useMeta } from '../components/ui';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
-
-type UserRow = {
-  username: string;
-  role: string;
-  name: { ar: string; en: string };
-  phone: string | null;
-  lastLoginAt: string | null;
-};
-
-type Cap = { key: string; roles: string[] };
 
 export default function Users({ t, lang, tick }: { t: T; lang: Lang; tick: number }) {
   const [users, setUsers] = useState<UserRow[]>([]);
@@ -29,7 +20,7 @@ export default function Users({ t, lang, tick }: { t: T; lang: Lang; tick: numbe
     let alive = true;
     setLoading(true);
     setError(false);
-    (api as any).users()
+    api.users()
       .then((r: { users: UserRow[]; roles: string[]; capabilities: Cap[] }) => {
         if (!alive) return;
         setUsers(r.users); setRoles(r.roles); setCaps(r.capabilities); setLoading(false);

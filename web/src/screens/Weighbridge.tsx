@@ -1,28 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, Lang } from '../api';
+import type { WeighbridgeRow as Row, WeighbridgeSummary as Summary } from '../api-directory';
 import { fmtDateTime } from '../i18n';
 import { EmptyState, ErrorState, Skeleton, useMeta } from '../components/ui';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
-
-type Row = {
-  at: string;
-  ref: string;
-  plate: string;
-  container: string;
-  gate: string | null;
-  expectedKg: number | null;
-  actualKg: number | null;
-  diffKg: number | null;
-  diffPct: number | null;
-  within: boolean;
-  verdict: string;
-  decision: string | null;
-  reason: string | null;
-  by: string;
-};
-
-type Summary = { weighed: number; within: number; outside: number; avgAbsPct: number; tolerancePct: number };
 
 const kg = (n: number | null) => (n === null || n === undefined ? '—' : n.toLocaleString('en-US'));
 
@@ -41,7 +23,7 @@ export default function Weighbridge({ t, lang, tick }: { t: T; lang: Lang; tick:
     let alive = true;
     setLoading(true);
     setError(false);
-    (api as any).weighbridge()
+    api.weighbridge()
       .then((r: { rows: Row[]; summary: Summary }) => {
         if (!alive) return;
         setRows(r.rows); setSummary(r.summary); setLoading(false);

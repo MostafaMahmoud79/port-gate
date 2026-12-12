@@ -1,3 +1,6 @@
+import { parseNotifications, parseRegistry, parseUsers, parseWeighbridge } from './api-directory';
+import { type Decoder } from './parse';
+
 export type Lang = 'ar' | 'en';
 export type Bi = { ar: string; en: string };
 
@@ -245,6 +248,12 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+async function checked<T>(path: string, decode: Decoder<T>, init?: RequestInit): Promise<T> {
+  const body: unknown = await req<unknown>(path, init);
+  try { return decode(body); }
+  catch { throw new ApiError(502, 'invalid_response', 'The server returned a response this screen could not read.'); }
+}
+
 const qs = (params: Record<string, string | number | undefined>) => {
   const search = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') search.set(k, String(v));
@@ -327,7 +336,7 @@ export type CarrierBookingInput = {
 
 export const api = {
   me: () => req<{ user: User | null }>('/api/auth/me'),
-  notifications: () => req<{ rows: any[]; unread: number }>('/api/notifications'),
+  notifications: () => checked('/api/notifications', parseNotifications),
   notificationRead: (id: string) => req<{ ok: boolean }>('/api/notifications/' + encodeURIComponent(id) + '/read', { method: 'POST' }),
   notificationsReadAll: () => req<{ marked: number }>('/api/notifications/read-all', { method: 'POST' }),
   profile: () => req<{ profile: Profile }>('/api/profile'),
@@ -360,9 +369,9 @@ export const api = {
   decide: (bookingId: string, decision: 'approve' | 'reject', note: string) =>
     req<{ booking: Booking }>('/api/exceptions/' + bookingId + '/decision', { method: 'POST', body: JSON.stringify({ decision, note }) }),
   audit: (limit = 40) => req<{ entries: AuditEntry[]; chain: AuditChain }>('/api/audit' + qs({ limit })),
-  registry: () => req<{ rows: any[]; count: number }>('/api/registry'),
-  weighbridge: () => req<{ rows: any[]; summary: any; generatedAt: string }>('/api/weighbridge'),
-  users: () => req<{ users: any[]; roles: string[]; capabilities: any[] }>('/api/users'),
+  registry: () => checked('/api/registry', parseRegistry),
+  weighbridge: () => checked('/api/weighbridge', parseWeighbridge),
+  users: () => checked('/api/users', parseUsers),
   dashboard: () => req<Dashboard>('/api/dashboard'),
   queue: () => req<{ gates: QueueGate[]; totalWaiting: number; generatedAt: string }>('/api/queue'),
   publicTrip: (token: string) => req<{ trip: Trip; expiresInDays: number }>('/api/public/trip/' + encodeURIComponent(token)),

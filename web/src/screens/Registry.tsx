@@ -1,22 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, Lang } from '../api';
+import type { RegistryRow as Row } from '../api-directory';
 import { fmtDateTime } from '../i18n';
 import { EmptyState, ErrorState, Skeleton, useMeta } from '../components/ui';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 
-const txt = (v: any, lang: Lang) => (typeof v === 'string' ? v : (v?.[lang] ?? v?.ar ?? v?.en ?? ''));
-
-type Row = {
-  plate: string;
-  driver: any;
-  driverId: string;
-  company: any;
-  visits: number;
-  exceptions: number;
-  lastAt: string | null;
-  lastStatus: string | null;
-};
+const txt = (v: Row['driver'], lang: Lang) => typeof v === 'string' ? v : v[lang];
 
 export default function Registry({ t, lang, tick }: { t: T; lang: Lang; tick: number }) {
   const [rows, setRows] = useState<Row[]>([]);
@@ -32,7 +22,7 @@ export default function Registry({ t, lang, tick }: { t: T; lang: Lang; tick: nu
     let alive = true;
     setLoading(true);
     setError(false);
-    (api as any).registry()
+    api.registry()
       .then((r: { rows: Row[] }) => { if (!alive) return; setRows(r.rows); setLoading(false); })
       .catch(() => { if (alive) { setError(true); setLoading(false); } });
     return () => { alive = false; };
