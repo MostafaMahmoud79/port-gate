@@ -336,7 +336,7 @@ export type SlotsDay = {
 export type CarrierBookingInput = {
   date: string; gate: string; from: string;
   plate: string; container: string; driverName: string; driverId: string; driverPhone: string;
-  weightKg: number; cargo: string; service: string;
+  weightKg: number; cargo: string; service: string; company?: string;
 };
 
 export const api = {

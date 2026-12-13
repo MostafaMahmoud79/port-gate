@@ -4,10 +4,15 @@ import crypto from 'node:crypto';
 
 const GENESIS = 'GENESIS';
 export type AuditInput = { actor?: string; action?: string; subject?: string; detail?: unknown };
-type AuditEntry = Required<Pick<AuditInput, 'actor' | 'action' | 'subject'>> & {
+export type AuditEntry = Required<Pick<AuditInput, 'actor' | 'action' | 'subject'>> & {
   seq: number; at: string; detail: unknown; prevHash: string; hash: string;
 };
 let entries: AuditEntry[] = [];
+let sink: ((e: AuditEntry) => void) | null = null;
+
+// The store hangs its per-record persistence here, so the audit chain is saved
+// the moment an entry is appended rather than in a batch afterwards.
+export function onAppend(fn: (e: AuditEntry) => void) { sink = fn; }
 
 const canonical = (e: Omit<AuditEntry, 'hash'>) =>
   JSON.stringify([e.seq, e.at, e.actor, e.action, e.subject, e.detail ?? null, e.prevHash]);
@@ -25,11 +30,19 @@ export function append({ actor, action, subject, detail = null }: AuditInput) {
   };
   const record: AuditEntry = { ...entry, hash: crypto.createHash('sha256').update(canonical(entry)).digest('hex') };
   entries.push(record);
+  sink?.(record);
   return record;
 }
 
 export function list(limit = 100) {
   return entries.slice(Math.max(0, entries.length - limit)).reverse();
+}
+
+export function entriesSnapshot(): AuditEntry[] { return entries.slice(); }
+
+// Restored entries are trusted as written: the hashes are what verify() checks.
+export function restore(saved: AuditEntry[]) {
+  entries = saved.slice().sort((a, b) => a.seq - b.seq);
 }
 
 export function count() {

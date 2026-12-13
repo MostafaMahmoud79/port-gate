@@ -1246,16 +1246,21 @@ app.get('/api/carrier/slots', auth('carrier'), (req, res) => {
 
 app.get('/api/carrier/bookings', auth('carrier'), (req, res) => {
   const company = carrierCompany(req);
+  const me = actor(req).username;
   const rows = store.get().bookings
-    .filter((b) => company && b.company && b.company.en === company.en)
+    .filter((b) => (company && b.company && b.company.en === company.en) || b.bookedBy === me)
     .sort((a, b) => (Date.parse(a.expectedArrival ?? '') - Date.parse(b.expectedArrival ?? '')));
   res.setHeader('Cache-Control', 'no-store');
   res.json({ bookings: rows.map(serializeBooking), company, count: rows.length, today: slots.cairoDateKey() });
 });
 
 app.post('/api/carrier/book', auth('carrier'), carrierWriteLimit, (req, res) => {
-  const company = carrierCompany(req);
-  if (!company) return res.status(403).json({ error: 'no_company', message: 'This account has no company' });
+  const account = carrierCompany(req);
+  if (!account) return res.status(403).json({ error: 'no_company', message: 'This account has no company' });
+  // A carrier can name the company on the booking itself (demo: «شركة تجريبية»);
+  // the account's company stands when the field is left empty.
+  const typed = String(prop(req.body, 'company') || '').trim().slice(0, 80);
+  const company = typed ? { ar: typed, en: typed } : account;
   const date = slots.parseDateKey(prop(req.body, 'date'));
   if (!date) return bad(res, 'invalid_date', 'Pick a valid date', { field: 'date' });
   const gate = V.oneOf(prop(req.body, 'gate'), slots.GATE_IDS);
@@ -1275,7 +1280,7 @@ app.post('/api/carrier/book', auth('carrier'), carrierWriteLimit, (req, res) => 
 
   const { id, ref } = nextBookingNumbers();
   const booking = slots.buildCarrierBooking({ id, ref, slot, value, company });
-  store.addBooking(booking);
+  store.addBooking({ ...booking, bookedBy: actor(req).username });
   audit.append({ actor: actor(req).username, action: 'slot_reserved', subject: ref, detail: { gate, from: slot.from, source: 'carrier', company: company.en } });
   notify.raise('booking_created', ref, booking.id);
   res.status(201).json({ booking: serializeBooking(booking) });

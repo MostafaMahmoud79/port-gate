@@ -3,6 +3,7 @@
 // here they are Maps so lookups stay O(1) instead of scanning every booking.
 import { buildSeed } from './seed.ts';
 import { kvFromEnv, type Kv } from './persistence.ts';
+import type { AuditEntry } from './audit.ts';
 import type { Attachment, Booking, Checkin } from './domain.ts';
 import * as audit from './audit.ts';
 
@@ -21,7 +22,7 @@ type Seed = ReturnType<typeof buildSeed>;
 
 let db: Seed & { attachments: Attachment[] };
 const kv: Kv | null = kvFromEnv();
-const K = { booking: 'pg:booking:', checkin: 'pg:checkin:', attachment: 'pg:attachment:' };
+const K = { booking: 'pg:booking:', checkin: 'pg:checkin:', attachment: 'pg:attachment:', audit: 'pg:audit:' };
 let hydrated = false;
 
 const bucket = (map: Map<string, Set<string>>, key: string, value: string) => {
@@ -84,6 +85,12 @@ function drop(key: string) {
 const saveBooking = (b: Booking) => put(K.booking + b.id, b);
 const saveCheckin = (c: Checkin) => put(K.checkin + c.id, c);
 const saveAttachment = (a: Attachment) => put(K.attachment + a.id, a);
+const auditKey = (seq: number) => K.audit + String(seq).padStart(6, '0');
+const saveAudit = (e: AuditEntry) => put(auditKey(e.seq), e);
+
+// Every appended entry is its own key, so two instances appending at once can
+// never overwrite each other's history.
+audit.onAppend(saveAudit);
 
 // Called once per process before the first request. An empty store means this
 // is the first boot: the seed stands and is written out so the next instance
@@ -93,13 +100,14 @@ export async function hydrate(): Promise<void> {
   hydrated = true;
   if (!kv) return;
   try {
-    const [bookingKeys, checkinKeys, attachmentKeys] = await Promise.all([
-      kv.keys(K.booking + '*'), kv.keys(K.checkin + '*'), kv.keys(K.attachment + '*')
+    const [bookingKeys, checkinKeys, attachmentKeys, auditKeys] = await Promise.all([
+      kv.keys(K.booking + '*'), kv.keys(K.checkin + '*'), kv.keys(K.attachment + '*'), kv.keys(K.audit + '*')
     ]);
-    if (!bookingKeys.length && !checkinKeys.length && !attachmentKeys.length) {
+    if (!bookingKeys.length && !checkinKeys.length && !attachmentKeys.length && !auditKeys.length) {
       db.bookings.forEach(saveBooking);
       db.checkins.forEach(saveCheckin);
       db.attachments.forEach(saveAttachment);
+      audit.entriesSnapshot().forEach(saveAudit);
       console.log('store: empty store, seeded ' + db.bookings.length + ' bookings');
       return;
     }
@@ -107,12 +115,13 @@ export async function hydrate(): Promise<void> {
       const values = await Promise.all(keys.map((k) => kv.get(k).catch(() => null)));
       return values.filter((v): v is string => typeof v === 'string').map((v) => JSON.parse(v) as T);
     };
-    const [bookings, checkins, attachments] = await Promise.all([
-      read<Booking>(bookingKeys), read<Checkin>(checkinKeys), read<Attachment>(attachmentKeys)
+    const [bookings, checkins, attachments, auditEntries] = await Promise.all([
+      read<Booking>(bookingKeys), read<Checkin>(checkinKeys), read<Attachment>(attachmentKeys), read<AuditEntry>(auditKeys)
     ]);
     db = { ...db, bookings, checkins, attachments };
     reindex();
-    audit.reset(db.audit);
+    if (auditEntries.length) audit.restore(auditEntries);
+    else audit.reset(db.audit);
   } catch (e) {
     console.error('store: hydrate failed, serving the seed until the store answers', e instanceof Error ? e.message : e);
   }
@@ -125,6 +134,7 @@ export function reset() {
     const keep = new Set(seeded.bookings.map((b) => K.booking + b.id));
     seeded.bookings.forEach(saveBooking);
     seeded.checkins.forEach(saveCheckin);
+    audit.entriesSnapshot().forEach(saveAudit);
     void kv.keys(K.booking + '*').then((keys) => keys.filter((k) => !keep.has(k)).forEach(drop))
       .catch((e: unknown) => console.error('store: reset cleanup failed', e instanceof Error ? e.message : e));
   }

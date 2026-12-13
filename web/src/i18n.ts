@@ -589,6 +589,8 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'nav.openBrand': { ar: '{name}: افتح القائمة', en: '{name}: Open navigation' },
   'nav.quick': { ar: 'الشاشات السريعة', en: 'Quick screens' },
   'nav.more': { ar: 'المزيد', en: 'More' },
+  'book.company': { ar: 'اسم الشركة (اختياري)', en: 'Company name (optional)' },
+  'book.companyHint': { ar: 'لو سيبته فاضي، الحجز يتحسب على شركتك المسجلة.', en: 'Leave it empty to book under your registered company.' },
   'demo.firstRun': { ar: 'نسخة عرض: البيانات متسجلة مسبقًا، وأي تعديل بتعمله بيتحفظ لحد ما يتم تصفير العرض.', en: 'Demo: the data is seeded, and anything you change stays until the demo is reset.' },
   'common.dismiss': { ar: 'إخفاء', en: 'Dismiss' },
   // Tab labels sit in a five-slot bar and stay on one line; the drawer keeps

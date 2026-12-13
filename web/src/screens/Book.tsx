@@ -19,7 +19,7 @@ type SlotsDay = {
   openFrom: number; openTo: number; cargo: { key: string; ar: string; en: string }[]; generatedAt: string;
 };
 
-const EMPTY = { plate: '', container: '', driverName: '', driverId: '', driverPhone: '', weightKg: '', cargo: 'containers' };
+const EMPTY = { plate: '', container: '', driverName: '', driverId: '', driverPhone: '', weightKg: '', cargo: 'containers', company: '' };
 const DEFAULT_SERVICE = 'import';
 
 export default function Book({ t, lang, tick, bump }: { t: T; lang: Lang; tick: number; bump: () => void }) {
@@ -112,7 +112,8 @@ export default function Book({ t, lang, tick, bump }: { t: T; lang: Lang; tick: 
         driverPhone: form.driverPhone.trim(),
         weightKg: Number(form.weightKg),
         cargo: form.cargo,
-        service
+        service,
+        ...(form.company.trim() ? { company: form.company.trim() } : {})
       });
       setConfirm(false);
       setDone(r.booking);
@@ -305,7 +306,12 @@ export default function Book({ t, lang, tick, bump }: { t: T; lang: Lang; tick: 
             <div className="pg-form pg-form-2">
               <div className="pg-field">
                 <label className="pg-label" htmlFor="b-plate">{t('checkin.plate')}</label>
-                <input id="b-plate" className={'pg-input pg-input-mono' + (errorField === 'plate' ? ' pg-input-bad' : '')}
+                <label className="pg-label" htmlFor="b-company">{t('book.company')}</label>
+              <input id="b-company" className="pg-input" maxLength={80} autoComplete="organization"
+                value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} />
+              <p className="pg-hint">{t('book.companyHint')}</p>
+
+              <input id="b-plate" className={'pg-input pg-input-mono' + (errorField === 'plate' ? ' pg-input-bad' : '')}
                   value={form.plate} onChange={(e) => setForm({ ...form, plate: e.target.value })}
                   placeholder="س ط ص 4521" autoComplete="off" dir="auto" />
               </div>

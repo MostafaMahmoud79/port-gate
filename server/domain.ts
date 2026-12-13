@@ -12,6 +12,9 @@ export type Booking = {
   shippingLine: Localized; sealNo: string; blNo: string; dock: string; truckType: Localized;
   priority: 'normal' | 'priority'; searchKey: string; customsFile?: CustomsFile;
   service?: { key: string; ar: string; en: string }; source?: 'carrier'; imported?: boolean;
+  // Who created it: the account, so its own list still shows a booking it made
+  // under a typed company name.
+  bookedBy?: string;
 };
 export type Checkin = {
   id: string; bookingId: string; plate: string; container: string; driverId?: string; sealNo?: string; weightKg: number | null;
