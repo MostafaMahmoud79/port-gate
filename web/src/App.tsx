@@ -9,7 +9,7 @@ import Notifications from './components/Notifications';
 import NavMenu from './components/NavMenu';
 import { Theme, initialTheme, toggleTheme } from './theme';
 import { clearCache, purgeLegacyCache } from './cache';
-import { InstallRow, OfflineBanner, UpdateBar } from './components/Pwa';
+import { DemoNotice, InstallRow, OfflineBanner, UpdateBar } from './components/Pwa';
 
 import {
   Login, Bookings, CheckIn, Supervisor, Dashboard, Appointments, Queue, Docs, Pass, Status,
@@ -353,6 +353,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
             </div>
           </div>
         </header>
+        <DemoNotice t={t} />
         <InstallRow t={t} />
 
         <main className="pg-main" id="main" tabIndex={-1}>

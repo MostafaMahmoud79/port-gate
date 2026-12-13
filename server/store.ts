@@ -2,6 +2,7 @@
 // In a real deployment these are the columns that carry a database index;
 // here they are Maps so lookups stay O(1) instead of scanning every booking.
 import { buildSeed } from './seed.ts';
+import { backendFromEnv } from './persistence.ts';
 import type { Attachment, Booking, Checkin } from './domain.ts';
 import * as audit from './audit.ts';
 
@@ -16,7 +17,13 @@ const idx = {
   attachmentsByBooking: new Map<string, Attachment[]>() // bookingId -> attachment[]
 };
 
-let db: ReturnType<typeof buildSeed> & { attachments: Attachment[] };
+type Seed = ReturnType<typeof buildSeed>;
+export type Snapshot = { bookings: Seed['bookings']; checkins: Seed['checkins']; attachments: Attachment[]; audit: Seed['audit'] };
+
+let db: Seed & { attachments: Attachment[] };
+const backend = backendFromEnv<Snapshot>();
+let hydrated = false;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
 const bucket = (map: Map<string, Set<string>>, key: string, value: string) => {
   const set = map.get(key) ?? new Set<string>();
@@ -56,8 +63,41 @@ function load() {
 
 load();
 
+export function snapshot(): Snapshot {
+  return { bookings: db.bookings, checkins: db.checkins, attachments: db.attachments, audit: db.audit };
+}
+
+// Writes are collected for a moment and sent once: a check-in touches several
+// records, and the demo does not need a round trip per field.
+function scheduleSave() {
+  if (backend.name === 'memory' || saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    backend.save(snapshot()).catch((e: unknown) => console.warn('store: save failed', e instanceof Error ? e.message : e));
+  }, 150);
+}
+
+// Called once per process before the first request. A missing snapshot means
+// this is the first boot, and the seed stands.
+export async function hydrate(): Promise<void> {
+  if (hydrated) return;
+  hydrated = true;
+  if (backend.name === 'memory') return;
+  try {
+    const saved = await backend.load();
+    if (!saved || !Array.isArray(saved.bookings) || !Array.isArray(saved.checkins)) return;
+    db = { ...buildSeed(), bookings: saved.bookings, checkins: saved.checkins, attachments: saved.attachments ?? [], audit: saved.audit ?? [] };
+    reindex();
+    audit.reset(db.audit);
+  } catch (e) {
+    console.warn('store: hydrate failed, staying on the seed', e instanceof Error ? e.message : e);
+  }
+}
+
 export function reset() {
-  return load();
+  const seeded = load();
+  scheduleSave();
+  return seeded;
 }
 
 export function get() {
@@ -86,6 +126,7 @@ export function addCheckin(c: Checkin) {
   db.checkins.push(c);
   idx.checkinById.set(c.id, c);
   idx.checkinByBooking.set(c.bookingId, c);
+  scheduleSave();
   return c;
 }
 
@@ -98,6 +139,7 @@ export function addBooking(b: Booking) {
   idx.byPlate.set(b.plate, b);
   bucket(idx.byStatus, b.status, b.id);
   bucket(idx.byGate, b.gate, b.id);
+  scheduleSave();
   return b;
 }
 
@@ -114,12 +156,13 @@ export function updateBooking(id: string, patch: Partial<Booking>) {
   }
   Object.assign(b, patch);
   if (patch.plate) idx.byPlate.set(b.plate, b);
+  scheduleSave();
   return b;
 }
 
 export function updateCheckin(id: string, patch: Partial<Checkin>) {
   const c = findCheckin(id);
-  if (c) Object.assign(c, patch);
+  if (c) { Object.assign(c, patch); scheduleSave(); }
   return c;
 }
 
@@ -127,6 +170,7 @@ export function addAttachment(a: Attachment) {
   db.attachments.push(a);
   const list = idx.attachmentsByBooking.get(a.bookingId) ?? [];
   idx.attachmentsByBooking.set(a.bookingId, [...list, a]);
+  scheduleSave();
   return a;
 }
 

@@ -280,6 +280,15 @@ const serializeBooking = (input: Booking | null) => {
 
 /* ---------------- middleware ---------------- */
 app.use(securityHeaders({ https: IS_PROD || process.env.PG_HTTPS === '1' }));
+
+// The shared store (when PG_KV_URL and PG_KV_TOKEN are set) is read once per
+// process, before the first request is answered, so no request ever sees the
+// seed while a saved state exists.
+let hydrating: Promise<void> | null = null;
+app.use((_req, _res, next) => {
+  if (!hydrating) hydrating = store.hydrate();
+  hydrating.then(() => next(), () => next());
+});
 app.use(compression());
 app.use((req, res, next) => {
   res.setHeader('X-Request-Id', crypto.randomBytes(8).toString('hex'));
@@ -1841,5 +1850,5 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
 export default app;
 
 if (!process.env.VERCEL) {
-  app.listen(PORT, () => console.log('port gate demo on http://localhost:' + PORT));
+  void store.hydrate().then(() => app.listen(PORT, () => console.log('port gate demo on http://localhost:' + PORT)));
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download, WifiOff } from 'lucide-react';
+import { Download, WifiOff, Info, X } from 'lucide-react';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 
@@ -66,6 +66,28 @@ export function OfflineBanner({ t }: { t: T }) {
     <div className="pg-offline-bar" role="status">
       <WifiOff size={15} strokeWidth={2} aria-hidden="true" />
       {t('pwa.offline')}
+    </div>
+  );
+}
+
+// First run only: says the data is seeded and resets, then stays out of the way.
+// A prospect sent this link cold has to know what they are looking at.
+export function DemoNotice({ t }: { t: T }) {
+  const [hidden, setHidden] = useState(true);
+  useEffect(() => {
+    try { setHidden(localStorage.getItem('pg_demo_notice') === 'seen'); } catch { setHidden(false); }
+  }, []);
+  if (hidden) return null;
+  return (
+    <div className="pg-demo-note" role="note">
+      <Info size={14} strokeWidth={2} aria-hidden="true" />
+      <span>{t('demo.firstRun')}</span>
+      <button type="button" onClick={() => {
+        try { localStorage.setItem('pg_demo_notice', 'seen'); } catch { /* private mode */ }
+        setHidden(true);
+      }} aria-label={t('common.dismiss')}>
+        <X size={14} strokeWidth={2.2} aria-hidden="true" />
+      </button>
     </div>
   );
 }
