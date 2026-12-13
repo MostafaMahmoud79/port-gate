@@ -73,7 +73,7 @@ function scheduleSave() {
   if (backend.name === 'memory' || saveTimer) return;
   saveTimer = setTimeout(() => {
     saveTimer = null;
-    backend.save(snapshot()).catch((e: unknown) => console.warn('store: save failed', e instanceof Error ? e.message : e));
+    backend.save(snapshot()).catch((e: unknown) => console.error('store: save failed', e instanceof Error ? e.message : e));
   }, 150);
 }
 
@@ -90,7 +90,7 @@ export async function hydrate(): Promise<void> {
     reindex();
     audit.reset(db.audit);
   } catch (e) {
-    console.warn('store: hydrate failed, staying on the seed', e instanceof Error ? e.message : e);
+    console.error('store: hydrate failed, serving the seed until the store answers', e instanceof Error ? e.message : e);
   }
 }
 
