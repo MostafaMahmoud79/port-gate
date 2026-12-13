@@ -319,13 +319,13 @@ app.post('/api/auth/login', loginLimit, (req, res) => {
   const user = findUser(normalized);
   const ok = user ? verifyPassword(password, user.passwordHash) : verifyPassword(password, LOGIN_DUMMY_HASH) && false;
   if (!user || !ok) {
-    audit.append({ actor: normalized, action: 'login_failed', subject: normalized, detail: { ip: req.ip } });
+    void audit.append({ actor: normalized, action: 'login_failed', subject: normalized, detail: { ip: req.ip } });
     return res.status(401).json({ error: 'invalid_credentials', message: 'Wrong email or password' });
   }
   const id = createSession(user);
   res.setHeader('Set-Cookie', sessionCookie(req, id, SESSION_TTL_SECONDS));
   res.setHeader('Cache-Control', 'no-store');
-  audit.append({ actor: user.username, action: 'login_ok', subject: user.username, detail: { ip: req.ip, role: user.role } });
+  void audit.append({ actor: user.username, action: 'login_ok', subject: user.username, detail: { ip: req.ip, role: user.role } });
   res.json({ user: { username: user.username, email: user.username, role: user.role, name: user.name }, sessionTtlMinutes: SESSION_TTL_SECONDS / 60 });
 });
 
@@ -494,7 +494,7 @@ app.post('/api/bookings/import/commit', auth('supervisor', 'manager'), (req, res
   const accepted = run.results.filter((r) => r.status !== 'error');
   const created = accepted.map((r, i) => store.addBooking(bookingFromImport(r.data, now, i + 1)));
   if (created.length) {
-    audit.append({
+    void audit.append({
       actor: actor(req).username,
       action: 'bookings_imported',
       subject: created.map((b) => b.ref).join(', '),
@@ -572,7 +572,7 @@ app.post('/api/checkins/:id/permit', auth('guard'), (req, res) => {
   const permitNo = store.nextPermitNo(b.ref);
   store.updateCheckin(ci.id, { permitNo, permitAt: now.toISOString(), decision: 'auto', decidedAt: now.toISOString(), decidedBy: actor(req).username });
   store.updateBooking(b.id, { status: 'permitted' });
-  audit.append({ actor: actor(req).username, action: 'permit_issued', subject: b.ref, detail: { permitNo, automatic: true } });
+  void audit.append({ actor: actor(req).username, action: 'permit_issued', subject: b.ref, detail: { permitNo, automatic: true } });
   const fresh = store.findBooking(b.id);
   res.json({ checkin: publicCheckin(store.findCheckin(ci.id)), booking: serializeBooking(fresh), waiting: waiting(b, store.findCheckin(ci.id)) });
 });
@@ -587,7 +587,7 @@ app.post('/api/checkins/:id/escalate', auth('guard'), (req, res) => {
   store.updateBooking(ci.bookingId, { status: 'exception' });
   const b = store.findBooking(ci.bookingId);
   if (!b) return res.status(404).json({ error: 'not_found', message: 'Trip not found' });
-  audit.append({ actor: actor(req).username, action: 'exception_raised', subject: b.ref, detail: { reason } });
+  void audit.append({ actor: actor(req).username, action: 'exception_raised', subject: b.ref, detail: { reason } });
   res.json({ checkin: publicCheckin(ci) });
 });
 
@@ -619,13 +619,13 @@ app.post('/api/exceptions/:bookingId/decision', auth('supervisor'), (req, res) =
       decisionNote: note, decidedAt: now.toISOString(), decidedBy: actor(req).username
     });
     store.updateBooking(b.id, { status: 'permitted' });
-    audit.append({ actor: actor(req).username, action: 'exception_approved', subject: b.ref, detail: { note, permitNo, reason: ci.reason } });
+    void audit.append({ actor: actor(req).username, action: 'exception_approved', subject: b.ref, detail: { note, permitNo, reason: ci.reason } });
   } else {
     store.updateCheckin(ci.id, {
       decision: 'rejected', decisionNote: note, decidedAt: now.toISOString(), decidedBy: actor(req).username
     });
     store.updateBooking(b.id, { status: 'rejected' });
-    audit.append({ actor: actor(req).username, action: 'exception_rejected', subject: b.ref, detail: { note, reason: ci.reason } });
+    void audit.append({ actor: actor(req).username, action: 'exception_rejected', subject: b.ref, detail: { note, reason: ci.reason } });
   }
   res.json({ booking: serializeBooking(store.findBooking(b.id)) });
 });
@@ -747,7 +747,7 @@ app.put('/api/profile', auth(...ANY_ROLE), (req, res) => {
   }
 
   Object.assign(u, patch);
-  audit.append({ actor: u.username, action: 'profile_updated', subject: u.username, detail: { fields: Object.keys(patch) } });
+  void audit.append({ actor: u.username, action: 'profile_updated', subject: u.username, detail: { fields: Object.keys(patch) } });
   res.json({ profile: publicProfile(u) });
 });
 
@@ -760,7 +760,7 @@ app.post('/api/profile/password', auth(...ANY_ROLE), (req, res) => {
   if (next.length < 8) return bad(res, 'weak_password', 'The new password must be at least 8 characters');
   if (next === current) return bad(res, 'same_password', 'Choose a different password');
   u.passwordHash = hashPassword(next);
-  audit.append({ actor: u.username, action: 'password_changed', subject: u.username, detail: null });
+  void audit.append({ actor: u.username, action: 'password_changed', subject: u.username, detail: null });
   res.json({ ok: true });
 });
 
@@ -774,7 +774,7 @@ app.post('/api/profile/avatar', auth(...ANY_ROLE), upload.single('file'), (req, 
   const id = 'av-' + u.username;
   fs.writeFileSync(path.join(UPLOAD_DIR, id + '.' + kind.split('/')[1]), req.file.buffer);
   u.avatar = id;
-  audit.append({ actor: u.username, action: 'avatar_updated', subject: u.username, detail: { type: kind } });
+  void audit.append({ actor: u.username, action: 'avatar_updated', subject: u.username, detail: { type: kind } });
   res.json({ profile: publicProfile(u) });
 });
 
@@ -1043,7 +1043,7 @@ app.post('/api/bookings/:id/attachments', auth('guard', 'supervisor'), (req, res
         uploadedAt: new Date().toISOString()
       });
     });
-    audit.append({
+    void audit.append({
       actor: actor(req).username,
       action: 'evidence_uploaded',
       subject: booking.ref,
@@ -1074,7 +1074,7 @@ app.delete('/api/attachments/:id', auth('guard', 'supervisor'), (req, res) => {
   store.removeAttachment(a.id);
   const file = path.join(UPLOAD_DIR, a.id + ALLOWED_UPLOADS[a.mimeType]);
   if (fs.existsSync(file)) fs.unlinkSync(file);
-  audit.append({ actor: actor(req).username, action: 'evidence_removed', subject: booking?.ref || a.bookingId, detail: { filename: a.filename } });
+  void audit.append({ actor: actor(req).username, action: 'evidence_removed', subject: booking?.ref || a.bookingId, detail: { filename: a.filename } });
   res.json({ ok: true });
 });
 
@@ -1210,7 +1210,7 @@ app.post('/api/appointments/:id/window', auth('guard', 'supervisor', 'manager'),
     expectedArrival: from.toISOString(),
     appointmentWindow: { from: from.toISOString(), to: new Date(from.getTime() + 30 * 60000).toISOString() }
   });
-  audit.append({ actor: actor(req).username, action: 'slot_reserved', subject: b.ref, detail: { from: from.toISOString() } });
+  void audit.append({ actor: actor(req).username, action: 'slot_reserved', subject: b.ref, detail: { from: from.toISOString() } });
   res.json({ ok: true, booking: serializeBooking(store.findBooking(b.id)) });
 });
 
@@ -1283,7 +1283,7 @@ app.post('/api/carrier/book', auth('carrier'), carrierWriteLimit, (req, res) => 
   const { id, ref } = nextBookingNumbers();
   const booking = slots.buildCarrierBooking({ id, ref, slot, value, company });
   store.addBooking({ ...booking, bookedBy: actor(req).username });
-  audit.append({ actor: actor(req).username, action: 'slot_reserved', subject: ref, detail: { gate, from: slot.from, source: 'carrier', company: company.en } });
+  void audit.append({ actor: actor(req).username, action: 'slot_reserved', subject: ref, detail: { gate, from: slot.from, source: 'carrier', company: company.en } });
   notify.raise('booking_created', ref, booking.id);
   res.status(201).json({ booking: serializeBooking(booking) });
 });
@@ -1296,7 +1296,7 @@ app.post('/api/demo/reset', auth('manager'), (req, res) => {
   store.reset();
   notify.reset();
   escalations.reset();
-  audit.append({ actor: actor(req).username, action: 'demo_reset', subject: 'demo', detail: { at: new Date().toISOString() } });
+  void audit.append({ actor: actor(req).username, action: 'demo_reset', subject: 'demo', detail: { at: new Date().toISOString() } });
   res.json({ ok: true, at: new Date().toISOString(), bookings: store.get().bookings.length });
 });
 
@@ -1326,7 +1326,7 @@ app.post('/api/escalations/:ref/ack', auth('supervisor', 'manager'), (req, res) 
   const note = V.text(prop(req.body, 'note') ?? '', { max: 200 }) ?? '';
   const entry = escalations.ack(ref, actor(req).username, note);
   if (!entry) return res.status(404).json({ error: 'not_found', message: 'No open escalation for this trip' });
-  audit.append({ actor: actor(req).username, action: 'escalation_cleared', subject: ref, detail: { note, lateMin: entry.lateMin, level: entry.level } });
+  void audit.append({ actor: actor(req).username, action: 'escalation_cleared', subject: ref, detail: { note, lateMin: entry.lateMin, level: entry.level } });
   res.json({ escalation: entry });
 });
 
@@ -1514,7 +1514,7 @@ app.post('/api/customs/:ref/doc', auth('supervisor', 'manager'), (req, res) => {
   if (!key) return bad(res, 'invalid_document', 'Unknown document key', { field: 'key' });
   const doc = receiveDoc(b.customsFile, key, actor(req).username);
   if (!doc) return res.status(409).json({ error: 'already_received', message: 'That document is already on file' });
-  audit.append({ actor: actor(req).username, action: 'customs_document_received', subject: b.ref, detail: { document: key } });
+  void audit.append({ actor: actor(req).username, action: 'customs_document_received', subject: b.ref, detail: { document: key } });
   res.json({ file: b.customsFile, standing: standing(b.customsFile) });
 });
 
@@ -1532,7 +1532,7 @@ app.post('/api/customs/:ref/amend', auth('supervisor', 'manager'), (req, res) =>
   }
   const entry = { at: new Date().toISOString(), by: actor(req).username, field, from: String(prop(req.body, 'from') ?? ''), to: value, reason };
   b.customsFile.amendments.unshift(entry);
-  audit.append({ actor: actor(req).username, action: 'customs_amended', subject: b.ref, detail: { field, to: value, reason } });
+  void audit.append({ actor: actor(req).username, action: 'customs_amended', subject: b.ref, detail: { field, to: value, reason } });
   res.json({ file: b.customsFile, standing: standing(b.customsFile) });
 });
 
@@ -1552,7 +1552,7 @@ app.post('/api/customs/:ref/release', auth('supervisor', 'manager'), (req, res) 
     });
   }
   store.updateBooking(b.id, { cargoReleased: true });
-  audit.append({ actor: actor(req).username, action: 'customs_released', subject: b.ref, detail: { declarationNo: b.customsFile.declarationNo } });
+  void audit.append({ actor: actor(req).username, action: 'customs_released', subject: b.ref, detail: { declarationNo: b.customsFile.declarationNo } });
   res.json({ file: b.customsFile, summary: fileSummary(b), standing: standing(b.customsFile) });
 });
 

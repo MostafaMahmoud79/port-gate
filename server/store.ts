@@ -22,7 +22,7 @@ type Seed = ReturnType<typeof buildSeed>;
 
 let db: Seed & { attachments: Attachment[] };
 const kv: Kv | null = kvFromEnv();
-const K = { booking: 'pg:booking:', checkin: 'pg:checkin:', attachment: 'pg:attachment:', audit: 'pg:audit:', version: 'pg:version' };
+const K = { booking: 'pg:booking:', checkin: 'pg:checkin:', attachment: 'pg:attachment:', audit: 'pg:audit:', version: 'pg:version', auditSeq: 'pg:auditseq' };
 let hydrated = false;
 let seenVersion: string | null = null;
 
@@ -100,6 +100,46 @@ const saveAudit = (e: AuditEntry) => put(auditKey(e.seq), e);
 // never overwrite each other's history.
 audit.onAppend(saveAudit);
 
+const storedHash = async (seq: number): Promise<string> => {
+  if (!kv || seq < 1) return '';
+  const raw = await kv.get(auditKey(seq));
+  return raw ? (JSON.parse(raw) as AuditEntry).hash : '';
+};
+
+// The counter must never sit below the entries already stored, or the next
+// append would hand out a number that is taken and overwrite a record.
+async function raiseAuditCounter(): Promise<void> {
+  if (!kv) return;
+  const stored = await kv.keys(K.audit + '*');
+  const highest = stored.reduce((max, key) => Math.max(max, Number(key.slice(K.audit.length)) || 0), 0);
+  const current = Number(await kv.get(K.auditSeq)) || 0;
+  if (current < highest) await kv.set(K.auditSeq, String(highest));
+}
+
+// Sequence numbers come from a shared counter, and each entry chains onto the
+// entry the store already holds for the number before it.
+if (kv) {
+  audit.useAllocator(async () => {
+    const seq = await kv.incr(K.auditSeq);
+    // A number is handed out a moment before its owner's record lands, so wait
+    // for the record before this one instead of chaining onto nothing.
+    let prevHash = seq > 1 ? await storedHash(seq - 1) : audit.GENESIS;
+    for (let i = 0; !prevHash && i < 12; i++) {
+      await new Promise((r) => setTimeout(r, 15));
+      prevHash = await storedHash(seq - 1);
+    }
+    if (!prevHash) {
+      const keys = await kv.keys(K.audit + '*');
+      const below = keys
+        .map((key) => Number(key.slice(K.audit.length)) || 0)
+        .filter((n) => n > 0 && n < seq)
+        .sort((a, b) => b - a)[0];
+      prevHash = below ? await storedHash(below) : audit.GENESIS;
+    }
+    return { seq, prevHash };
+  });
+}
+
 // Called once per process before the first request. An empty store means this
 // is the first boot: the seed stands and is written out so the next instance
 // reads the same world.
@@ -110,10 +150,16 @@ async function readAll(): Promise<void> {
       kv.keys(K.booking + '*'), kv.keys(K.checkin + '*'), kv.keys(K.attachment + '*'), kv.keys(K.audit + '*')
     ]);
     if (!bookingKeys.length && !checkinKeys.length && !attachmentKeys.length && !auditKeys.length) {
-      db.bookings.forEach(saveBooking);
-      db.checkins.forEach(saveCheckin);
-      db.attachments.forEach(saveAttachment);
-      audit.entriesSnapshot().forEach(saveAudit);
+      // Awaited, because the counter below is read back from the store: the
+      // seed has to be there before anything counts it.
+      await Promise.all([
+        ...db.bookings.map((b) => kv.set(K.booking + b.id, JSON.stringify(b))),
+        ...db.checkins.map((c) => kv.set(K.checkin + c.id, JSON.stringify(c))),
+        ...db.attachments.map((a) => kv.set(K.attachment + a.id, JSON.stringify(a))),
+        ...audit.entriesSnapshot().map((e) => kv.set(auditKey(e.seq), JSON.stringify(e)))
+      ]);
+      // The seed occupies numbers 1..n, so the counter starts above them.
+      await raiseAuditCounter();
       console.log('store: empty store, seeded ' + db.bookings.length + ' bookings');
       return;
     }
@@ -130,6 +176,7 @@ async function readAll(): Promise<void> {
     else audit.reset(db.audit);
     const stamp = await kv.get(K.version);
     seenVersion = stamp;
+    await raiseAuditCounter();
   } catch (e) {
     console.error('store: hydrate failed, serving the seed until the store answers', e instanceof Error ? e.message : e);
   }
@@ -157,13 +204,34 @@ export async function refreshIfStale(): Promise<void> {
 
 export function reset() {
   const seeded = load();
+  // A check-in is only written back when its booking is still in the seed, so
+  // the reset never leaves a check-in pointing at a booking that is gone.
+  const keptCheckins = seeded.checkins.filter((c) => seeded.bookings.some((b) => b.id === c.bookingId));
+  seeded.checkins = keptCheckins;
+  db.checkins = keptCheckins;
+  reindex();
   if (kv) {
     // Rewrite the seed and drop anything the demo created since.
     const keep = new Set(seeded.bookings.map((b) => K.booking + b.id));
     seeded.bookings.forEach(saveBooking);
-    seeded.checkins.forEach(saveCheckin);
-    audit.entriesSnapshot().forEach(saveAudit);
+    keptCheckins.forEach(saveCheckin);
+    // The seed replaces the whole trail: drop every entry past it, then put the
+    // counter back on the seed so the next append continues from there.
+    const seededAudit = audit.entriesSnapshot();
+    seededAudit.forEach(saveAudit);
+    const lastSeed = seededAudit.at(-1)?.seq ?? 0;
+    void kv.keys(K.audit + '*')
+      .then((keys) => keys
+        .filter((k) => (Number(k.slice(K.audit.length)) || 0) > lastSeed)
+        .forEach(drop))
+      .then(() => kv.set(K.auditSeq, String(lastSeed)))
+      .catch((e: unknown) => console.error('store: reset cleanup failed', e instanceof Error ? e.message : e));
     void kv.keys(K.booking + '*').then((keys) => keys.filter((k) => !keep.has(k)).forEach(drop))
+      .catch((e: unknown) => console.error('store: reset cleanup failed', e instanceof Error ? e.message : e));
+    // Check-ins follow the same rule: anything the seed does not hold, including
+    // a check-in left behind by a booking that is gone, is dropped.
+    const keepCheckin = new Set(keptCheckins.map((c) => K.checkin + c.id));
+    void kv.keys(K.checkin + '*').then((keys) => keys.filter((k) => !keepCheckin.has(k)).forEach(drop))
       .catch((e: unknown) => console.error('store: reset cleanup failed', e instanceof Error ? e.message : e));
   }
   return seeded;

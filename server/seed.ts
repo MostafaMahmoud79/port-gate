@@ -220,7 +220,11 @@ export function buildSeed(now = new Date()) {
   });
 
   // Seed the tamper-evident trail from the decisions already in the data,
-  // in the order a shift would have produced them.
+  // in the order a shift would have produced them. The timestamps are fixed
+  // rather than taken from the clock: every instance must build the same seed
+  // chain, or two instances seeding the shared store produce different hashes
+  // for the same sequence number and the chain fails its own verification.
+  const SEED_AT = '2026-01-01T06:00:00.000Z';
   const audit: AuditInput[] = [];
   for (const c of checkins) {
     const b = bookings.find((x) => x.id === c.bookingId);
@@ -229,14 +233,16 @@ export function buildSeed(now = new Date()) {
       actor: c.raisedBy || 'guard',
       action: 'exception_raised',
       subject: b.ref,
-      detail: { reason: c.reason, at: c.raisedAt }
+      detail: { reason: c.reason, at: SEED_AT },
+      at: SEED_AT
     });
     if (c.decision === 'approved') {
       audit.push({
         actor: c.decidedBy || 'supervisor',
         action: 'exception_approved',
         subject: b.ref,
-        detail: { note: c.decisionNote, permitNo: c.permitNo, at: c.decidedAt }
+        detail: { note: c.decisionNote, permitNo: c.permitNo, at: SEED_AT },
+        at: SEED_AT
       });
     }
     if (c.decision === 'rejected') {
@@ -244,7 +250,8 @@ export function buildSeed(now = new Date()) {
         actor: c.decidedBy || 'supervisor',
         action: 'exception_rejected',
         subject: b.ref,
-        detail: { note: c.decisionNote, at: c.decidedAt }
+        detail: { note: c.decisionNote, at: SEED_AT },
+        at: SEED_AT
       });
     }
   }
@@ -255,7 +262,8 @@ export function buildSeed(now = new Date()) {
         actor: 'broker',
         action: 'customs_released',
         subject: b.ref,
-        detail: { declarationNo: b.customsFile.declarationNo, at: b.customsFile.releasedAt }
+        detail: { declarationNo: b.customsFile.declarationNo, at: SEED_AT },
+        at: SEED_AT
       });
     }
   }
