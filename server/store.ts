@@ -22,8 +22,9 @@ type Seed = ReturnType<typeof buildSeed>;
 
 let db: Seed & { attachments: Attachment[] };
 const kv: Kv | null = kvFromEnv();
-const K = { booking: 'pg:booking:', checkin: 'pg:checkin:', attachment: 'pg:attachment:', audit: 'pg:audit:' };
+const K = { booking: 'pg:booking:', checkin: 'pg:checkin:', attachment: 'pg:attachment:', audit: 'pg:audit:', version: 'pg:version' };
 let hydrated = false;
+let seenVersion: string | null = null;
 
 const bucket = (map: Map<string, Set<string>>, key: string, value: string) => {
   const set = map.get(key) ?? new Set<string>();
@@ -67,8 +68,14 @@ const failed = new Set<string>();
 
 // One record, one key. Errors are loud and remembered so a broken store is not
 // a silent no-op, but a failed save never takes a request down with it.
+function bumpVersion() {
+  if (!kv) return;
+  kv.incr(K.version).catch((e: unknown) => console.error('store: version bump failed', e instanceof Error ? e.message : e));
+}
+
 function put(key: string, value: unknown) {
   if (!kv) return;
+  bumpVersion();
   kv.set(key, JSON.stringify(value)).catch((e: unknown) => {
     if (!failed.has(key)) {
       failed.add(key);
@@ -79,6 +86,7 @@ function put(key: string, value: unknown) {
 
 function drop(key: string) {
   if (!kv) return;
+  bumpVersion();
   kv.del(key).catch((e: unknown) => console.error('store: delete ' + key + ' failed', e instanceof Error ? e.message : e));
 }
 
@@ -95,9 +103,7 @@ audit.onAppend(saveAudit);
 // Called once per process before the first request. An empty store means this
 // is the first boot: the seed stands and is written out so the next instance
 // reads the same world.
-export async function hydrate(): Promise<void> {
-  if (hydrated) return;
-  hydrated = true;
+async function readAll(): Promise<void> {
   if (!kv) return;
   try {
     const [bookingKeys, checkinKeys, attachmentKeys, auditKeys] = await Promise.all([
@@ -122,8 +128,30 @@ export async function hydrate(): Promise<void> {
     reindex();
     if (auditEntries.length) audit.restore(auditEntries);
     else audit.reset(db.audit);
+    const stamp = await kv.get(K.version);
+    seenVersion = stamp;
   } catch (e) {
     console.error('store: hydrate failed, serving the seed until the store answers', e instanceof Error ? e.message : e);
+  }
+}
+
+export async function hydrate(): Promise<void> {
+  if (hydrated) return;
+  hydrated = true;
+  if (!kv) return;
+  await readAll();
+}
+
+// One cheap read per request: if another instance wrote anything since this one
+// last looked, this instance reloads. Without it a warm instance answers from a
+// copy that predates the carrier's booking, which is the bug the demo hit.
+export async function refreshIfStale(): Promise<void> {
+  if (!kv || !hydrated) return;
+  try {
+    const stamp = await kv.get(K.version);
+    if (stamp !== null && stamp !== seenVersion) await readAll();
+  } catch (e) {
+    console.error('store: refresh failed', e instanceof Error ? e.message : e);
   }
 }
 

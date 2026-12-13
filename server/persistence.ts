@@ -19,6 +19,7 @@ export interface Kv {
   set(key: string, value: string): Promise<void>;
   keys(pattern: string): Promise<string[]>;
   del(key: string): Promise<void>;
+  incr(key: string): Promise<number>;
 }
 
 export function kvFromEnv(): Kv | null {
@@ -57,6 +58,10 @@ export function kvFromEnv(): Kv | null {
     },
     async del(key) {
       await call('del', '/del/' + key, { method: 'POST' });
+    },
+    async incr(key) {
+      const result = await call('incr', '/incr/' + key, { method: 'POST' });
+      return typeof result === 'number' ? result : Number(result) || 0;
     }
   };
 }

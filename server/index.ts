@@ -287,7 +287,9 @@ app.use(securityHeaders({ https: IS_PROD || process.env.PG_HTTPS === '1' }));
 let hydrating: Promise<void> | null = null;
 app.use((_req, _res, next) => {
   if (!hydrating) hydrating = store.hydrate();
-  hydrating.then(() => next(), () => next());
+  hydrating
+    .then(() => store.refreshIfStale())
+    .then(() => next(), () => next());
 });
 app.use(compression());
 app.use((req, res, next) => {
