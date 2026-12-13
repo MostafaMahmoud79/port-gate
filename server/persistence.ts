@@ -6,57 +6,57 @@
 // written through Upstash Redis's REST API instead, so a carrier's booking is
 // still there when the guard asks for it.
 //
+// One key per record, never one key for everything. A frozen instance that
+// wakes up holding an old copy can then only rewrite the records it actually
+// touched, instead of flattening every record written since it was frozen.
+//
 // The base URL is a database, not a resource: state is read from
-// <base>/get/<key> and written to <base>/set/<key>. Requests against the bare
-// base answer 400, so both paths are built from the one variable.
+// <base>/get/<key>, written to <base>/set/<key>, listed with <base>/keys/<pat>
+// and dropped with <base>/del/<key>. Requests against the bare base answer 400.
 
-// Safe in a path: letters, digits, dash and colon, no encoding needed.
-const KEY = 'port-gate:demo-state';
-
-export interface Backend<T> {
-  name: 'memory' | 'kv';
-  load(): Promise<T | null>;
-  save(value: T): Promise<void>;
+export interface Kv {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string): Promise<void>;
+  keys(pattern: string): Promise<string[]>;
+  del(key: string): Promise<void>;
 }
 
-const memory = <T>(): Backend<T> => ({
-  name: 'memory',
-  async load() { return null; },
-  async save() {}
-});
-
-export function backendFromEnv<T>(): Backend<T> {
+export function kvFromEnv(): Kv | null {
   const base = (process.env.PG_KV_URL || '').trim().replace(/\/+$/, '');
   const token = (process.env.PG_KV_TOKEN || '').trim();
   if (!base || !token) {
     console.log('store: memory backend (PG_KV_URL and PG_KV_TOKEN are not both set)');
-    return memory<T>();
+    return null;
   }
   console.log('store: shared backend at ' + base);
 
   const auth = { authorization: 'Bearer ' + token };
-  const report = async (what: string, res: Response) => {
+  const report = async (what: string, path: string, res: Response) => {
     let body = '';
     try { body = (await res.text()).slice(0, 300); } catch { body = '<unreadable body>'; }
-    console.error('store: ' + what + ' failed, HTTP ' + res.status + ' ' + body);
+    console.error('store: ' + what + ' ' + path + ' failed, HTTP ' + res.status + ' ' + body);
+  };
+  const call = async (what: string, path: string, init?: RequestInit): Promise<unknown> => {
+    const res = await fetch(base + path, { ...init, headers: { ...auth, ...(init?.headers || {}) }, cache: 'no-store' });
+    if (!res.ok) { await report(what, path, res); throw new Error('kv ' + what + ' ' + res.status); }
+    const payload: { result?: unknown } = await res.json();
+    return payload.result ?? null;
   };
 
   return {
-    name: 'kv',
-    async load() {
-      const res = await fetch(base + '/get/' + KEY, { headers: auth, cache: 'no-store' });
-      if (!res.ok) { await report('get', res); throw new Error('kv get ' + res.status); }
-      const payload: { result?: string | null } = await res.json();
-      if (payload.result == null) return null;
-      return JSON.parse(payload.result) as T;
+    async get(key) {
+      const result = await call('get', '/get/' + key);
+      return typeof result === 'string' ? result : null;
     },
-    async save(value) {
-      const res = await fetch(base + '/set/' + KEY, {
-        method: 'POST',
-        headers: { ...auth, 'content-type': 'text/plain' },
-        body: JSON.stringify(value)
-      });
-      if (!res.ok) { await report('set', res); throw new Error('kv set ' + res.status); }
+    async set(key, value) {
+      await call('set', '/set/' + key, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: value });
+    },
+    async keys(pattern) {
+      const result = await call('keys', '/keys/' + pattern);
+      return Array.isArray(result) ? result.filter((k): k is string => typeof k === 'string') : [];
+    },
+    async del(key) {
+      await call('del', '/del/' + key, { method: 'POST' });
     }
   };
 }

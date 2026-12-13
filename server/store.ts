@@ -2,7 +2,7 @@
 // In a real deployment these are the columns that carry a database index;
 // here they are Maps so lookups stay O(1) instead of scanning every booking.
 import { buildSeed } from './seed.ts';
-import { backendFromEnv } from './persistence.ts';
+import { kvFromEnv, type Kv } from './persistence.ts';
 import type { Attachment, Booking, Checkin } from './domain.ts';
 import * as audit from './audit.ts';
 
@@ -18,12 +18,11 @@ const idx = {
 };
 
 type Seed = ReturnType<typeof buildSeed>;
-export type Snapshot = { bookings: Seed['bookings']; checkins: Seed['checkins']; attachments: Attachment[]; audit: Seed['audit'] };
 
 let db: Seed & { attachments: Attachment[] };
-const backend = backendFromEnv<Snapshot>();
+const kv: Kv | null = kvFromEnv();
+const K = { booking: 'pg:booking:', checkin: 'pg:checkin:', attachment: 'pg:attachment:' };
 let hydrated = false;
-let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
 const bucket = (map: Map<string, Set<string>>, key: string, value: string) => {
   const set = map.get(key) ?? new Set<string>();
@@ -63,30 +62,55 @@ function load() {
 
 load();
 
-export function snapshot(): Snapshot {
-  return { bookings: db.bookings, checkins: db.checkins, attachments: db.attachments, audit: db.audit };
+const failed = new Set<string>();
+
+// One record, one key. Errors are loud and remembered so a broken store is not
+// a silent no-op, but a failed save never takes a request down with it.
+function put(key: string, value: unknown) {
+  if (!kv) return;
+  kv.set(key, JSON.stringify(value)).catch((e: unknown) => {
+    if (!failed.has(key)) {
+      failed.add(key);
+      console.error('store: save ' + key + ' failed', e instanceof Error ? e.message : e);
+    }
+  });
 }
 
-// Writes are collected for a moment and sent once: a check-in touches several
-// records, and the demo does not need a round trip per field.
-function scheduleSave() {
-  if (backend.name === 'memory' || saveTimer) return;
-  saveTimer = setTimeout(() => {
-    saveTimer = null;
-    backend.save(snapshot()).catch((e: unknown) => console.error('store: save failed', e instanceof Error ? e.message : e));
-  }, 150);
+function drop(key: string) {
+  if (!kv) return;
+  kv.del(key).catch((e: unknown) => console.error('store: delete ' + key + ' failed', e instanceof Error ? e.message : e));
 }
 
-// Called once per process before the first request. A missing snapshot means
-// this is the first boot, and the seed stands.
+const saveBooking = (b: Booking) => put(K.booking + b.id, b);
+const saveCheckin = (c: Checkin) => put(K.checkin + c.id, c);
+const saveAttachment = (a: Attachment) => put(K.attachment + a.id, a);
+
+// Called once per process before the first request. An empty store means this
+// is the first boot: the seed stands and is written out so the next instance
+// reads the same world.
 export async function hydrate(): Promise<void> {
   if (hydrated) return;
   hydrated = true;
-  if (backend.name === 'memory') return;
+  if (!kv) return;
   try {
-    const saved = await backend.load();
-    if (!saved || !Array.isArray(saved.bookings) || !Array.isArray(saved.checkins)) return;
-    db = { ...buildSeed(), bookings: saved.bookings, checkins: saved.checkins, attachments: saved.attachments ?? [], audit: saved.audit ?? [] };
+    const [bookingKeys, checkinKeys, attachmentKeys] = await Promise.all([
+      kv.keys(K.booking + '*'), kv.keys(K.checkin + '*'), kv.keys(K.attachment + '*')
+    ]);
+    if (!bookingKeys.length && !checkinKeys.length && !attachmentKeys.length) {
+      db.bookings.forEach(saveBooking);
+      db.checkins.forEach(saveCheckin);
+      db.attachments.forEach(saveAttachment);
+      console.log('store: empty store, seeded ' + db.bookings.length + ' bookings');
+      return;
+    }
+    const read = async <T>(keys: string[]): Promise<T[]> => {
+      const values = await Promise.all(keys.map((k) => kv.get(k).catch(() => null)));
+      return values.filter((v): v is string => typeof v === 'string').map((v) => JSON.parse(v) as T);
+    };
+    const [bookings, checkins, attachments] = await Promise.all([
+      read<Booking>(bookingKeys), read<Checkin>(checkinKeys), read<Attachment>(attachmentKeys)
+    ]);
+    db = { ...db, bookings, checkins, attachments };
     reindex();
     audit.reset(db.audit);
   } catch (e) {
@@ -96,7 +120,14 @@ export async function hydrate(): Promise<void> {
 
 export function reset() {
   const seeded = load();
-  scheduleSave();
+  if (kv) {
+    // Rewrite the seed and drop anything the demo created since.
+    const keep = new Set(seeded.bookings.map((b) => K.booking + b.id));
+    seeded.bookings.forEach(saveBooking);
+    seeded.checkins.forEach(saveCheckin);
+    void kv.keys(K.booking + '*').then((keys) => keys.filter((k) => !keep.has(k)).forEach(drop))
+      .catch((e: unknown) => console.error('store: reset cleanup failed', e instanceof Error ? e.message : e));
+  }
   return seeded;
 }
 
@@ -126,7 +157,7 @@ export function addCheckin(c: Checkin) {
   db.checkins.push(c);
   idx.checkinById.set(c.id, c);
   idx.checkinByBooking.set(c.bookingId, c);
-  scheduleSave();
+  saveCheckin(c);
   return c;
 }
 
@@ -139,7 +170,7 @@ export function addBooking(b: Booking) {
   idx.byPlate.set(b.plate, b);
   bucket(idx.byStatus, b.status, b.id);
   bucket(idx.byGate, b.gate, b.id);
-  scheduleSave();
+  saveBooking(b);
   return b;
 }
 
@@ -156,13 +187,13 @@ export function updateBooking(id: string, patch: Partial<Booking>) {
   }
   Object.assign(b, patch);
   if (patch.plate) idx.byPlate.set(b.plate, b);
-  scheduleSave();
+  saveBooking(b);
   return b;
 }
 
 export function updateCheckin(id: string, patch: Partial<Checkin>) {
   const c = findCheckin(id);
-  if (c) { Object.assign(c, patch); scheduleSave(); }
+  if (c) { Object.assign(c, patch); saveCheckin(c); }
   return c;
 }
 
@@ -170,7 +201,7 @@ export function addAttachment(a: Attachment) {
   db.attachments.push(a);
   const list = idx.attachmentsByBooking.get(a.bookingId) ?? [];
   idx.attachmentsByBooking.set(a.bookingId, [...list, a]);
-  scheduleSave();
+  saveAttachment(a);
   return a;
 }
 
@@ -184,6 +215,7 @@ export function removeAttachment(id: string) {
   db.attachments = db.attachments.filter((x) => x.id !== id);
   const list = idx.attachmentsByBooking.get(a.bookingId) || [];
   idx.attachmentsByBooking.set(a.bookingId, list.filter((x) => x.id !== id));
+  drop(K.attachment + id);
   return a;
 }
 
