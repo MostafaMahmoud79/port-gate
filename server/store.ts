@@ -94,7 +94,18 @@ const saveBooking = (b: Booking) => put(K.booking + b.id, b);
 const saveCheckin = (c: Checkin) => put(K.checkin + c.id, c);
 const saveAttachment = (a: Attachment) => put(K.attachment + a.id, a);
 const auditKey = (seq: number) => K.audit + String(seq).padStart(6, '0');
-const saveAudit = (e: AuditEntry) => put(auditKey(e.seq), e);
+const saveAudit = async (e: AuditEntry): Promise<void> => {
+  if (!kv) return;
+  bumpVersion();
+  try {
+    await kv.set(auditKey(e.seq), JSON.stringify(e));
+  } catch (err: unknown) {
+    if (!failed.has(auditKey(e.seq))) {
+      failed.add(auditKey(e.seq));
+      console.error('store: save ' + auditKey(e.seq) + ' failed', err instanceof Error ? err.message : err);
+    }
+  }
+};
 
 // Every appended entry is its own key, so two instances appending at once can
 // never overwrite each other's history.
@@ -202,7 +213,7 @@ export async function refreshIfStale(): Promise<void> {
   }
 }
 
-export function reset() {
+export async function reset(): Promise<Seed & { attachments: Attachment[] }> {
   const seeded = load();
   // A check-in is only written back when its booking is still in the seed, so
   // the reset never leaves a check-in pointing at a booking that is gone.
@@ -211,28 +222,27 @@ export function reset() {
   db.checkins = keptCheckins;
   reindex();
   if (kv) {
-    // Rewrite the seed and drop anything the demo created since.
+    // Rewrite the seed and drop anything the demo created since. Awaited end to
+    // end, because the caller records the reset in the trail straight after and
+    // that entry must land on the seed, not on a counter still being put back.
     const keep = new Set(seeded.bookings.map((b) => K.booking + b.id));
-    seeded.bookings.forEach(saveBooking);
-    keptCheckins.forEach(saveCheckin);
-    // The seed replaces the whole trail: drop every entry past it, then put the
-    // counter back on the seed so the next append continues from there.
     const seededAudit = audit.entriesSnapshot();
-    seededAudit.forEach(saveAudit);
     const lastSeed = seededAudit.at(-1)?.seq ?? 0;
-    void kv.keys(K.audit + '*')
-      .then((keys) => keys
-        .filter((k) => (Number(k.slice(K.audit.length)) || 0) > lastSeed)
-        .forEach(drop))
-      .then(() => kv.set(K.auditSeq, String(lastSeed)))
-      .catch((e: unknown) => console.error('store: reset cleanup failed', e instanceof Error ? e.message : e));
-    void kv.keys(K.booking + '*').then((keys) => keys.filter((k) => !keep.has(k)).forEach(drop))
-      .catch((e: unknown) => console.error('store: reset cleanup failed', e instanceof Error ? e.message : e));
-    // Check-ins follow the same rule: anything the seed does not hold, including
-    // a check-in left behind by a booking that is gone, is dropped.
+    const [auditKeys, bookingKeys, checkinKeys] = await Promise.all([
+      kv.keys(K.audit + '*'), kv.keys(K.booking + '*'), kv.keys(K.checkin + '*')
+    ]);
     const keepCheckin = new Set(keptCheckins.map((c) => K.checkin + c.id));
-    void kv.keys(K.checkin + '*').then((keys) => keys.filter((k) => !keepCheckin.has(k)).forEach(drop))
-      .catch((e: unknown) => console.error('store: reset cleanup failed', e instanceof Error ? e.message : e));
+    const writes: Promise<void>[] = [
+      ...seeded.bookings.map((b) => kv.set(K.booking + b.id, JSON.stringify(b))),
+      ...keptCheckins.map((c) => kv.set(K.checkin + c.id, JSON.stringify(c))),
+      ...seededAudit.map((e) => kv.set(auditKey(e.seq), JSON.stringify(e))),
+      ...bookingKeys.filter((k) => !keep.has(k)).map((k) => kv.del(k)),
+      ...checkinKeys.filter((k) => !keepCheckin.has(k)).map((k) => kv.del(k)),
+      ...auditKeys.filter((k) => (Number(k.slice(K.audit.length)) || 0) > lastSeed).map((k) => kv.del(k)),
+      kv.set(K.auditSeq, String(lastSeed))
+    ];
+    await Promise.all(writes.map((w) => w.catch((e: unknown) => console.error('store: reset write failed', e instanceof Error ? e.message : e))));
+    bumpVersion();
   }
   return seeded;
 }

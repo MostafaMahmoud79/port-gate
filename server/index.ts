@@ -558,6 +558,14 @@ app.post('/api/bookings/:id/checkin', auth('guard'), (req, res) => {
     by: actor(req).username
   });
   store.updateBooking(b.id, { status: 'checked_in' });
+  // The check-in is the event the gate exists for, so it goes in the trail with
+  // the escalations and permits rather than living only in the booking timeline.
+  void audit.append({
+    actor: actor(req).username,
+    action: 'check_in',
+    subject: b.ref,
+    detail: { checkinId: ci.id, verdict: result.verdict, failed: result.failed, weightKg: measured.weightKg, gate: b.gate }
+  });
   res.json({ checkin: publicCheckin(ci), ...result });
 });
 
@@ -1292,11 +1300,13 @@ app.post('/api/carrier/book', auth('carrier'), carrierWriteLimit, (req, res) => 
 // Puts the seeded shift back: bookings, decisions, permits, customs files,
 // attachments, notifications and escalations. The manager is the only role that
 // can do it, and the reset itself is written to the audit trail.
-app.post('/api/demo/reset', auth('manager'), (req, res) => {
-  store.reset();
+app.post('/api/demo/reset', auth('manager'), async (req, res) => {
+  // Awaited: the reset puts the counter back on the seed, and the entry below
+  // has to be numbered from that seed, not from the trail it just cleared.
+  await store.reset();
   notify.reset();
   escalations.reset();
-  void audit.append({ actor: actor(req).username, action: 'demo_reset', subject: 'demo', detail: { at: new Date().toISOString() } });
+  await audit.append({ actor: actor(req).username, action: 'demo_reset', subject: 'demo', detail: { at: new Date().toISOString() } });
   res.json({ ok: true, at: new Date().toISOString(), bookings: store.get().bookings.length });
 });
 

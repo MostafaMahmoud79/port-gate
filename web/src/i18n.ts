@@ -75,6 +75,7 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'trail.action.login_ok': { ar: 'دخول ناجح', en: 'Signed in' },
   'trail.action.login_failed': { ar: 'محاولة دخول فاشلة', en: 'Failed sign-in' },
   'trail.action.permit_issued': { ar: 'تصريح صادر', en: 'Permit issued' },
+  'trail.action.check_in': { ar: 'تسجيل دخول عربية', en: 'Truck checked in' },
   'trail.action.exception_raised': { ar: 'استثناء مرفوع', en: 'Exception raised' },
   'trail.action.exception_approved': { ar: 'استثناء مقبول', en: 'Exception approved' },
   'trail.action.exception_rejected': { ar: 'استثناء مرفوض', en: 'Exception rejected' },

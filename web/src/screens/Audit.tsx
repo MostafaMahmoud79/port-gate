@@ -12,6 +12,7 @@ const ACTIONS = [
   'login_ok',
   'login_failed',
   'permit_issued',
+  'check_in',
   'exception_raised',
   'exception_approved',
   'exception_rejected',

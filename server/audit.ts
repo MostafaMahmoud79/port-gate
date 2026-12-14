@@ -8,11 +8,11 @@ export type AuditEntry = Required<Pick<AuditInput, 'actor' | 'action' | 'subject
   seq: number; at: string; detail: unknown; prevHash: string; hash: string;
 };
 let entries: AuditEntry[] = [];
-let sink: ((e: AuditEntry) => void) | null = null;
+let sink: ((e: AuditEntry) => void | Promise<void>) | null = null;
 
 // The store hangs its per-record persistence here, so the audit chain is saved
 // the moment an entry is appended rather than in a batch afterwards.
-export function onAppend(fn: (e: AuditEntry) => void) { sink = fn; }
+export function onAppend(fn: (e: AuditEntry) => void | Promise<void>) { sink = fn; }
 
 const canonical = (e: Omit<AuditEntry, 'hash'>) =>
   JSON.stringify([e.seq, e.at, e.actor, e.action, e.subject, e.detail ?? null, e.prevHash]);
@@ -41,7 +41,9 @@ export async function append(input: AuditInput): Promise<AuditEntry> {
   const from = allocator ? await allocator() : { seq: entries.length + 1, prevHash: entries.at(-1)?.hash ?? GENESIS };
   const record = build(input, from.seq, from.prevHash);
   entries.push(record);
-  sink?.(record);
+  // Awaited, so a record that was appended is already stored when the request
+  // that appended it answers.
+  await sink?.(record);
   return record;
 }
 
