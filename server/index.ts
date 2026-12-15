@@ -278,6 +278,15 @@ const serializeBooking = (input: Booking | null) => {
   };
 };
 
+// The trail is part of what a request promises, so its writes are awaited. A
+// store error is logged and reported to the caller instead of becoming an
+// unhandled rejection that takes the request down with it.
+const recordTrail = (input: Parameters<typeof audit.append>[0]) =>
+  audit.append(input).catch((e: unknown) => {
+    console.error('audit: append failed', e instanceof Error ? e.message : e);
+    return null;
+  });
+
 /* ---------------- middleware ---------------- */
 app.use(securityHeaders({ https: IS_PROD || process.env.PG_HTTPS === '1' }));
 
@@ -319,13 +328,13 @@ app.post('/api/auth/login', loginLimit, (req, res) => {
   const user = findUser(normalized);
   const ok = user ? verifyPassword(password, user.passwordHash) : verifyPassword(password, LOGIN_DUMMY_HASH) && false;
   if (!user || !ok) {
-    void audit.append({ actor: normalized, action: 'login_failed', subject: normalized, detail: { ip: req.ip } });
+    void recordTrail({ actor: normalized, action: 'login_failed', subject: normalized, detail: { ip: req.ip } });
     return res.status(401).json({ error: 'invalid_credentials', message: 'Wrong email or password' });
   }
   const id = createSession(user);
   res.setHeader('Set-Cookie', sessionCookie(req, id, SESSION_TTL_SECONDS));
   res.setHeader('Cache-Control', 'no-store');
-  void audit.append({ actor: user.username, action: 'login_ok', subject: user.username, detail: { ip: req.ip, role: user.role } });
+  void recordTrail({ actor: user.username, action: 'login_ok', subject: user.username, detail: { ip: req.ip, role: user.role } });
   res.json({ user: { username: user.username, email: user.username, role: user.role, name: user.name }, sessionTtlMinutes: SESSION_TTL_SECONDS / 60 });
 });
 
@@ -485,7 +494,7 @@ function bookingFromImport(data: ImportRow['data'], now: Date, seq: number) {
   return booking;
 }
 
-app.post('/api/bookings/import/commit', auth('supervisor', 'manager'), (req, res) => {
+app.post('/api/bookings/import/commit', auth('supervisor', 'manager'), async (req, res) => {
   const parsed = readImport(req.body);
   if (parsed.error) return bad(res, parsed.error, 'The file content is not a readable sheet');
   const run = runImport(parsed);
@@ -494,13 +503,16 @@ app.post('/api/bookings/import/commit', auth('supervisor', 'manager'), (req, res
   const accepted = run.results.filter((r) => r.status !== 'error');
   const created = accepted.map((r, i) => store.addBooking(bookingFromImport(r.data, now, i + 1)));
   if (created.length) {
-    void audit.append({
+    await recordTrail({
       actor: actor(req).username,
       action: 'bookings_imported',
       subject: created.map((b) => b.ref).join(', '),
       detail: { count: created.length, skipped: run.results.length - created.length }
     });
   }
+  // The sheet reports a booking as created only once it is stored: the guard
+  // who opens the list next may be answered by another instance.
+  await store.flushed();
   res.json({ ok: true, created: created.map((b) => b.ref), skipped: run.results.length - created.length });
 });
 
@@ -526,7 +538,7 @@ app.post('/api/bookings/:id/preview', auth('guard', 'supervisor'), (req, res) =>
   res.json({ ...result, suggestedReason: suggestReason(result.failed) });
 });
 
-app.post('/api/bookings/:id/checkin', auth('guard'), (req, res) => {
+app.post('/api/bookings/:id/checkin', auth('guard'), async (req, res) => {
   const b = store.findBooking(V.text(req.params.id, { max: 40 }));
   if (!b) return res.status(404).json({ error: 'not_found', message: 'Booking not found' });
   if (b.status !== 'expected') return res.status(409).json({ error: 'already_processed', message: 'This booking was already checked in' });
@@ -560,16 +572,19 @@ app.post('/api/bookings/:id/checkin', auth('guard'), (req, res) => {
   store.updateBooking(b.id, { status: 'checked_in' });
   // The check-in is the event the gate exists for, so it goes in the trail with
   // the escalations and permits rather than living only in the booking timeline.
-  void audit.append({
+  await recordTrail({
     actor: actor(req).username,
     action: 'check_in',
     subject: b.ref,
     detail: { checkinId: ci.id, verdict: result.verdict, failed: result.failed, weightKg: measured.weightKg, gate: b.gate }
   });
+  // Stored before the guard is told the truck is checked in: the supervisor's
+  // queue may be answered by another instance a moment later.
+  await store.flushed();
   res.json({ checkin: publicCheckin(ci), ...result });
 });
 
-app.post('/api/checkins/:id/permit', auth('guard'), (req, res) => {
+app.post('/api/checkins/:id/permit', auth('guard'), async (req, res) => {
   const ci = store.findCheckin(V.text(req.params.id, { max: 40 }));
   if (!ci) return res.status(404).json({ error: 'not_found', message: 'Check-in not found' });
   if (ci.verdict !== 'ok') return res.status(409).json({ error: 'mismatch_open', message: 'An open mismatch blocks the permit' });
@@ -580,12 +595,13 @@ app.post('/api/checkins/:id/permit', auth('guard'), (req, res) => {
   const permitNo = store.nextPermitNo(b.ref);
   store.updateCheckin(ci.id, { permitNo, permitAt: now.toISOString(), decision: 'auto', decidedAt: now.toISOString(), decidedBy: actor(req).username });
   store.updateBooking(b.id, { status: 'permitted' });
-  void audit.append({ actor: actor(req).username, action: 'permit_issued', subject: b.ref, detail: { permitNo, automatic: true } });
+  await recordTrail({ actor: actor(req).username, action: 'permit_issued', subject: b.ref, detail: { permitNo, automatic: true } });
+  await store.flushed();
   const fresh = store.findBooking(b.id);
   res.json({ checkin: publicCheckin(store.findCheckin(ci.id)), booking: serializeBooking(fresh), waiting: waiting(b, store.findCheckin(ci.id)) });
 });
 
-app.post('/api/checkins/:id/escalate', auth('guard'), (req, res) => {
+app.post('/api/checkins/:id/escalate', auth('guard'), async (req, res) => {
   const ci = store.findCheckin(V.text(req.params.id, { max: 40 }));
   if (!ci) return res.status(404).json({ error: 'not_found', message: 'Check-in not found' });
   if (ci.permitNo) return res.status(409).json({ error: 'already_permitted', message: 'A permit was already issued' });
@@ -595,7 +611,8 @@ app.post('/api/checkins/:id/escalate', auth('guard'), (req, res) => {
   store.updateBooking(ci.bookingId, { status: 'exception' });
   const b = store.findBooking(ci.bookingId);
   if (!b) return res.status(404).json({ error: 'not_found', message: 'Trip not found' });
-  void audit.append({ actor: actor(req).username, action: 'exception_raised', subject: b.ref, detail: { reason } });
+  await recordTrail({ actor: actor(req).username, action: 'exception_raised', subject: b.ref, detail: { reason } });
+  await store.flushed();
   res.json({ checkin: publicCheckin(ci) });
 });
 
@@ -607,7 +624,7 @@ app.get('/api/exceptions', auth('supervisor', 'manager'), (req, res) => {
   res.json({ exceptions: rows, count: rows.length });
 });
 
-app.post('/api/exceptions/:bookingId/decision', auth('supervisor'), (req, res) => {
+app.post('/api/exceptions/:bookingId/decision', auth('supervisor'), async (req, res) => {
   const b = store.findBooking(V.text(req.params.bookingId, { max: 40 }));
   if (!b) return res.status(404).json({ error: 'not_found', message: 'Booking not found' });
   if (b.status !== 'exception') return res.status(409).json({ error: 'not_pending', message: 'This trip is not waiting for a decision' });
@@ -627,14 +644,17 @@ app.post('/api/exceptions/:bookingId/decision', auth('supervisor'), (req, res) =
       decisionNote: note, decidedAt: now.toISOString(), decidedBy: actor(req).username
     });
     store.updateBooking(b.id, { status: 'permitted' });
-    void audit.append({ actor: actor(req).username, action: 'exception_approved', subject: b.ref, detail: { note, permitNo, reason: ci.reason } });
+    await recordTrail({ actor: actor(req).username, action: 'exception_approved', subject: b.ref, detail: { note, permitNo, reason: ci.reason } });
   } else {
     store.updateCheckin(ci.id, {
       decision: 'rejected', decisionNote: note, decidedAt: now.toISOString(), decidedBy: actor(req).username
     });
     store.updateBooking(b.id, { status: 'rejected' });
-    void audit.append({ actor: actor(req).username, action: 'exception_rejected', subject: b.ref, detail: { note, reason: ci.reason } });
+    await recordTrail({ actor: actor(req).username, action: 'exception_rejected', subject: b.ref, detail: { note, reason: ci.reason } });
   }
+  // The decision is stored before the supervisor's screen reports it, so the
+  // guard's next request cannot read the trip as still waiting.
+  await store.flushed();
   res.json({ booking: serializeBooking(store.findBooking(b.id)) });
 });
 
@@ -755,7 +775,7 @@ app.put('/api/profile', auth(...ANY_ROLE), (req, res) => {
   }
 
   Object.assign(u, patch);
-  void audit.append({ actor: u.username, action: 'profile_updated', subject: u.username, detail: { fields: Object.keys(patch) } });
+  void recordTrail({ actor: u.username, action: 'profile_updated', subject: u.username, detail: { fields: Object.keys(patch) } });
   res.json({ profile: publicProfile(u) });
 });
 
@@ -768,7 +788,7 @@ app.post('/api/profile/password', auth(...ANY_ROLE), (req, res) => {
   if (next.length < 8) return bad(res, 'weak_password', 'The new password must be at least 8 characters');
   if (next === current) return bad(res, 'same_password', 'Choose a different password');
   u.passwordHash = hashPassword(next);
-  void audit.append({ actor: u.username, action: 'password_changed', subject: u.username, detail: null });
+  void recordTrail({ actor: u.username, action: 'password_changed', subject: u.username, detail: null });
   res.json({ ok: true });
 });
 
@@ -782,7 +802,7 @@ app.post('/api/profile/avatar', auth(...ANY_ROLE), upload.single('file'), (req, 
   const id = 'av-' + u.username;
   fs.writeFileSync(path.join(UPLOAD_DIR, id + '.' + kind.split('/')[1]), req.file.buffer);
   u.avatar = id;
-  void audit.append({ actor: u.username, action: 'avatar_updated', subject: u.username, detail: { type: kind } });
+  void recordTrail({ actor: u.username, action: 'avatar_updated', subject: u.username, detail: { type: kind } });
   res.json({ profile: publicProfile(u) });
 });
 
@@ -997,7 +1017,7 @@ app.get('/api/queue', auth(...ALL_ROLES), (req, res) => {
 
 /* ---------------- attachments ---------------- */
 app.post('/api/bookings/:id/attachments', auth('guard', 'supervisor'), (req, res) => {
-  upload.array('files', MAX_FILES)(req, res, (err) => {
+  upload.array('files', MAX_FILES)(req, res, async (err) => {
     if (err) {
       const code = err.code === 'LIMIT_FILE_SIZE' ? 'file_too_large'
         : err.code === 'LIMIT_FILE_COUNT' ? 'too_many_files'
@@ -1051,12 +1071,13 @@ app.post('/api/bookings/:id/attachments', auth('guard', 'supervisor'), (req, res
         uploadedAt: new Date().toISOString()
       });
     });
-    void audit.append({
+    await recordTrail({
       actor: actor(req).username,
       action: 'evidence_uploaded',
       subject: booking.ref,
       detail: { count: created.length, stage, files: created.map((a) => a.filename) }
     });
+    await store.flushed();
     res.json({ attachments: created, booking: serializeBooking(store.findBooking(booking.id)) });
   });
 });
@@ -1072,7 +1093,7 @@ app.get('/api/files/:id', auth(...ALL_ROLES), (req, res) => {
   fs.createReadStream(file).pipe(res);
 });
 
-app.delete('/api/attachments/:id', auth('guard', 'supervisor'), (req, res) => {
+app.delete('/api/attachments/:id', auth('guard', 'supervisor'), async (req, res) => {
   const a = store.findAttachment(V.text(req.params.id, { max: 60, pattern: /^[0-9a-f-]{36}$/ }));
   if (!a) return res.status(404).json({ error: 'not_found', message: 'File not found' });
   const booking = store.findBooking(a.bookingId);
@@ -1082,7 +1103,8 @@ app.delete('/api/attachments/:id', auth('guard', 'supervisor'), (req, res) => {
   store.removeAttachment(a.id);
   const file = path.join(UPLOAD_DIR, a.id + ALLOWED_UPLOADS[a.mimeType]);
   if (fs.existsSync(file)) fs.unlinkSync(file);
-  void audit.append({ actor: actor(req).username, action: 'evidence_removed', subject: booking?.ref || a.bookingId, detail: { filename: a.filename } });
+  await recordTrail({ actor: actor(req).username, action: 'evidence_removed', subject: booking?.ref || a.bookingId, detail: { filename: a.filename } });
+  await store.flushed();
   res.json({ ok: true });
 });
 
@@ -1204,7 +1226,7 @@ app.get('/api/appointments', auth(...ALL_ROLES), (req, res) => {
   });
 });
 
-app.post('/api/appointments/:id/window', auth('guard', 'supervisor', 'manager'), (req, res) => {
+app.post('/api/appointments/:id/window', auth('guard', 'supervisor', 'manager'), async (req, res) => {
   const b = store.findBooking(V.text(req.params.id, { max: 40 }));
   if (!b) return res.status(404).json({ error: 'not_found', message: 'Booking not found' });
   if (!b.cargoReleased) return res.status(409).json({ error: 'cargo_not_released', message: 'Cargo release comes before a slot' });
@@ -1218,7 +1240,8 @@ app.post('/api/appointments/:id/window', auth('guard', 'supervisor', 'manager'),
     expectedArrival: from.toISOString(),
     appointmentWindow: { from: from.toISOString(), to: new Date(from.getTime() + 30 * 60000).toISOString() }
   });
-  void audit.append({ actor: actor(req).username, action: 'slot_reserved', subject: b.ref, detail: { from: from.toISOString() } });
+  await recordTrail({ actor: actor(req).username, action: 'slot_reserved', subject: b.ref, detail: { from: from.toISOString() } });
+  await store.flushed();
   res.json({ ok: true, booking: serializeBooking(store.findBooking(b.id)) });
 });
 
@@ -1228,18 +1251,6 @@ app.post('/api/appointments/:id/window', auth('guard', 'supervisor', 'manager'),
    half hour, three trucks per slot), and the booking it creates is the booking
    the guard sees at the barrier. */
 const carrierWriteLimit = limiter({ windowMs: 60_000, max: 20, name: 'carrier' });
-
-function nextBookingNumbers() {
-  let maxId = 0;
-  let maxRef = 1041;
-  for (const b of store.get().bookings) {
-    const i = Number(String(b.id).replace(/\D/g, ''));
-    if (Number.isFinite(i) && i > maxId) maxId = i;
-    const r = Number(String(b.ref).replace(/\D/g, ''));
-    if (Number.isFinite(r) && r > maxRef) maxRef = r;
-  }
-  return { id: 'bk-' + String(maxId + 1).padStart(3, '0'), ref: 'BK-' + (maxRef + 1) };
-}
 
 function carrierCompany(req: Request) {
   const me = findUser(actor(req).username);
@@ -1264,7 +1275,7 @@ app.get('/api/carrier/bookings', auth('carrier'), (req, res) => {
   res.json({ bookings: rows.map(serializeBooking), company, count: rows.length, today: slots.cairoDateKey() });
 });
 
-app.post('/api/carrier/book', auth('carrier'), carrierWriteLimit, (req, res) => {
+app.post('/api/carrier/book', auth('carrier'), carrierWriteLimit, async (req, res) => {
   const account = carrierCompany(req);
   if (!account) return res.status(403).json({ error: 'no_company', message: 'This account has no company' });
   // A carrier can name the company on the booking itself (demo: «شركة تجريبية»);
@@ -1288,12 +1299,17 @@ app.post('/api/carrier/book', auth('carrier'), carrierWriteLimit, (req, res) => 
   const slot = day?.gates.find((g) => g.gate === gate)?.slots.find((s) => s.from === fromDate.toISOString());
   if (!slot) return bad(res, 'slot_outside_grid', 'That slot is not on the gate grid', { field: 'slot' });
 
-  const { id, ref } = nextBookingNumbers();
+  // The number comes from the store's own counter, so two carriers booking on
+  // two instances at the same moment cannot land on the same reference.
+  const { id, ref } = await store.allocBookingNumbers();
   const booking = slots.buildCarrierBooking({ id, ref, slot, value, company });
   store.addBooking({ ...booking, bookedBy: actor(req).username });
-  void audit.append({ actor: actor(req).username, action: 'slot_reserved', subject: ref, detail: { gate, from: slot.from, source: 'carrier', company: company.en } });
+  await recordTrail({ actor: actor(req).username, action: 'slot_reserved', subject: ref, detail: { gate, from: slot.from, source: 'carrier', company: company.en } });
+  // Stored before the office is shown its reference: the guard's list may be
+  // answered by another instance a second later.
+  await store.flushed();
   notify.raise('booking_created', ref, booking.id);
-  res.status(201).json({ booking: serializeBooking(booking) });
+  res.status(201).json({ booking: serializeBooking(store.findBooking(booking.id) ?? booking) });
 });
 
 /* ---------------- demo reset ---------------- */
@@ -1303,10 +1319,21 @@ app.post('/api/carrier/book', auth('carrier'), carrierWriteLimit, (req, res) => 
 app.post('/api/demo/reset', auth('manager'), async (req, res) => {
   // Awaited: the reset puts the counter back on the seed, and the entry below
   // has to be numbered from that seed, not from the trail it just cleared.
-  await store.reset();
+  const { removed } = await store.reset();
+  // The files behind the cleared photos go with the records, so a reset demo
+  // cannot show a visitor the evidence from the one before it.
+  for (const a of removed) {
+    const file = path.join(UPLOAD_DIR, a.id + ALLOWED_UPLOADS[a.mimeType]);
+    try {
+      if (fs.existsSync(file)) fs.unlinkSync(file);
+    } catch (e: unknown) {
+      console.error('reset: could not delete ' + a.id, e instanceof Error ? e.message : e);
+    }
+  }
   notify.reset();
   escalations.reset();
-  await audit.append({ actor: actor(req).username, action: 'demo_reset', subject: 'demo', detail: { at: new Date().toISOString() } });
+  await recordTrail({ actor: actor(req).username, action: 'demo_reset', subject: 'demo', detail: { at: new Date().toISOString(), attachmentsRemoved: removed.length } });
+  await store.flushed();
   res.json({ ok: true, at: new Date().toISOString(), bookings: store.get().bookings.length });
 });
 
@@ -1336,7 +1363,7 @@ app.post('/api/escalations/:ref/ack', auth('supervisor', 'manager'), (req, res) 
   const note = V.text(prop(req.body, 'note') ?? '', { max: 200 }) ?? '';
   const entry = escalations.ack(ref, actor(req).username, note);
   if (!entry) return res.status(404).json({ error: 'not_found', message: 'No open escalation for this trip' });
-  void audit.append({ actor: actor(req).username, action: 'escalation_cleared', subject: ref, detail: { note, lateMin: entry.lateMin, level: entry.level } });
+  void recordTrail({ actor: actor(req).username, action: 'escalation_cleared', subject: ref, detail: { note, lateMin: entry.lateMin, level: entry.level } });
   res.json({ escalation: entry });
 });
 
@@ -1524,7 +1551,7 @@ app.post('/api/customs/:ref/doc', auth('supervisor', 'manager'), (req, res) => {
   if (!key) return bad(res, 'invalid_document', 'Unknown document key', { field: 'key' });
   const doc = receiveDoc(b.customsFile, key, actor(req).username);
   if (!doc) return res.status(409).json({ error: 'already_received', message: 'That document is already on file' });
-  void audit.append({ actor: actor(req).username, action: 'customs_document_received', subject: b.ref, detail: { document: key } });
+  void recordTrail({ actor: actor(req).username, action: 'customs_document_received', subject: b.ref, detail: { document: key } });
   res.json({ file: b.customsFile, standing: standing(b.customsFile) });
 });
 
@@ -1542,11 +1569,11 @@ app.post('/api/customs/:ref/amend', auth('supervisor', 'manager'), (req, res) =>
   }
   const entry = { at: new Date().toISOString(), by: actor(req).username, field, from: String(prop(req.body, 'from') ?? ''), to: value, reason };
   b.customsFile.amendments.unshift(entry);
-  void audit.append({ actor: actor(req).username, action: 'customs_amended', subject: b.ref, detail: { field, to: value, reason } });
+  void recordTrail({ actor: actor(req).username, action: 'customs_amended', subject: b.ref, detail: { field, to: value, reason } });
   res.json({ file: b.customsFile, standing: standing(b.customsFile) });
 });
 
-app.post('/api/customs/:ref/release', auth('supervisor', 'manager'), (req, res) => {
+app.post('/api/customs/:ref/release', auth('supervisor', 'manager'), async (req, res) => {
   const b = store.findBooking(V.text(req.params.ref, { max: 20, pattern: /^BK-\d{4,6}$/ }));
   if (!b || !b.customsFile) return res.status(404).json({ error: 'not_found', message: 'No customs file for this booking' });
   const result = releaseFile(b.customsFile, actor(req).username);
@@ -1562,7 +1589,8 @@ app.post('/api/customs/:ref/release', auth('supervisor', 'manager'), (req, res) 
     });
   }
   store.updateBooking(b.id, { cargoReleased: true });
-  void audit.append({ actor: actor(req).username, action: 'customs_released', subject: b.ref, detail: { declarationNo: b.customsFile.declarationNo } });
+  await recordTrail({ actor: actor(req).username, action: 'customs_released', subject: b.ref, detail: { declarationNo: b.customsFile.declarationNo } });
+  await store.flushed();
   res.json({ file: b.customsFile, summary: fileSummary(b), standing: standing(b.customsFile) });
 });
 

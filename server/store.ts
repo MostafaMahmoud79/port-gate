@@ -22,9 +22,16 @@ type Seed = ReturnType<typeof buildSeed>;
 
 let db: Seed & { attachments: Attachment[] };
 const kv: Kv | null = kvFromEnv();
-const K = { booking: 'pg:booking:', checkin: 'pg:checkin:', attachment: 'pg:attachment:', audit: 'pg:audit:', version: 'pg:version', auditSeq: 'pg:auditseq' };
+const K = {
+  booking: 'pg:booking:', checkin: 'pg:checkin:', attachment: 'pg:attachment:', audit: 'pg:audit:',
+  version: 'pg:version', auditSeq: 'pg:auditseq', epoch: 'pg:epoch', idSeq: 'pg:idseq', refSeq: 'pg:refseq'
+};
 let hydrated = false;
 let seenVersion: string | null = null;
+// Bumped by every reset. A record carries the epoch it was written under, and a
+// record from before the last reset is debris: a request that was already in
+// flight when the manager reset the demo cannot bring its truck back.
+let epoch = 0;
 
 const bucket = (map: Map<string, Set<string>>, key: string, value: string) => {
   const set = map.get(key) ?? new Set<string>();
@@ -66,28 +73,51 @@ load();
 
 const failed = new Set<string>();
 
-// One record, one key. Errors are loud and remembered so a broken store is not
-// a silent no-op, but a failed save never takes a request down with it.
-function bumpVersion() {
-  if (!kv) return;
-  kv.incr(K.version).catch((e: unknown) => console.error('store: version bump failed', e instanceof Error ? e.message : e));
+// Writes in flight. A request that changed something awaits `flushed()` before
+// it answers, so what the app reports is already stored: the next request may
+// land on another instance, and that instance has to see it.
+const pending = new Set<Promise<void>>();
+
+function track(work: Promise<void>): void {
+  pending.add(work);
+  void work.finally(() => pending.delete(work));
 }
 
+// One record, one key. Errors are loud and remembered so a broken store is not
+// a silent no-op, but a failed save never takes a request down with it.
+function bumpVersion(): Promise<void> {
+  if (!kv) return Promise.resolve();
+  return kv.incr(K.version)
+    .then(() => undefined)
+    .catch((e: unknown) => { console.error('store: version bump failed', e instanceof Error ? e.message : e); });
+}
+
+// The version stamp goes up only once the record is stored, so an instance that
+// sees a new stamp cannot reload and find the record missing.
 function put(key: string, value: unknown) {
   if (!kv) return;
-  bumpVersion();
-  kv.set(key, JSON.stringify(value)).catch((e: unknown) => {
-    if (!failed.has(key)) {
-      failed.add(key);
-      console.error('store: save ' + key + ' failed', e instanceof Error ? e.message : e);
-    }
-  });
+  const stamped = { ...(value as Record<string, unknown>), _e: epoch };
+  track(kv.set(key, JSON.stringify(stamped))
+    .then(() => bumpVersion())
+    .catch((e: unknown) => {
+      if (!failed.has(key)) {
+        failed.add(key);
+        console.error('store: save ' + key + ' failed', e instanceof Error ? e.message : e);
+      }
+    }));
 }
 
 function drop(key: string) {
   if (!kv) return;
-  bumpVersion();
-  kv.del(key).catch((e: unknown) => console.error('store: delete ' + key + ' failed', e instanceof Error ? e.message : e));
+  track(kv.del(key)
+    .then(() => bumpVersion())
+    .catch((e: unknown) => console.error('store: delete ' + key + ' failed', e instanceof Error ? e.message : e)));
+}
+
+/** Resolves when every write this instance started has reached the store. */
+export async function flushed(): Promise<void> {
+  // A save can enqueue its version bump while we wait, so drain until empty.
+  while (pending.size) await Promise.all([...pending].map((p) => p.catch(() => undefined)));
 }
 
 const saveBooking = (b: Booking) => put(K.booking + b.id, b);
@@ -96,9 +126,9 @@ const saveAttachment = (a: Attachment) => put(K.attachment + a.id, a);
 const auditKey = (seq: number) => K.audit + String(seq).padStart(6, '0');
 const saveAudit = async (e: AuditEntry): Promise<void> => {
   if (!kv) return;
-  bumpVersion();
   try {
     await kv.set(auditKey(e.seq), JSON.stringify(e));
+    await bumpVersion();
   } catch (err: unknown) {
     if (!failed.has(auditKey(e.seq))) {
       failed.add(auditKey(e.seq));
@@ -160,17 +190,19 @@ async function readAll(): Promise<void> {
     const [bookingKeys, checkinKeys, attachmentKeys, auditKeys] = await Promise.all([
       kv.keys(K.booking + '*'), kv.keys(K.checkin + '*'), kv.keys(K.attachment + '*'), kv.keys(K.audit + '*')
     ]);
+    epoch = Number(await kv.get(K.epoch)) || 0;
     if (!bookingKeys.length && !checkinKeys.length && !attachmentKeys.length && !auditKeys.length) {
       // Awaited, because the counter below is read back from the store: the
       // seed has to be there before anything counts it.
       await Promise.all([
-        ...db.bookings.map((b) => kv.set(K.booking + b.id, JSON.stringify(b))),
-        ...db.checkins.map((c) => kv.set(K.checkin + c.id, JSON.stringify(c))),
-        ...db.attachments.map((a) => kv.set(K.attachment + a.id, JSON.stringify(a))),
+        ...db.bookings.map((b) => kv.set(K.booking + b.id, stamped(b))),
+        ...db.checkins.map((c) => kv.set(K.checkin + c.id, stamped(c))),
+        ...db.attachments.map((a) => kv.set(K.attachment + a.id, stamped(a))),
         ...audit.entriesSnapshot().map((e) => kv.set(auditKey(e.seq), JSON.stringify(e)))
       ]);
       // The seed occupies numbers 1..n, so the counter starts above them.
       await raiseAuditCounter();
+      await raiseBookingCounters(db.bookings);
       console.log('store: empty store, seeded ' + db.bookings.length + ' bookings');
       return;
     }
@@ -178,16 +210,30 @@ async function readAll(): Promise<void> {
       const values = await Promise.all(keys.map((k) => kv.get(k).catch(() => null)));
       return values.filter((v): v is string => typeof v === 'string').map((v) => JSON.parse(v) as T);
     };
+    // Records written before the last reset are debris from the demo that was
+    // cleared: they are dropped here, not served to the next visitor.
     const [bookings, checkins, attachments, auditEntries] = await Promise.all([
-      read<Booking>(bookingKeys), read<Checkin>(checkinKeys), read<Attachment>(attachmentKeys), read<AuditEntry>(auditKeys)
+      read<Stored<Booking>>(bookingKeys), read<Stored<Checkin>>(checkinKeys),
+      read<Stored<Attachment>>(attachmentKeys), read<AuditEntry>(auditKeys)
     ]);
-    db = { ...db, bookings, checkins, attachments };
+    const fresh = <T extends { id: string }>(rows: Stored<T>[], prefix: string): T[] => rows.flatMap((row) => {
+      if (isStale(row)) { drop(prefix + row.id); return []; }
+      const { _e: _ignored, ...record } = row;
+      return [record as T];
+    });
+    db = {
+      ...db,
+      bookings: fresh(bookings, K.booking),
+      checkins: fresh(checkins, K.checkin),
+      attachments: fresh(attachments, K.attachment)
+    };
     reindex();
     if (auditEntries.length) audit.restore(auditEntries);
     else audit.reset(db.audit);
     const stamp = await kv.get(K.version);
     seenVersion = stamp;
     await raiseAuditCounter();
+    await raiseBookingCounters(db.bookings);
   } catch (e) {
     console.error('store: hydrate failed, serving the seed until the store answers', e instanceof Error ? e.message : e);
   }
@@ -213,38 +259,88 @@ export async function refreshIfStale(): Promise<void> {
   }
 }
 
-export async function reset(): Promise<Seed & { attachments: Attachment[] }> {
+// A record carries the epoch it was written under. A record from an older epoch
+// belongs to the demo that was reset, so it is dropped instead of served.
+type Stored<T> = T & { _e?: number };
+const isStale = (row: Stored<unknown>) => typeof row._e === 'number' && row._e < epoch;
+const stamped = (value: unknown) => JSON.stringify({ ...(value as Record<string, unknown>), _e: epoch });
+
+// The next booking number. Two instances used to derive it from their own copy
+// of the list, so two carriers booking at the same moment got the same number
+// and one truck's booking overwrote the other's. With a shared store the
+// numbers come from the store's own counters.
+const pad3 = (n: number) => String(n).padStart(3, '0');
+const bookingNumber = (b: Booking) => Number(String(b.id).replace(/\D/g, '')) || 0;
+const bookingRef = (b: Booking) => Number(String(b.ref).replace(/\D/g, '')) || 0;
+
+async function raiseBookingCounters(bookings: readonly Booking[]): Promise<void> {
+  if (!kv) return;
+  const highestId = bookings.reduce((max, b) => Math.max(max, bookingNumber(b)), 0);
+  const highestRef = bookings.reduce((max, b) => Math.max(max, bookingRef(b)), 0);
+  const [idSeq, refSeq] = await Promise.all([kv.get(K.idSeq), kv.get(K.refSeq)]);
+  const writes: Promise<void>[] = [];
+  if ((Number(idSeq) || 0) < highestId) writes.push(kv.set(K.idSeq, String(highestId)));
+  if ((Number(refSeq) || 0) < highestRef) writes.push(kv.set(K.refSeq, String(highestRef)));
+  await Promise.all(writes);
+}
+
+/** The next free booking id and reference, unique across every instance. */
+export async function allocBookingNumbers(): Promise<{ id: string; ref: string }> {
+  if (kv) {
+    const [idSeq, refSeq] = await Promise.all([kv.incr(K.idSeq), kv.incr(K.refSeq)]);
+    return { id: 'bk-' + pad3(idSeq), ref: 'BK-' + refSeq };
+  }
+  const highestId = db.bookings.reduce((max, b) => Math.max(max, bookingNumber(b)), 0);
+  const highestRef = db.bookings.reduce((max, b) => Math.max(max, bookingRef(b)), 1041);
+  return { id: 'bk-' + pad3(highestId + 1), ref: 'BK-' + (highestRef + 1) };
+}
+
+export async function reset(): Promise<{ seeded: Seed & { attachments: Attachment[] }; removed: Attachment[] }> {
+  // Captured before the seed replaces the store, so the caller can delete the
+  // files behind the evidence photos the cleared demo left.
+  const removed = db.attachments.slice();
   const seeded = load();
   // A check-in is only written back when its booking is still in the seed, so
   // the reset never leaves a check-in pointing at a booking that is gone.
   const keptCheckins = seeded.checkins.filter((c) => seeded.bookings.some((b) => b.id === c.bookingId));
   seeded.checkins = keptCheckins;
   db.checkins = keptCheckins;
+  // Evidence photos belong to the demo that was cleared, so the reset drops
+  // them too: the seed carries none.
+  db.attachments = [];
+  seeded.attachments = [];
   reindex();
   if (kv) {
     // Rewrite the seed and drop anything the demo created since. Awaited end to
     // end, because the caller records the reset in the trail straight after and
     // that entry must land on the seed, not on a counter still being put back.
+    epoch = (await kv.incr(K.epoch)) || epoch + 1;
     const keep = new Set(seeded.bookings.map((b) => K.booking + b.id));
     const seededAudit = audit.entriesSnapshot();
     const lastSeed = seededAudit.at(-1)?.seq ?? 0;
-    const [auditKeys, bookingKeys, checkinKeys] = await Promise.all([
-      kv.keys(K.audit + '*'), kv.keys(K.booking + '*'), kv.keys(K.checkin + '*')
+    const [auditKeys, bookingKeys, checkinKeys, attachmentKeys] = await Promise.all([
+      kv.keys(K.audit + '*'), kv.keys(K.booking + '*'), kv.keys(K.checkin + '*'), kv.keys(K.attachment + '*')
     ]);
     const keepCheckin = new Set(keptCheckins.map((c) => K.checkin + c.id));
+    const highestId = seeded.bookings.reduce((max, b) => Math.max(max, bookingNumber(b)), 0);
+    const highestRef = seeded.bookings.reduce((max, b) => Math.max(max, bookingRef(b)), 0);
     const writes: Promise<void>[] = [
-      ...seeded.bookings.map((b) => kv.set(K.booking + b.id, JSON.stringify(b))),
-      ...keptCheckins.map((c) => kv.set(K.checkin + c.id, JSON.stringify(c))),
+      ...seeded.bookings.map((b) => kv.set(K.booking + b.id, stamped(b))),
+      ...keptCheckins.map((c) => kv.set(K.checkin + c.id, stamped(c))),
       ...seededAudit.map((e) => kv.set(auditKey(e.seq), JSON.stringify(e))),
       ...bookingKeys.filter((k) => !keep.has(k)).map((k) => kv.del(k)),
       ...checkinKeys.filter((k) => !keepCheckin.has(k)).map((k) => kv.del(k)),
+      ...attachmentKeys.map((k) => kv.del(k)),
       ...auditKeys.filter((k) => (Number(k.slice(K.audit.length)) || 0) > lastSeed).map((k) => kv.del(k)),
-      kv.set(K.auditSeq, String(lastSeed))
+      kv.set(K.auditSeq, String(lastSeed)),
+      // The next booking starts above the seed again, exactly as on a first boot.
+      kv.set(K.idSeq, String(highestId)),
+      kv.set(K.refSeq, String(highestRef))
     ];
     await Promise.all(writes.map((w) => w.catch((e: unknown) => console.error('store: reset write failed', e instanceof Error ? e.message : e))));
-    bumpVersion();
+    await bumpVersion();
   }
-  return seeded;
+  return { seeded, removed };
 }
 
 export function get() {

@@ -82,6 +82,8 @@ Environment:
 | `PG_TOKEN_SECRET` | random per boot | signing secret for sessions and trip links; **required on Vercel**, otherwise every cold start signs people out |
 | `PG_PUBLIC_URL` | request host | absolute base URL for canonical links and `og:image` |
 | `PG_HTTPS` | on when `NODE_ENV=production` | forces the HSTS header when TLS ends in front of the app |
+| `PG_KV_URL` | unset (in-memory store) | base URL of an Upstash Redis database, e.g. `https://eu1-xxxx.upstash.io` |
+| `PG_KV_TOKEN` | unset (in-memory store) | token for that database; set both and every instance shares one demo |
 
 Docker:
 
@@ -107,17 +109,30 @@ meta all work in production, not just locally:
   cold start or a second instance does not log anyone out. Set `PG_TOKEN_SECRET` in the project's
   environment variables; without it the secret is generated per instance and sign-ins do not survive.
 
-**The demo store is in memory.** Bookings, decisions, permits, uploaded files and profile edits live in
-the running instance and reset when it is restarted or scaled to a new instance. The app footer says so
-too. Read the numbers, click through the flows, and expect a cold start to put the data back the way it
-was seeded.
+**Where the demo's state lives.** With `PG_KV_URL` and `PG_KV_TOKEN` set, the store is shared through
+Upstash Redis's REST API: one key per record, a version stamp the other instances poll, and booking and
+audit numbers from the store's own counters. A carrier's booking is then still there when the guard asks
+for it, even though Vercel answered the two requests from different instances. Without those two
+variables the store is this process's memory, seeded on boot: fine for a clone, wrong behind serverless.
+
+Three rules keep the shared demo honest:
+
+- **A write the app reports is already stored.** A request that changed something waits for its record
+  before it answers, and the version stamp goes up only after the record lands, so an instance that
+  reloads cannot find it missing.
+- **Numbers come from the store.** Two carriers booking on two instances at the same moment used to get
+  the same reference and one truck's booking overwrote the other's; the reference counter is shared now.
+- **A reset clears the demo it was showing.** The manager's reset puts the seed back, drops every
+  attachment and its file, and stamps a new epoch: a record from the cleared demo cannot come back, even
+  from a request that was already in flight.
 
 ## Stack
 
 - **React 18 + TypeScript + Vite** for the client, lazy routes, no UI framework.
 - **Node 22 + Express** for the API, sessions, uploads and the server render.
 - **In-memory store** with secondary indexes (`byId`, `byRef`, `byPlate`, `byStatus`, `byGate`), seeded
-  with 45 bookings, real Egyptian plates, ISO 6346 containers and Egyptian companies and drivers.
+  with 45 bookings, real Egyptian plates, ISO 6346 containers and Egyptian companies and drivers, and
+  shared through Upstash when the two `PG_KV_*` variables are set.
 - **No database in the demo** on purpose: anyone can clone and run it. See the production path for the
   Postgres model.
 
@@ -159,10 +174,12 @@ translation function that was rebuilt every render and made screens refetch on e
 ## Tests
 
 ```bash
-npm test        # node --test, 10 tests, no mocks
+npm test        # node --test, 30 tests
 ```
 
-They cover the plate comparison (Arabic-Indic digits, spacing, letter variants), the weight tolerance
+They cover the shared store against a stand-in for Upstash (the seed written once, two instances
+allocating different numbers, a flushed write already stored, a reset dropping its attachments, and a
+record from before a reset being dropped), the plate comparison (Arabic-Indic digits, spacing, letter variants), the weight tolerance
 at exactly the 5 % edge, the driver-mismatch reason, the outside-window case, waiting money after the
 grace period, scrypt hashing and salting, signed tokens rejecting a flipped signature, a wrong secret
 and an expiry, upload sniffing by magic bytes, filename sanitising, the audit chain catching an edited

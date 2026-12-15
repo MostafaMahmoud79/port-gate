@@ -846,7 +846,7 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'late.cleared': { ar: 'التصعيد اتقفل', en: 'Escalation cleared' },
   'trail.action.escalation_cleared': { ar: 'تصعيد متأخر اتقفل', en: 'Late escalation cleared' },
   'demo.title': { ar: 'بيانات الديمو', en: 'Demo data' },
-  'demo.sub': { ar: 'الديمو بيشتغل على بيانات تجريبية في الذاكرة. إعادة الضبط بترجع الحجوزات والقرارات والتصاريح زي ما كانت في أول الوردية.', en: 'The demo runs on seeded data in memory. Resetting puts the bookings, decisions, permits and customs files back the way the shift started.' },
+  'demo.sub': { ar: 'الديمو بيشتغل على بيانات تجريبية متسجلة. إعادة الضبط بترجع الحجوزات والقرارات والتصاريح والمرفقات زي ما كانت في أول الوردية.', en: 'The demo runs on seeded data. Resetting puts the bookings, decisions, permits, attachments and customs files back the way the shift started.' },
   'demo.reset': { ar: 'إعادة ضبط الديمو', en: 'Reset the demo' },
   'demo.confirmTitle': { ar: 'إعادة ضبط بيانات الديمو؟', en: 'Reset the demo data?' },
   'demo.confirmBody': { ar: 'اللي عملته في الديمو هيتشال.', en: 'Anything you did in the demo will be cleared.' },
