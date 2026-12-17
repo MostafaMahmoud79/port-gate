@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError, type ContainerSummary, type Lang, type StaffOut } from '../api';
+import { errorText } from '../errors';
 import { EmptyState, ErrorState, Skeleton, useMeta, useToast } from '../components/ui';
 import { Field, Section, Slot, Steps } from '../components/bits';
 import { fmtMoney } from '../i18n';
@@ -63,7 +64,7 @@ export default function Gate({ t, lang, tick, onOpenInvoice, onOpenContainer }: 
       setCondition('good');
       api.containers({ status: 'in_yard', pageSize: 50 }).then((r) => setRows(r.containers)).catch(() => undefined);
     } catch (err) {
-      toast.push((err as ApiError)?.message || t('common.failed'), 'error');
+      toast.push(errorText(t, err), 'error');
     } finally {
       setBusy(false);
     }

@@ -10,16 +10,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<Toast[]>([]);
   const push = useCallback((text: string, kind: Toast['kind'] = 'ok') => {
     const id = Date.now() + Math.random();
-    setItems((list) => [...list, { id, kind, text }]);
-    window.setTimeout(() => setItems((list) => list.filter((x) => x.id !== id)), 4200);
+    setItems((list) => [...list.slice(-2), { id, kind, text }]);
+    // A success is read in passing; a failure needs time to be read.
+    const life = kind === 'error' ? 9000 : kind === 'info' ? 6000 : 4200;
+    window.setTimeout(() => setItems((list) => list.filter((x) => x.id !== id)), life);
   }, []);
   const value = useMemo(() => ({ push }), [push]);
   return (
     <ToastCtx.Provider value={value}>
       {children}
-      <div className="pg-toasts" role="status" aria-live="polite">
+      <div className="pg-toasts" role="status" aria-live="polite" aria-atomic="false">
         {items.map((x) => (
-          <div key={x.id} className={'pg-toast pg-toast-' + x.kind}>
+          <div key={x.id} className={'pg-toast pg-toast-' + x.kind} role={x.kind === 'error' ? 'alert' : 'status'}>
             <span className="pg-toast-dot" aria-hidden />
             <span>{x.text}</span>
             <button type="button" className="pg-toast-x" aria-label="close" onClick={() => setItems((l) => l.filter((i) => i.id !== x.id))}>

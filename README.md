@@ -26,6 +26,8 @@ Demo accounts (password `yard2026`):
 | الساحة / Yard | block by block, row by row, tier by tier: what is standing where, and how full each block is |
 | البوابة / Gate | pick the box, name who releases it and who takes it, record its condition, issue the delivery note |
 | المراكب / Vessels | each call: agent, berth, arrival, manifest, and the services billed to the vessel (pilotage, towage, mooring, lashing) |
+| الخريطة / Map | the yard drawn in 3D (three.js) with the ships at their berths, the trucks on the lanes and the blocks as stacks; the SVG map is the fallback when WebGL is unavailable |
+| المخازن / Warehouses | every warehouse with its area, capacity, responsible person, what it holds now, and every load in and out against a document and a person |
 | الأفراد / People | all twenty positions on a yard with what each may record, plus what every person did today and how they are paid |
 | التقارير / Reports | idle boxes, overdue boxes, occupancy, output per person, exported to Excel |
 | استيراد البيان / Import manifest | upload a vessel manifest from Excel, review every row, then save |

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError, type ImportFile, type Lang, type ManifestPreview, type Vessel } from '../api';
+import { errorText } from '../errors';
 import { ErrorState, useMeta, useToast } from '../components/ui';
 import { Field, Section } from '../components/bits';
 import { fmtNum } from '../i18n';
@@ -72,7 +73,7 @@ export default function ImportManifest({ t, lang, onDone }: { t: T; lang: Lang; 
       toast.push(t('import.done', { n: result.created.length }));
       onDone(vesselId);
     } catch (err) {
-      toast.push((err as ApiError)?.message || t('common.failed'), 'error');
+      toast.push(errorText(t, err), 'error');
     } finally {
       setBusy(false);
     }

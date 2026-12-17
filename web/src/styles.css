@@ -1614,3 +1614,28 @@ html .pg-sheet-overlay .pg-sheet-item.is-on { background: color-mix(in srgb, var
 [data-theme="dark"] .pg-map3d-label { background: rgb(20 26 33 / 85%); color: #e9eef4; border-color: rgb(255 255 255 / 12%); }
 [data-theme="dark"] .pg-map3d-stage { background: #10161d; }
 @media (prefers-reduced-motion: reduce) { .pg-map3d-label { transition: none; } }
+
+/* ---------- messages: from the top, never over the tab bar ---------- */
+/* A toast lands under the header and pushes nothing: the page keeps its layout
+   and the bottom bar is never covered. */
+.pg-toasts {
+  position: fixed; inset-block-start: calc(60px + env(safe-area-inset-top, 0px)); inset-block-end: auto;
+  inset-inline: 0; margin-inline: auto; width: min(520px, calc(100vw - 24px));
+  display: flex; flex-direction: column; gap: 8px; z-index: 60;
+  pointer-events: none;
+}
+.pg-toast {
+  position: static; inset: auto;
+  pointer-events: auto; display: flex; align-items: flex-start; gap: 10px;
+  background: #0f2b46; color: #fff; border-radius: 12px; padding: 11px 14px;
+  font-size: 13px; line-height: 1.5; box-shadow: 0 10px 26px rgba(8, 25, 42, .28);
+  animation: pg-toast-drop .2s ease-out;
+}
+.pg-toast-error { background: #7c2d2d; }
+.pg-toast-info { background: #24425f; }
+.pg-toast-x { margin-inline-start: auto; background: transparent; border: 0; color: inherit; font-size: 18px; line-height: 1; cursor: pointer; padding: 0 2px; flex: none; }
+@media (max-width: 767px) {
+  .pg-toasts { inset-block-start: calc(58px + env(safe-area-inset-top, 0px)); }
+  .pg-toast { inset-inline: auto; inset-block-start: auto; inset-block-end: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .pg-toast { animation: none; } }

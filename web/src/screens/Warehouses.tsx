@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, ApiError, type Lang, type StaffOut, type WarehouseDetail, type WarehouseRow } from '../api';
+import { errorText } from '../errors';
 import { EmptyState, ErrorState, Skeleton, useAsync, useMeta, useToast } from '../components/ui';
 import Dialog from '../components/Dialog';
 import { Field, Kpi, Section } from '../components/bits';
@@ -82,7 +83,7 @@ export function Warehouses({ t, lang, tick, onOpen, canEdit }: {
               setAdding(false);
               reload();
             } catch (err) {
-              toast.push((err as ApiError)?.message || t('common.failed'), 'error');
+              toast.push(errorText(t, err), 'error');
             }
           }}
         />
@@ -201,7 +202,7 @@ export function WarehouseFile({ t, lang, id, tick, onBack, canWrite }: {
                 setMoving(null);
                 reload();
               } catch (err) {
-                toast.push((err as ApiError)?.message || t('common.failed'), 'error');
+                toast.push(errorText(t, err), 'error');
               }
             }}
           />

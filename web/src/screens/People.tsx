@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { api, ApiError, type Lang, type PayBasis, type PositionOut, type StaffOut } from '../api';
+import { errorText } from '../errors';
 import { ErrorState, Skeleton, useAsync, useMeta, useToast } from '../components/ui';
 import Dialog from '../components/Dialog';
 import { Field, Section } from '../components/bits';
@@ -116,7 +117,7 @@ export default function People({ t, lang, tick, canEdit }: {
               setAdding(false);
               reload();
             } catch (err) {
-              toast.push((err as ApiError)?.message || t('common.failed'), 'error');
+              toast.push(errorText(t, err), 'error');
             }
           }}
         />

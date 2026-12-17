@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, ApiError, type ContainerSummary, type Lang, type ServiceKind, type StaffOut, type Vessel, type VesselStatus } from '../api';
+import { errorText } from '../errors';
 import { ErrorState, Skeleton, useAsync, useMeta, useToast } from '../components/ui';
 import Dialog from '../components/Dialog';
 import { Field, Money, Section, Slot, StatusChip } from '../components/bits';
@@ -31,7 +32,7 @@ export default function VesselDetail({ t, lang, id, tick, onBack, onOpenContaine
       toast.push(t('common.saved'));
       reload();
     } catch (err) {
-      toast.push((err as ApiError)?.message || t('common.failed'), 'error');
+      toast.push(errorText(t, err), 'error');
     }
   };
 
@@ -181,7 +182,7 @@ export default function VesselDetail({ t, lang, id, tick, onBack, onOpenContaine
               setAdding(false);
               reload();
             } catch (err) {
-              toast.push((err as ApiError)?.message || t('common.failed'), 'error');
+              toast.push(errorText(t, err), 'error');
             }
           }}
         />

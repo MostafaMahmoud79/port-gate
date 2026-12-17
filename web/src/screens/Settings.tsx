@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError, type Lang, type Profile, type Tariff, type User } from '../api';
+import { errorText } from '../errors';
 import { ErrorState, Skeleton, useAsync, useMeta, useToast } from '../components/ui';
 import { Field, Section } from '../components/bits';
 import type { Theme } from '../theme';
@@ -84,7 +85,7 @@ export default function Settings({ t, lang, setLang, theme, onToggleTheme, tick,
                 toast.push(t('settings.resetDone'));
                 tariff.reload();
               } catch (err) {
-                toast.push((err as ApiError)?.message || t('common.failed'), 'error');
+                toast.push(errorText(t, err), 'error');
               }
             }}
           >
@@ -132,7 +133,7 @@ function TariffForm({ t, lang, tariff, canEdit, onSaved }: {
       toast.push(t('tariff.saved'));
       onSaved();
     } catch (err) {
-      toast.push((err as ApiError)?.message || t('common.failed'), 'error');
+      toast.push(errorText(t, err), 'error');
     } finally {
       setBusy(false);
     }
@@ -193,7 +194,7 @@ function ProfileForm({ t, lang, profile, onSaved }: { t: T; lang: Lang; profile:
           const res = await api.saveProfile({ nameAr, nameEn, phone, lang, notify });
           onSaved(res.profile);
         } catch (err) {
-          toast.push((err as ApiError)?.message || t('common.failed'), 'error');
+          toast.push(errorText(t, err), 'error');
         }
       }}
     >
@@ -229,7 +230,7 @@ function PasswordForm({ t, onDone }: { t: T; onDone: () => void }) {
           setNext('');
           onDone();
         } catch (err) {
-          toast.push((err as ApiError)?.message || t('common.failed'), 'error');
+          toast.push(errorText(t, err), 'error');
         }
       }}
     >

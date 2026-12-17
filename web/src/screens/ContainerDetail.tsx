@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError, type ContainerDetail as Detail, type Lang, type StaffOut } from '../api';
+import { errorText } from '../errors';
 import { ErrorState, Skeleton, useAsync, useMeta, useToast } from '../components/ui';
 import Dialog from '../components/Dialog';
 import { Field, Section, Slot, StatusChip } from '../components/bits';
@@ -248,7 +249,7 @@ export default function ContainerDetail({ t, lang, id, tick, bump, onBack, onOpe
               reload();
               bump();
             } catch (err) {
-              toast.push((err as ApiError)?.message || t('common.failed'), 'error');
+              toast.push(errorText(t, err), 'error');
             } finally {
               setBusy(false);
             }
@@ -279,7 +280,7 @@ export default function ContainerDetail({ t, lang, id, tick, bump, onBack, onOpe
               reload();
               bump();
             } catch (err) {
-              toast.push((err as ApiError)?.message || t('common.failed'), 'error');
+              toast.push(errorText(t, err), 'error');
             } finally {
               setBusy(false);
             }
