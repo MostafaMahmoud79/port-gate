@@ -49,6 +49,7 @@ const ROW_Z = 4.4;
 
 export default function YardMap3D({ t, lang, data, onOpenContainer, onOpenVessel, onOpenBlock, onFps }: Props) {
   const host = useRef<HTMLDivElement | null>(null);
+  const [live, setLive] = useState('');
   const labels = useRef<HTMLDivElement | null>(null);
   const [error, setError] = useState(false);
 
@@ -201,39 +202,141 @@ export default function YardMap3D({ t, lang, data, onOpenContainer, onOpenVessel
         scene.add(group);
       });
 
-      /* ---------- cranes over the working berths ---------- */
-      const craneMat = new THREE.MeshStandardMaterial({ color: '#e0b64a', roughness: 0.6 });
+      /* ---------- a ship on its way in, moving as the seconds pass ---------- */
+      // The demo cannot wait a day for a real approach, so the track is walked in
+      // about a minute while the numbers shown are the ones the record holds.
+      // The badge says simulated, so nobody reads it as AIS.
+      const inboundList = (data.inbound ?? []).filter((v) => v.distanceNm > 0);
+      const inboundShips = inboundList.map((v, i) => {
+        const berthIndex = ['B1', 'B2', 'B3'].indexOf(v.berth);
+        const tx = BERTH_X[berthIndex >= 0 ? berthIndex : i % BERTH_X.length] ?? 0;
+        const group = new THREE.Group();
+        const hull = new THREE.Mesh(new THREE.BoxGeometry(86, 10, 18), shipMat);
+        hull.position.y = 4;
+        hull.castShadow = true;
+        group.add(hull);
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(82, 1.2, 17), deckMat);
+        deck.position.y = 9;
+        group.add(deck);
+        const house = new THREE.Mesh(new THREE.BoxGeometry(10, 14, 14), deckMat);
+        house.position.set(-34, 16, 0);
+        house.castShadow = true;
+        group.add(house);
+        const boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(7, 2.8, 2.8), boxMats[1] ?? shipMat, 30);
+        const bm = new THREE.Matrix4();
+        for (let k = 0; k < 30; k += 1) {
+          bm.makeTranslation(-24 + (k % 10) * 7.4, 11, -5 + Math.floor(k / 10) * 5);
+          boxes.setMatrixAt(k, bm);
+        }
+        boxes.instanceMatrix.needsUpdate = true;
+        boxes.castShadow = true;
+        group.add(boxes);
+        // the wake: a flat pale triangle trailing the hull
+        const wake = new THREE.Mesh(
+          new THREE.PlaneGeometry(60, 22),
+          new THREE.MeshBasicMaterial({ color: '#dff1fb', transparent: true, opacity: 0.32, depthWrite: false })
+        );
+        wake.rotation.x = -Math.PI / 2;
+        wake.position.set(-70, 0.4, 0);
+        group.add(wake);
+        group.userData = { kind: 'vessel', id: v.id };
+        scene.add(group);
+        const from = new THREE.Vector3(Math.max(-200, tx - 200), 0, -78);
+        const to = new THREE.Vector3(tx, 0, -17);
+        group.position.copy(from);
+        return { v, group, wake, from, to, t: 0, done: false, label: null as HTMLDivElement | null };
+      });
+
+      // the badge that makes the movement read as real, published to React
+      const badge = { text: '' };
+      const publish = (text: string) => { badge.text = text; setLive(text); };
+
+      /* ---------- ship-to-shore cranes on rails ---------- */
+      // The big ones: legs that straddle the ship, a boom that reaches out over
+      // the deck, a trolley that runs the boom, a spreader that lowers, grabs a
+      // box and lifts it. One of them works a loop so the quay looks alive.
+      const craneMat = new THREE.MeshStandardMaterial({ color: '#e0b64a', roughness: 0.6, metalness: 0.15 });
       const trolleyMat = new THREE.MeshStandardMaterial({ color: '#d8dde2', roughness: 0.5, metalness: 0.3 });
-      const trolleys: { mesh: ThreeNS.Mesh; x: number; phase: number }[] = [];
+      const railMat = new THREE.MeshStandardMaterial({ color: '#8b98a6', roughness: 0.9, metalness: 0.4 });
+      const RAIL_Z = [-30, 14];
+      RAIL_Z.forEach((rz) => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(330, 0.6, 1.2), railMat);
+        rail.position.set(0, 0.6, rz);
+        rail.receiveShadow = true;
+        scene.add(rail);
+      });
+
+      const working: { trolley: ThreeNS.Mesh; spreader: ThreeNS.Mesh; box: ThreeNS.Mesh; cable: ThreeNS.Mesh; base: ThreeNS.Vector3; phase: number }[] = [];
       data.berths.forEach((slot, i) => {
         if (!slot.vessel) return;
         const x = BERTH_X[i] ?? 0;
-        const legGeo = new THREE.BoxGeometry(1.8, 34, 1.8);
-        for (const dx of [-11, 11]) {
-          for (const dz of [-4, 7]) {
+        const crane = new THREE.Group();
+        crane.position.set(x, 0, 0);
+        const legGeo = new THREE.BoxGeometry(2.2, 34, 2.2);
+        for (const dx of [-13, 13]) {
+          for (const rz of RAIL_Z) {
             const leg = new THREE.Mesh(legGeo, craneMat);
-            leg.position.set(x + dx, 19, 9 + dz);
+            leg.position.set(dx, 17.6, rz);
             leg.castShadow = true;
-            scene.add(leg);
+            crane.add(leg);
+            const bogie = new THREE.Mesh(new THREE.BoxGeometry(4, 1.4, 3.4), railMat);
+            bogie.position.set(dx, 1.4, rz);
+            crane.add(bogie);
           }
         }
-        const beam = new THREE.Mesh(new THREE.BoxGeometry(26, 2, 2), craneMat);
-        beam.position.set(x, 37, 9);
-        beam.castShadow = true;
-        scene.add(beam);
-        const boom = new THREE.Mesh(new THREE.BoxGeometry(2, 1.6, 46), craneMat);
-        boom.position.set(x, 38, -8);
+        // the portal beams over each rail line, and the ones across the ship
+        for (const rz of RAIL_Z) {
+          const beam = new THREE.Mesh(new THREE.BoxGeometry(30, 2.2, 2.2), craneMat);
+          beam.position.set(0, 34.4, rz);
+          beam.castShadow = true;
+          crane.add(beam);
+        }
+        for (const dx of [-13, 13]) {
+          const tie = new THREE.Mesh(new THREE.BoxGeometry(2, 2, RAIL_Z[1]! - RAIL_Z[0]!), craneMat);
+          tie.position.set(dx, 34.4, (RAIL_Z[0]! + RAIL_Z[1]!) / 2);
+          tie.castShadow = true;
+          crane.add(tie);
+        }
+        // the boom: out over the water past the ship, and a short backreach
+        const boom = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2, 92), craneMat);
+        boom.position.set(0, 35.4, -20);
         boom.castShadow = true;
-        scene.add(boom);
-        // the trolley runs the boom; the spreader hangs under it
-        const trolley = new THREE.Mesh(new THREE.BoxGeometry(3, 2, 4), trolleyMat);
-        trolley.position.set(x, 35.4, 9);
+        crane.add(boom);
+        const backreach = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2, 18), craneMat);
+        backreach.position.set(0, 35.4, 22);
+        crane.add(backreach);
+        // the A-frame and its tie bars, so the boom reads as hung rather than floating
+        for (const dx of [-6, 6]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(1.6, 12, 1.6), craneMat);
+          post.position.set(dx, 41, 10);
+          crane.add(post);
+        }
+        const apex = new THREE.Mesh(new THREE.BoxGeometry(13, 1.6, 1.6), craneMat);
+        apex.position.set(0, 47, 10);
+        crane.add(apex);
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 58), trolleyMat);
+        bar.position.set(0, 44, -14);
+        bar.rotation.x = -0.22;
+        crane.add(bar);
+
+        // trolley, cable, spreader, and the box it is carrying
+        const trolley = new THREE.Mesh(new THREE.BoxGeometry(4, 2.4, 5), trolleyMat);
+        trolley.position.set(0, 33.4, -40);
         trolley.castShadow = true;
-        scene.add(trolley);
-        const spreader = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.5, 2.6), trolleyMat);
-        spreader.position.set(x, 30, 9);
-        scene.add(spreader);
-        trolleys.push({ mesh: trolley, x, phase: i * 0.7 });
+        crane.add(trolley);
+        const cable = new THREE.Mesh(new THREE.BoxGeometry(0.35, 18, 0.35), trolleyMat);
+        cable.position.set(0, 23, -40);
+        crane.add(cable);
+        const spreader = new THREE.Mesh(new THREE.BoxGeometry(7, 0.9, 3), trolleyMat);
+        spreader.position.set(0, 14, -40);
+        spreader.castShadow = true;
+        crane.add(spreader);
+        const box = new THREE.Mesh(new THREE.BoxGeometry(6.6, 2.7, 2.7), boxMats[0] ?? shipMat);
+        box.position.set(0, 12, -40);
+        box.castShadow = true;
+        crane.add(box);
+        scene.add(crane);
+        working.push({ trolley, spreader, box, cable, base: new THREE.Vector3(x, 0, 0), phase: i * 0.35 });
       });
 
       /* ---------- gantries over the blocks: the yard's own cranes ---------- */
@@ -487,9 +590,66 @@ export default function YardMap3D({ t, lang, data, onOpenContainer, onOpenVessel
           trucks.instanceMatrix.needsUpdate = true;
           cabs.instanceMatrix.needsUpdate = true;
 
-          // the trolley travels the boom between the ship and the quay
-          trolleys.forEach((tr) => {
-            tr.mesh.position.z = 9 + Math.sin(t2 * 0.5 + tr.phase) * 18;
+          // the inbound ship walks its track, turns, and berths
+          inboundShips.forEach((ship) => {
+            if (ship.done) return;
+            ship.t = Math.min(1, ship.t + 1 / (60 * 75));
+            const e = ship.t < 0.5 ? 2 * ship.t * ship.t : 1 - Math.pow(-2 * ship.t + 2, 2) / 2;
+            ship.group.position.lerpVectors(ship.from, ship.to, e);
+            // it swings round to face the quay as it comes alongside
+            const turn = Math.min(1, Math.max(0, (e - 0.55) / 0.45));
+            const bearing = (ship.v.headingDeg || 315) * Math.PI / 180;
+            const finalBearing = Math.PI / 2;
+            ship.group.rotation.y = bearing * (1 - turn) + finalBearing * turn;
+            ship.wake.material.opacity = 0.34 * (1 - turn * 0.75);
+            ship.wake.scale.setScalar(1 - turn * 0.45);
+            if (ship.t >= 1) ship.done = true;
+          });
+          if (inboundShips.length) {
+            const ship = inboundShips[0]!;
+            const left = ship.v.distanceNm * (1 - ship.t);
+            const hours = ship.v.speedKn > 0 ? left / ship.v.speedKn : 0;
+            publish(ship.done
+              ? ship.v.name + ' · ' + (lang === 'ar' ? 'رست على الرصيف ' : 'berthed at ') + ship.v.berth
+              : ship.v.name + ' · ' + Math.round(ship.v.speedKn) + ' kn · ' + Math.round(ship.v.headingDeg) + '° · '
+                + Math.round(left) + ' nm · ' + (hours >= 1 ? Math.round(hours) + 'h' : Math.round(hours * 60) + 'm')
+                + ' · ' + (lang === 'ar' ? 'محاكاة' : 'simulated'));
+          }
+
+          // one crane works a box from the deck to the quay and back for another
+          working.forEach((c) => {
+            const p = (t2 * 0.055 + c.phase) % 1;
+            const shipZ = -40;
+            const quayZ = 4;
+            const up = 33.4;
+            const downShip = 15.5;
+            const downQuay = 12;
+            let z = shipZ;
+            let y = up;
+            let carrying = 1;
+            if (p < 0.18) { // lower onto the deck
+              z = shipZ; y = up - (up - downShip) * (p / 0.18);
+            } else if (p < 0.3) { // lift it clear
+              z = shipZ; y = downShip + (up - downShip) * ((p - 0.18) / 0.12);
+            } else if (p < 0.62) { // travel the boom
+              const k = (p - 0.3) / 0.32;
+              z = shipZ + (quayZ - shipZ) * k; y = up;
+            } else if (p < 0.74) { // set it down on the quay
+              z = quayZ; y = up - (up - downQuay) * ((p - 0.62) / 0.12);
+            } else if (p < 0.8) { // release: the box stays, the spreader rises empty
+              z = quayZ; y = downQuay + (up - downQuay) * ((p - 0.74) / 0.06); carrying = 0;
+            } else { // back out over the water, empty
+              const k = (p - 0.8) / 0.2;
+              z = quayZ + (shipZ - quayZ) * k; y = up; carrying = 0;
+            }
+            c.trolley.position.z = z;
+            c.trolley.position.y = y + 2;
+            c.spreader.position.set(0, y, z);
+            c.box.position.set(0, y - 1.6, z);
+            c.box.visible = carrying === 1;
+            const cableTop = y + 2;
+            c.cable.position.set(0, (cableTop + y) / 2, z);
+            c.cable.scale.y = Math.max(0.05, (cableTop - y) / 18);
           });
 
           // people walking their stretch of quay or lane
@@ -575,6 +735,7 @@ export default function YardMap3D({ t, lang, data, onOpenContainer, onOpenVessel
     <div className="pg-map3d">
       <div className="pg-map3d-stage" ref={host} aria-label={t('map.scene3d')} role="img">
         <div className="pg-map3d-labels" ref={labels} aria-hidden="true" />
+        {live ? <div className="pg-map3d-badge" aria-live="polite">{live}</div> : null}
       </div>
       {error && <p className="pg-hint">{t('map.webglOff')}</p>}
     </div>

@@ -54,7 +54,10 @@ export function Warehouses({ t, lang, tick, onOpen, canEdit }: {
                 <div className="pg-tile-name">{w.name[lang]}</div>
                 <div className="pg-tile-meta">{w.zone[lang]}</div>
                 <div className="pg-tile-meta">
-                  {fmtNum(w.areaM2)} m² · {fmtNum(w.capacityM3)} m³ · {w.items} {t('wh.goods')}
+                  {fmtNum(w.areaM2)} m² · {fmtNum(w.capacityM3)} m³
+                </div>
+                <div className="pg-tile-meta">
+                  {t('wh.goods')}: {fmtNum(w.items)}
                 </div>
                 <div className="pg-occ-row" style={{ marginBlockStart: 6 }}>
                   <span className="pg-occ-name">{w.percent}%</span>

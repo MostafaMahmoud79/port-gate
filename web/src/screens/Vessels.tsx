@@ -4,7 +4,7 @@ import { errorText } from '../errors';
 import { EmptyState, ErrorState, Skeleton, useAsync, useMeta, useToast } from '../components/ui';
 import Dialog from '../components/Dialog';
 import { Field, Section } from '../components/bits';
-import { fmtDate, fmtMoney } from '../i18n';
+import { fmtDate, fmtMoney, fmtNum } from '../i18n';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 
@@ -45,7 +45,7 @@ export default function Vessels({ t, lang, tick, onOpen, canWrite }: {
               <span className={'pg-chip pg-chip-' + (v.status === 'working' || v.status === 'alongside' ? 'permitted' : v.status === 'completed' ? 'checked' : 'pending')}>
                 {t('vessel.' + v.status)}
               </span>
-              <span className="pg-num">{v.containers} {t('nav.containers')}</span>
+              <span className="pg-num">{fmtNum(v.containers)} {t('nav.containers')}</span>
               <span className="pg-num pg-strong">{fmtMoney(v.invoice.total, v.invoice.currency)}</span>
             </div>
           </button>

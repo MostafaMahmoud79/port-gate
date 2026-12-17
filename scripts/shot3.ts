@@ -17,7 +17,7 @@ await page.evaluate(async () => {
   await fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'include',
     body: JSON.stringify({ email: 'manager@yard.demo', password: 'yard2026' }) });
 });
-const shots: [string, string][] = [['dashboard', '/'], ['containers', '/containers'], ['map3d', '/map'], ['reports', '/reports'], ['gate', '/gate']];
+const shots: [string, string][] = [['dashboard', '/'], ['mapdrawn', '/map'], ['vessels', '/vessels'], ['vessel', '/vessels/VS-006'], ['reports', '/reports']];
 for (const [name, path] of shots) {
   await page.goto(base + path, { waitUntil: 'networkidle2', timeout: 45000 });
   await wait(1600);

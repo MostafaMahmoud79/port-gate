@@ -29,6 +29,7 @@ export type ContainerSummary = {
   id: string;
   number: string;
   size: 20 | 40;
+  trade: 'import' | 'export' | 'transshipment';
   isoType: string;
   line: Bi;
   customer: Bi;
@@ -155,8 +156,36 @@ export type Vessel = {
   ata: string | null;
   atd: string | null;
   status: VesselStatus;
+  imo: string;
+  mmsi: string;
+  callSign: string;
+  flag: Bi;
+  type: Bi;
+  gt: number;
+  dwt: number;
+  owner: Bi;
+  operator: Bi;
+  origin: Bi;
+  lastPort: Bi;
+  nextPort: Bi;
+  draftM: number;
+  headingDeg: number;
+  distanceNm: number;
+  speedKn: number;
+  simulated: boolean;
   containers: number;
   inYard: number;
+  breakdown: {
+    bySize: { size: number; count: number }[];
+    byTrade: { trade: 'import' | 'export' | 'transshipment'; count: number }[];
+    byStatus: { status: ContainerStatus; count: number }[];
+    dg: number;
+    reefer: number;
+    damaged: number;
+    movesPlanned: number;
+    movesDone: number;
+  };
+  boxList: { id: string; number: string; size: number; trade: string; status: ContainerStatus; position: YardPosition | null; dg: boolean; condition: string }[];
   services: VesselServiceOut[];
   invoice: Invoice;
   generatedAt: string;
@@ -225,6 +254,11 @@ export type WarehouseMove = {
 export type WarehouseDetail = { warehouse: WarehouseRow; contents: WarehouseItem[]; moves: WarehouseMove[] };
 
 export type MapVessel = { id: string; name: string; voyage: string; status: VesselStatus; agent: Bi };
+export type MapInbound = {
+  id: string; name: string; voyage: string; status: VesselStatus;
+  headingDeg: number; distanceNm: number; speedKn: number; eta: string;
+  origin: Bi; lastPort: Bi; flag: Bi; imo: string; simulated: boolean; berth: string;
+};
 export type MapBlock = {
   block: string;
   slots: number;
@@ -235,6 +269,7 @@ export type MapBlock = {
 export type MapTruck = { id: string; lane: number; progress: number; kind: MoveKind; at: string; containerId: string; number: string; staffName: Bi };
 export type YardMap = {
   berths: { berth: string; vessel: MapVessel | null }[];
+  inbound: MapInbound[];
   blocks: MapBlock[];
   lanes: MapTruck[];
   quay: { cranes: number };

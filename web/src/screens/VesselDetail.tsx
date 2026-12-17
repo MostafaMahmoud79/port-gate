@@ -3,11 +3,17 @@ import { api, ApiError, type ContainerSummary, type Lang, type ServiceKind, type
 import { errorText } from '../errors';
 import { ErrorState, Skeleton, useAsync, useMeta, useToast } from '../components/ui';
 import Dialog from '../components/Dialog';
-import { Field, Money, Section, Slot, StatusChip } from '../components/bits';
+import { Field, Kpi, Money, Section, Slot, StatusChip } from '../components/bits';
 import { Files } from '../components/Files';
 import { fmtDate, fmtDateTime, fmtMoney, fmtNum } from '../i18n';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
+
+const BEARINGS: { ar: string; en: string }[] = [
+  { ar: 'شمال', en: 'N' }, { ar: 'شمال شرق', en: 'NE' }, { ar: 'شرق', en: 'E' }, { ar: 'جنوب شرق', en: 'SE' },
+  { ar: 'جنوب', en: 'S' }, { ar: 'جنوب غرب', en: 'SW' }, { ar: 'غرب', en: 'W' }, { ar: 'شمال غرب', en: 'NW' }
+];
+const bearingName = (deg: number, lang: Lang) => (BEARINGS[Math.round(((deg % 360) + 360) % 360 / 45) % 8] ?? BEARINGS[0])![lang];
 
 const KINDS: ServiceKind[] = ['pilotage', 'towage', 'mooring', 'lashing', 'other'];
 const NEXT_STATUS: VesselStatus[] = ['alongside', 'working', 'completed'];
@@ -43,10 +49,91 @@ export default function VesselDetail({ t, lang, id, tick, onBack, onOpenContaine
         <div>
           <button type="button" className="pg-link-btn" onClick={onBack}>← {t('common.back')}</button>
           <h1 className="pg-page-title pg-mono">{v.name}</h1>
-          <p className="pg-page-sub">{v.voyage} · {v.agent[lang]} · {v.callNo}</p>
+          <p className="pg-page-sub">{v.voyage} · {v.flag[lang]} · {v.agent[lang]} · {v.callNo}</p>
         </div>
-        <span className="pg-chip pg-chip-permitted">{t('vessel.' + v.status)}</span>
+        <div className="pg-head-chips">
+          <span className="pg-chip pg-chip-permitted">{t('vessel.' + v.status)}</span>
+          {v.simulated && v.status === 'expected' ? <span className="pg-chip pg-chip-warn">{t('map.simulated')}</span> : null}
+        </div>
       </div>
+
+      <Section title={t('vessel.identity')} sub={t('vessel.identitySub')}>
+        <dl className="pg-facts">
+          <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.imo')}</dt><dd className="pg-fact-value pg-mono">{v.imo || '—'}</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.mmsi')}</dt><dd className="pg-fact-value pg-mono">{v.mmsi || '—'}</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.callSign')}</dt><dd className="pg-fact-value pg-mono">{v.callSign || '—'}</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.flag')}</dt><dd className="pg-fact-value">{v.flag[lang]}</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.type')}</dt><dd className="pg-fact-value">{v.type[lang]}</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.gt')}</dt><dd className="pg-fact-value pg-num">{fmtNum(v.gt)}</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.dwt')}</dt><dd className="pg-fact-value pg-num">{fmtNum(v.dwt)}</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.draft')}</dt><dd className="pg-fact-value pg-num">{v.draftM} m</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.owner')}</dt><dd className="pg-fact-value">{v.owner[lang]}</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.operator')}</dt><dd className="pg-fact-value">{v.operator[lang]}</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.agent')}</dt><dd className="pg-fact-value">{v.agent[lang]}</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.voyage')}</dt><dd className="pg-fact-value pg-mono">{v.voyage}</dd></div>
+        </dl>
+      </Section>
+
+      <Section title={t('vessel.origin')} sub={t('vessel.nextPort')}>
+        <dl className="pg-facts">
+          <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.origin')}</dt><dd className="pg-fact-value">{v.origin[lang]}</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.lastPort')}</dt><dd className="pg-fact-value">{v.lastPort[lang]}</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.nextPort')}</dt><dd className="pg-fact-value">{v.nextPort[lang]}</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.berth')}</dt><dd className="pg-fact-value pg-mono">{v.berth || '—'}</dd></div>
+        </dl>
+      </Section>
+
+      <Section title={t('vessel.position')} sub={t('vessel.positionSub')}>
+        <div className="pg-vessel-track">
+          <div className="pg-vessel-compass" aria-hidden>
+            <span style={{ transform: 'rotate(' + v.headingDeg + 'deg)' }}>▲</span>
+          </div>
+          <dl className="pg-facts pg-facts-2">
+            <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.heading')}</dt><dd className="pg-fact-value pg-num">{v.headingDeg}° · {bearingName(v.headingDeg, lang)}</dd></div>
+            <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.distance')}</dt><dd className="pg-fact-value pg-num">{v.distanceNm > 0 ? fmtNum(v.distanceNm) + ' ' + t('map.nm') : t('map.arriving')}</dd></div>
+            <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.speed')}</dt><dd className="pg-fact-value pg-num">{v.speedKn} kn</dd></div>
+            <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.eta')}</dt><dd className="pg-fact-value">{fmtDateTime(v.eta, lang)}</dd></div>
+          </dl>
+        </div>
+        {v.status === 'expected' && v.simulated ? <p className="pg-hint">{t('map.inboundNote')}</p> : null}
+      </Section>
+
+      <Section title={t('vessel.cargo')} sub={t('vessel.cargoSub')}>
+        <div className="pg-kpis pg-kpis-3">
+          {v.breakdown.bySize.map((x) => (
+            <Kpi key={x.size} label={x.size + ' ft'} value={x.count} />
+          ))}
+          {v.breakdown.byTrade.map((x) => (
+            <Kpi key={x.trade} label={t('trade.' + x.trade)} value={x.count} />
+          ))}
+        </div>
+        <div className="pg-kpis pg-kpis-3">
+          <Kpi label={t('vessel.dg')} value={v.breakdown.dg} tone={v.breakdown.dg > 0 ? 'warn' : undefined} />
+          <Kpi label={t('vessel.reefer')} value={v.breakdown.reefer} />
+          <Kpi label={t('vessel.damaged')} value={v.breakdown.damaged} tone={v.breakdown.damaged > 0 ? 'warn' : undefined} />
+          <Kpi label={t('vessel.movesPlanned')} value={v.breakdown.movesPlanned} />
+          <Kpi label={t('vessel.movesDone')} value={v.breakdown.movesDone} />
+          <Kpi label={t('vessels.inYard')} value={v.inYard} />
+        </div>
+      </Section>
+
+      <Section title={t('vessel.boxes')} sub={t('vessel.boxesSub')}>
+        {v.boxList.length === 0 ? <p className="pg-hint">{t('common.empty')}</p> : (
+          <ul className="pg-rows">
+            {v.boxList.map((c) => (
+              <li key={c.id}>
+                <button type="button" className="pg-row-btn" onClick={() => onOpenContainer(c.id)}>
+                  <span className="pg-mono pg-strong">{c.number}</span>
+                  <span className="pg-muted">{c.size}ft · {t('trade.' + c.trade)}</span>
+                  <Slot position={c.position} t={t} />
+                  {c.dg ? <span className="pg-chip pg-chip-dg">{t('vessel.dg')}</span> : null}
+                  <StatusChip status={c.status} t={t} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
 
       <Section title={t('vessels.title')} sub={t('vessels.eta') + ' ' + fmtDate(v.eta, lang)}>
         <dl className="pg-facts">

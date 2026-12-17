@@ -79,11 +79,14 @@ export type Photo = { id: string; filename: string; mimeType: string; size: numb
 
 export type YardPosition = { block: string; row: number; tier: number };
 
+export type Trade = 'import' | 'export' | 'transshipment';
+
 export type Container = {
   id: string;
   number: string;
   isoType: string;
   size: 20 | 40;
+  trade?: Trade;
   line: Bi;
   blNo: string;
   acid: string | null;
@@ -141,6 +144,25 @@ export type Vessel = {
   atd: string | null;
   status: VesselStatus;
   updatedAt: string;
+  /* the file a port keeps on a ship */
+  imo: string;
+  mmsi: string;
+  callSign: string;
+  flag: Bi;
+  type: Bi;
+  gt: number;
+  dwt: number;
+  owner: Bi;
+  operator: Bi;
+  origin: Bi;
+  lastPort: Bi;
+  nextPort: Bi;
+  draftM: number;
+  /* where it is on its way in; simulated, and said so on screen */
+  headingDeg: number;
+  distanceNm: number;
+  speedKn: number;
+  simulated: boolean;
 };
 
 export type VesselService = {
@@ -432,6 +454,28 @@ const VESSEL_SEED: Array<{ name: string; voyage: string; berth: string; daysAgo:
   { name: 'HAPAG BERLIN', voyage: 'HB455A', berth: '', daysAgo: -1, status: 'expected' }
 ];
 
+// One row per ship in VESSEL_SEED, in the same order: the file a port keeps,
+// and where the ship is on its way in. The distance follows the ETA at the
+// seeded speed, so the number on the map and the time left agree.
+const VESSEL_FACTS: Array<{
+  imo: string; mmsi: string; callSign: string; flag: Bi; type: Bi; gt: number; dwt: number;
+  owner: Bi; operator: Bi; origin: Bi; lastPort: Bi; nextPort: Bi; draftM: number;
+  headingDeg: number; speedKn: number;
+}> = [
+  { imo: '9776432', mmsi: '636092815', callSign: '5LBN7', flag: { ar: 'ليبريا', en: 'Liberia' }, type: { ar: 'سفينة حاويات', en: 'Container ship' }, gt: 149210, dwt: 158000,
+    owner: { ar: 'إم إس سي', en: 'MSC' }, operator: { ar: 'إم إس سي', en: 'MSC' }, origin: { ar: 'بيريه', en: 'Piraeus' }, lastPort: { ar: 'بيريه', en: 'Piraeus' }, nextPort: { ar: 'الإسكندرية', en: 'Alexandria' }, draftM: 14.2, headingDeg: 318, speedKn: 11.5 },
+  { imo: '9619907', mmsi: '219018452', callSign: 'OYJB2', flag: { ar: 'الدنمارك', en: 'Denmark' }, type: { ar: 'سفينة حاويات', en: 'Container ship' }, gt: 89450, dwt: 95000,
+    owner: { ar: 'ميرسك', en: 'Maersk' }, operator: { ar: 'ميرسك لاين', en: 'Maersk Line' }, origin: { ar: 'بورت سعيد', en: 'Port Said' }, lastPort: { ar: 'دمياط', en: 'Damietta' }, nextPort: { ar: 'الإسكندرية', en: 'Alexandria' }, draftM: 12.8, headingDeg: 265, speedKn: 9.4 },
+  { imo: '9397843', mmsi: '228023700', callSign: 'FLSU', flag: { ar: 'فرنسا', en: 'France' }, type: { ar: 'سفينة حاويات', en: 'Container ship' }, gt: 121000, dwt: 131000,
+    owner: { ar: 'سي إم إيه سي جي إم', en: 'CMA CGM' }, operator: { ar: 'سي إم إيه سي جي إم', en: 'CMA CGM' }, origin: { ar: 'مرسيليا', en: 'Marseille' }, lastPort: { ar: 'بيريه', en: 'Piraeus' }, nextPort: { ar: 'بيروت', en: 'Beirut' }, draftM: 13.5, headingDeg: 130, speedKn: 0 },
+  { imo: '9783468', mmsi: '477133900', callSign: 'VRLK7', flag: { ar: 'هونج كونج', en: 'Hong Kong' }, type: { ar: 'سفينة حاويات', en: 'Container ship' }, gt: 141800, dwt: 146000,
+    owner: { ar: 'كوسكو', en: 'COSCO' }, operator: { ar: 'كوسكو شيبينج', en: 'COSCO Shipping' }, origin: { ar: 'شنغهاي', en: 'Shanghai' }, lastPort: { ar: 'جدة', en: 'Jeddah' }, nextPort: { ar: 'الإسكندرية', en: 'Alexandria' }, draftM: 14.6, headingDeg: 155, speedKn: 0 },
+  { imo: '9492730', mmsi: '416441000', callSign: 'BLBD', flag: { ar: 'تايوان', en: 'Taiwan' }, type: { ar: 'سفينة حاويات', en: 'Container ship' }, gt: 104000, dwt: 104500,
+    owner: { ar: 'إيفرجرين', en: 'Evergreen' }, operator: { ar: 'إيفرجرين لاين', en: 'Evergreen Line' }, origin: { ar: 'كاوهسيونج', en: 'Kaohsiung' }, lastPort: { ar: 'بورت سعيد', en: 'Port Said' }, nextPort: { ar: 'الإسكندرية', en: 'Alexandria' }, draftM: 12.4, headingDeg: 300, speedKn: 0 },
+  { imo: '9506083', mmsi: '218795000', callSign: 'DHAK2', flag: { ar: 'ألمانيا', en: 'Germany' }, type: { ar: 'سفينة حاويات', en: 'Container ship' }, gt: 118900, dwt: 124000,
+    owner: { ar: 'هاباج لويد', en: 'Hapag-Lloyd' }, operator: { ar: 'هاباج لويد', en: 'Hapag-Lloyd' }, origin: { ar: 'ليماسول', en: 'Limassol' }, lastPort: { ar: 'ليماسول', en: 'Limassol' }, nextPort: { ar: 'الإسكندرية', en: 'Alexandria' }, draftM: 13.1, headingDeg: 315, speedKn: 12.5 }
+];
+
 function pad(n: number, width: number): string {
   return String(n).padStart(width, '0');
 }
@@ -456,8 +500,11 @@ export function buildSeed(now = Date.now()): YardData {
   }));
 
   const vessels: Vessel[] = VESSEL_SEED.map((v, i) => {
-    const eta = now + v.daysAgo * DAY_MS;
+    const eta = now - v.daysAgo * DAY_MS;
     const alongside = v.status !== 'expected';
+    const facts = VESSEL_FACTS[i % VESSEL_FACTS.length] ?? VESSEL_FACTS[0]!;
+    // still at sea: the miles left are the hours left at the seeded speed
+    const hoursLeft = Math.max(0, (eta - now) / 3600_000);
     return {
       id: 'VS-' + pad(i + 1, 3),
       name: v.name,
@@ -469,7 +516,24 @@ export function buildSeed(now = Date.now()): YardData {
       ata: alongside ? new Date(eta + 3 * 3600_000).toISOString() : null,
       atd: v.status === 'completed' ? new Date(eta + 26 * 3600_000).toISOString() : null,
       status: v.status,
-      updatedAt: new Date(now).toISOString()
+      updatedAt: new Date(now).toISOString(),
+      imo: facts.imo,
+      mmsi: facts.mmsi,
+      callSign: facts.callSign,
+      flag: facts.flag,
+      type: facts.type,
+      gt: facts.gt,
+      dwt: facts.dwt,
+      owner: facts.owner,
+      operator: facts.operator,
+      origin: facts.origin,
+      lastPort: facts.lastPort,
+      nextPort: facts.nextPort,
+      draftM: facts.draftM,
+      headingDeg: facts.headingDeg,
+      distanceNm: alongside ? 0 : Math.round(hoursLeft * facts.speedKn * 10) / 10,
+      speedKn: alongside ? 0 : facts.speedKn,
+      simulated: true
     };
   });
 
@@ -500,6 +564,7 @@ export function buildSeed(now = Date.now()): YardData {
       id: 'CT-' + pad(i + 1, 4),
       number: containerNumber(rand, i),
       isoType: size === 40 ? (rand() > 0.7 ? '45G1' : '42G1') : (rand() > 0.8 ? '22R1' : '22G1'),
+      trade: (rand() > 0.72 ? 'export' : rand() > 0.9 ? 'transshipment' : 'import') as Trade,
       size,
       line: LINES[Math.floor(rand() * LINES.length)] ?? LINES[0] ?? { ar: '', en: '' },
       blNo: 'BL' + pad(700000 + i * 37, 7),

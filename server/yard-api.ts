@@ -126,8 +126,44 @@ function vesselOut(v: Vessel, at: number) {
     ata: v.ata,
     atd: v.atd,
     status: v.status,
+    imo: v.imo,
+    mmsi: v.mmsi,
+    callSign: v.callSign,
+    flag: v.flag,
+    type: v.type,
+    gt: v.gt,
+    dwt: v.dwt,
+    owner: v.owner,
+    operator: v.operator,
+    origin: v.origin,
+    lastPort: v.lastPort,
+    nextPort: v.nextPort,
+    draftM: v.draftM,
+    headingDeg: v.headingDeg,
+    distanceNm: v.distanceNm,
+    speedKn: v.speedKn,
+    simulated: v.simulated,
     containers: containers.length,
     inYard: containers.filter((c) => c.status === 'in_yard' || c.status === 'pending').length,
+    /* what a planner asks first: how many boxes, of what size, going where */
+    breakdown: {
+      bySize: [20, 40].map((size) => ({ size, count: containers.filter((c) => c.size === size).length })),
+      byTrade: (['import', 'export', 'transshipment'] as const).map((trade) => ({
+        trade, count: containers.filter((c) => c.trade === trade).length
+      })),
+      byStatus: (['on_quay', 'in_yard', 'pending', 'delivered'] as const).map((status) => ({
+        status, count: containers.filter((c) => c.status === status).length
+      })),
+      dg: containers.filter((c) => c.dg).length,
+      reefer: containers.filter((c) => c.isoType.startsWith('22R') || c.isoType.startsWith('42R') || c.isoType.startsWith('45R')).length,
+      damaged: containers.filter((c) => c.condition === 'damaged').length,
+      movesPlanned: containers.length * 2,
+      movesDone: yard.snapshot().moves.filter((m) => m.containerId && containers.some((c) => c.id === m.containerId)).length
+    },
+    boxList: containers.slice(0, 40).map((c) => ({
+      id: c.id, number: c.number, size: c.size, trade: c.trade, status: c.status,
+      position: c.position, dg: c.dg, condition: c.condition
+    })),
     services: yard.snapshot().services.filter((s) => s.vesselId === v.id).map((s) => ({
       id: s.id, kind: s.kind, provider: s.provider, staffId: s.staffId, qty: s.qty, unitPrice: s.unitPrice, currency: s.currency, at: s.at, note: s.note
     })),
@@ -747,7 +783,13 @@ export function registerYardApi(app: Express): void {
       ata: null,
       atd: null,
       status: 'expected',
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date().toISOString(),
+      imo: '', mmsi: '', callSign: '',
+      flag: { ar: '', en: '' }, type: { ar: 'سفينة حاويات', en: 'Container ship' },
+      gt: 0, dwt: 0,
+      owner: { ar: '', en: '' }, operator: { ar: '', en: '' },
+      origin: { ar: '', en: '' }, lastPort: { ar: '', en: '' }, nextPort: { ar: 'الإسكندرية', en: 'Alexandria' },
+      draftM: 0, headingDeg: 315, distanceNm: 0, speedKn: 0, simulated: true
     };
     yard.saveVessel(vessel);
     await recordTrail({ actor: actor(req).username, action: 'vessel_registered', subject: vessel.name, detail: { voyage, agent } });
@@ -964,6 +1006,16 @@ export function registerYardApi(app: Express): void {
     const at = now();
     const t = yard.snapshot().tariff;
     const vessels = yard.snapshot().vessels;
+    const inbound = vessels
+      .filter((v) => v.status === 'expected')
+      .map((v) => ({
+        id: v.id, name: v.name, voyage: v.voyage, status: v.status,
+        headingDeg: v.headingDeg,
+        distanceNm: Math.max(0, Math.round(((new Date(v.eta).getTime() - at) / 3600_000) * (v.speedKn || 0) * 10) / 10),
+        speedKn: v.speedKn,
+        eta: v.eta, origin: v.origin, lastPort: v.lastPort, flag: v.flag,
+        imo: v.imo, simulated: v.simulated, berth: v.berth || 'B1'
+      }));
     const berths = ['B1', 'B2', 'B3'].map((berth) => {
       const v = vessels.find((x) => x.berth === berth && (x.status === 'alongside' || x.status === 'working'));
       return { berth, vessel: v ? { id: v.id, name: v.name, voyage: v.voyage, status: v.status, agent: v.agent } : null };
@@ -1009,6 +1061,7 @@ export function registerYardApi(app: Express): void {
       berths,
       blocks,
       lanes,
+      inbound,
       quay: { cranes: vessels.filter((v) => v.status === 'working').length },
       generatedAt: new Date(at).toISOString()
     });

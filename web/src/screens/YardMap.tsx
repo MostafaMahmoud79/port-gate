@@ -142,6 +142,45 @@ export default function DrawnYard({ t, lang, tick = 0, seed, hideHead, onOpenCon
               );
             })}
 
+            {/* ships still at sea: where each one is, which way it is coming, and
+                how much is left. The feed is simulated and the drawing says so. */}
+            {(data.inbound ?? []).map((v, i) => {
+              const berthIndex = ['B1', 'B2', 'B3'].indexOf(v.berth);
+              const tx = BERTH_X[berthIndex >= 0 ? berthIndex : i % BERTH_X.length] ?? 180;
+              // the sea lane runs in from the north-west, the way the approach is
+              const sx = Math.max(24, Math.min(VIEW.w - 24, tx - 120 + i * 34));
+              const sy = 10;
+              const maxNm = Math.max(320, v.distanceNm || 320);
+              const f = Math.max(0, Math.min(1, (v.distanceNm || 0) / maxNm));
+              const px = sx + (tx - sx) * (1 - f);
+              const py = sy + (108 - sy) * (1 - f);
+              const hours = v.speedKn > 0 ? v.distanceNm / v.speedKn : 0;
+              const label = v.distanceNm > 0
+                ? Math.round(v.distanceNm) + ' ' + t('map.nm') + ' · ' + (hours >= 1 ? Math.round(hours) + ' ' + t('map.hours') : Math.round(hours * 60) + ' ' + t('map.minutes'))
+                : t('map.arriving');
+              return (
+                <g key={v.id} data-pick="vessel" className="pg-map-hit" role="button" tabIndex={0}
+                  onClick={() => onOpenVessel(v.id)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') onOpenVessel(v.id); }}>
+                  {/* the track it is following, and the ring it will arrive at */}
+                  <path d={'M' + sx + ' ' + sy + ' Q ' + (sx + (tx - sx) * 0.35) + ' ' + (sy + 44) + ' ' + tx + ' 108'}
+                    fill="none" stroke="#8fd0ef" strokeOpacity="0.55" strokeWidth="1.3" strokeDasharray="4 4" />
+                  <circle cx={tx} cy="108" r="13" fill="none" stroke="#8fd0ef" strokeOpacity="0.5" strokeDasharray="2 3" />
+                  {/* the ship, turned to the bearing it is steering */}
+                  <g transform={'translate(' + px.toFixed(1) + ' ' + py.toFixed(1) + ') rotate(' + (v.headingDeg - 90) + ')'}>
+                    <path d="M-9 0 L-4 -4 L7 -4 L11 0 L7 4 L-4 4 Z" fill="#eaf4fb" stroke="#2f6f9e" strokeWidth="1" />
+                    <rect x="-3" y="-2.4" width="6" height="4.8" rx="1" fill="#2f6f9e" />
+                    <line x1="11" y1="0" x2="17" y2="0" stroke="#eaf4fb" strokeWidth="1.6" />
+                  </g>
+                  <text x={px} y={py - 11} textAnchor="middle" fontSize="7.5" fill="#eaf4fb" className="pg-map-label">{v.name}</text>
+                  <text x={px} y={py + 15} textAnchor="middle" fontSize="7" fill="#bfe3f6" className="pg-map-label">{label}</text>
+                  {v.simulated ? (
+                    <text x={px} y={py + 24} textAnchor="middle" fontSize="6" fill="#ffd98a" className="pg-map-label">{t('map.simulated')}</text>
+                  ) : null}
+                </g>
+              );
+            })}
+
             {/* ships at their berth */}
             {data.berths.map((slot, i) => {
               const x = BERTH_X[i] ?? 64;

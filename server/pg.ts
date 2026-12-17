@@ -96,6 +96,7 @@ function toContainer(r: Row): Container {
     number: String(r.number),
     isoType: String(r.iso_type),
     size: int(r.size) === 40 ? 40 : 20,
+    trade: (String(r.trade ?? 'import') as NonNullable<Container['trade']>),
     line: bi(r.line_ar, r.line_en),
     blNo: String(r.bl_no ?? ''),
     acid: r.acid === null ? null : String(r.acid),
@@ -165,7 +166,24 @@ function toVessel(r: Row): Vessel {
     ata: isoOrNull(r.ata),
     atd: isoOrNull(r.atd),
     status: String(r.status) as Vessel['status'],
-    updatedAt: iso(r.updated_at)
+    updatedAt: iso(r.updated_at),
+    imo: String(r.imo ?? ''),
+    mmsi: String(r.mmsi ?? ''),
+    callSign: String(r.call_sign ?? ''),
+    flag: bi(r.flag_ar, r.flag_en),
+    type: bi(r.type_ar, r.type_en),
+    gt: int(r.gt),
+    dwt: int(r.dwt),
+    owner: bi(r.owner_ar, r.owner_en),
+    operator: bi(r.operator_ar, r.operator_en),
+    origin: bi(r.origin_ar, r.origin_en),
+    lastPort: bi(r.last_port_ar, r.last_port_en),
+    nextPort: bi(r.next_port_ar, r.next_port_en),
+    draftM: num(r.draft_m),
+    headingDeg: int(r.heading_deg),
+    distanceNm: num(r.distance_nm),
+    speedKn: num(r.speed_kn),
+    simulated: Boolean(r.simulated)
   };
 }
 
@@ -337,7 +355,7 @@ export function saveCollection(key: string, rows: unknown[]): Promise<void> {
         const payload: Row[] = [];
         for (const x of list) {
           payload.push({
-            id: x.id, number: x.number, iso_type: x.isoType, size: String(x.size),
+            id: x.id, number: x.number, iso_type: x.isoType, size: String(x.size), trade: x.trade ?? 'import',
             line_id: await refId(c, 'shipping_lines', x.line),
             customer_id: await refId(c, 'customers', x.customer),
             vessel_id: x.vesselId, bl_no: x.blNo, acid: x.acid, seal_no: x.sealNo,
@@ -351,21 +369,21 @@ export function saveCollection(key: string, rows: unknown[]): Promise<void> {
           });
         }
         await c.query(
-          `insert into saha.containers (id, number, iso_type, size, line_id, customer_id, vessel_id,
+          `insert into saha.containers (id, number, iso_type, size, trade, line_id, customer_id, vessel_id,
              bl_no, acid, seal_no, status, block, row_no, tier, dg, oog, gross_kg, condition,
              damage_note, discharged_at, gate_out_at, released_to, invoice_no, updated_at)
-           select x.id, x.number, x.iso_type, x.size::int, x.line_id, x.customer_id, x.vessel_id,
+           select x.id, x.number, x.iso_type, x.size::int, x.trade, x.line_id, x.customer_id, x.vessel_id,
              x.bl_no, x.acid, x.seal_no, x.status, x.block, x.row_no::int, x.tier::int,
              x.dg::boolean, x.oog::boolean, x.gross_kg::int, x.condition,
              x.damage_note, x.discharged_at::timestamptz, x.gate_out_at::timestamptz,
              x.released_to, x.invoice_no, x.updated_at::timestamptz
-           from jsonb_to_recordset($1::jsonb) as x(id text, number text, iso_type text, size text,
+           from jsonb_to_recordset($1::jsonb) as x(id text, number text, iso_type text, size text, trade text,
              line_id text, customer_id text, vessel_id text, bl_no text, acid text, seal_no text,
              status text, block text, row_no text, tier text, dg text, oog text, gross_kg text,
              condition text, damage_note text, discharged_at text, gate_out_at text,
              released_to text, invoice_no text, updated_at text)
            on conflict (id) do update set
-             number = excluded.number, iso_type = excluded.iso_type, size = excluded.size,
+             number = excluded.number, iso_type = excluded.iso_type, size = excluded.size, trade = excluded.trade,
              line_id = excluded.line_id, customer_id = excluded.customer_id, vessel_id = excluded.vessel_id,
              bl_no = excluded.bl_no, acid = excluded.acid, seal_no = excluded.seal_no, status = excluded.status,
              block = excluded.block, row_no = excluded.row_no, tier = excluded.tier, dg = excluded.dg,
@@ -420,19 +438,45 @@ export function saveCollection(key: string, rows: unknown[]): Promise<void> {
       case 'vessels': {
         const list = rows as Vessel[];
         await c.query(
-          `insert into saha.vessels (id, name, voyage, call_no, agent_ar, agent_en, berth, eta, ata, atd, status, updated_at)
+          `insert into saha.vessels (id, name, voyage, call_no, agent_ar, agent_en, berth, eta, ata, atd, status, updated_at,
+             imo, mmsi, call_sign, flag_ar, flag_en, type_ar, type_en, gt, dwt, owner_ar, owner_en, operator_ar, operator_en,
+             origin_ar, origin_en, last_port_ar, last_port_en, next_port_ar, next_port_en, draft_m, heading_deg,
+             distance_nm, speed_kn, simulated)
            select x.id, x.name, x.voyage, x.call_no, x.agent_ar, x.agent_en, x.berth,
-             x.eta::timestamptz, x.ata::timestamptz, x.atd::timestamptz, x.status, x.updated_at::timestamptz
+             x.eta::timestamptz, x.ata::timestamptz, x.atd::timestamptz, x.status, x.updated_at::timestamptz,
+             x.imo, x.mmsi, x.call_sign, x.flag_ar, x.flag_en, x.type_ar, x.type_en, x.gt::int, x.dwt::int,
+             x.owner_ar, x.owner_en, x.operator_ar, x.operator_en, x.origin_ar, x.origin_en,
+             x.last_port_ar, x.last_port_en, x.next_port_ar, x.next_port_en, x.draft_m::numeric,
+             x.heading_deg::int, x.distance_nm::numeric, x.speed_kn::numeric, x.simulated::boolean
            from jsonb_to_recordset($1::jsonb) as x(id text, name text, voyage text, call_no text, agent_ar text,
-             agent_en text, berth text, eta text, ata text, atd text, status text, updated_at text)
+             agent_en text, berth text, eta text, ata text, atd text, status text, updated_at text,
+             imo text, mmsi text, call_sign text, flag_ar text, flag_en text, type_ar text, type_en text,
+             gt text, dwt text, owner_ar text, owner_en text, operator_ar text, operator_en text,
+             origin_ar text, origin_en text, last_port_ar text, last_port_en text, next_port_ar text,
+             next_port_en text, draft_m text, heading_deg text, distance_nm text, speed_kn text, simulated text)
            on conflict (id) do update set name = excluded.name, voyage = excluded.voyage,
              call_no = excluded.call_no, agent_ar = excluded.agent_ar, agent_en = excluded.agent_en,
              berth = excluded.berth, eta = excluded.eta, ata = excluded.ata, atd = excluded.atd,
-             status = excluded.status, updated_at = excluded.updated_at`,
+             status = excluded.status, updated_at = excluded.updated_at, imo = excluded.imo, mmsi = excluded.mmsi,
+             call_sign = excluded.call_sign, flag_ar = excluded.flag_ar, flag_en = excluded.flag_en,
+             type_ar = excluded.type_ar, type_en = excluded.type_en, gt = excluded.gt, dwt = excluded.dwt,
+             owner_ar = excluded.owner_ar, owner_en = excluded.owner_en, operator_ar = excluded.operator_ar,
+             operator_en = excluded.operator_en, origin_ar = excluded.origin_ar, origin_en = excluded.origin_en,
+             last_port_ar = excluded.last_port_ar, last_port_en = excluded.last_port_en,
+             next_port_ar = excluded.next_port_ar, next_port_en = excluded.next_port_en,
+             draft_m = excluded.draft_m, heading_deg = excluded.heading_deg, distance_nm = excluded.distance_nm,
+             speed_kn = excluded.speed_kn, simulated = excluded.simulated`,
           [JSON.stringify(list.map((v) => ({
             id: v.id, name: v.name, voyage: v.voyage, call_no: v.callNo, agent_ar: v.agent.ar,
             agent_en: v.agent.en, berth: v.berth, eta: v.eta, ata: v.ata, atd: v.atd,
-            status: v.status, updated_at: v.updatedAt
+            status: v.status, updated_at: v.updatedAt, imo: v.imo, mmsi: v.mmsi, call_sign: v.callSign,
+            flag_ar: v.flag.ar, flag_en: v.flag.en, type_ar: v.type.ar, type_en: v.type.en,
+            gt: String(v.gt), dwt: String(v.dwt), owner_ar: v.owner.ar, owner_en: v.owner.en,
+            operator_ar: v.operator.ar, operator_en: v.operator.en, origin_ar: v.origin.ar,
+            origin_en: v.origin.en, last_port_ar: v.lastPort.ar, last_port_en: v.lastPort.en,
+            next_port_ar: v.nextPort.ar, next_port_en: v.nextPort.en, draft_m: String(v.draftM),
+            heading_deg: String(v.headingDeg), distance_nm: String(v.distanceNm),
+            speed_kn: String(v.speedKn), simulated: String(v.simulated)
           })))]
         );
         await c.query('delete from saha.vessels where id not in (select id from jsonb_to_recordset($1::jsonb) as x(id text))',

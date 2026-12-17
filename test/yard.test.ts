@@ -84,7 +84,11 @@ test('the vessel invoice adds up its own services only', () => {
   const vessel = {
     id: 'VS-1', name: 'MSC ALEXANDRIA', voyage: 'XA1', callNo: 'C1',
     agent: { ar: 'a', en: 'a' }, berth: 'B1', eta: new Date(0).toISOString(),
-    ata: null, atd: null, status: 'expected' as const, updatedAt: new Date(0).toISOString()
+    ata: null, atd: null, status: 'expected' as const, updatedAt: new Date(0).toISOString(),
+    imo: '1', mmsi: '2', callSign: 'C', flag: { ar: 'f', en: 'f' }, type: { ar: 't', en: 't' },
+    gt: 1, dwt: 1, owner: { ar: 'o', en: 'o' }, operator: { ar: 'o', en: 'o' },
+    origin: { ar: 'p', en: 'p' }, lastPort: { ar: 'p', en: 'p' }, nextPort: { ar: 'p', en: 'p' },
+    draftM: 1, headingDeg: 90, distanceNm: 10, speedKn: 10, simulated: true
   };
   const services = [
     { id: 'S1', vesselId: 'VS-1', kind: 'pilotage' as const, provider: { ar: 'p', en: 'p' }, staffId: null, qty: 1, unitPrice: 1850, currency: 'USD' as const, at: new Date(0).toISOString(), note: null },
