@@ -181,6 +181,23 @@ export type Dashboard = {
   generatedAt: string;
 };
 
+export type MapVessel = { id: string; name: string; voyage: string; status: VesselStatus; agent: Bi };
+export type MapBlock = {
+  block: string;
+  slots: number;
+  used: number;
+  percent: number;
+  containers: { id: string; number: string; size: 20 | 40; row: number; tier: number; dg: boolean; damaged: boolean; daysLeft: number }[];
+};
+export type MapTruck = { id: string; lane: number; progress: number; kind: MoveKind; at: string; containerId: string; number: string; staffName: Bi };
+export type YardMap = {
+  berths: { berth: string; vessel: MapVessel | null }[];
+  blocks: MapBlock[];
+  lanes: MapTruck[];
+  quay: { cranes: number };
+  generatedAt: string;
+};
+
 export type Reports = {
   idle: ContainerSummary[];
   overdue: ContainerSummary[];
@@ -346,6 +363,7 @@ export const api = {
     send<{ staff: StaffOut }>('/api/staff/' + encodeURIComponent(id), 'PATCH', body),
 
   reports: () => get<Reports>('/api/reports'),
+  map: () => get<YardMap>('/api/map'),
   alerts: () => get<{ alerts: Alert[]; counts: { freeEnding: number; overdue: number } }>('/api/alerts'),
   audit: (limit = 60) => get<{ entries: AuditEntry[]; chain: AuditChain }>('/api/audit' + qs({ limit })),
   resetDemo: () => send<{ ok: boolean }>('/api/demo/reset', 'POST'),

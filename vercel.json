@@ -20,6 +20,7 @@
     { "source": "/", "destination": "/api/index" },
     { "source": "/login", "destination": "/api/index" },
     { "source": "/dashboard", "destination": "/api/index" },
+    { "source": "/map", "destination": "/api/index" },
     { "source": "/containers", "destination": "/api/index" },
     { "source": "/yard", "destination": "/api/index" },
     { "source": "/gate", "destination": "/api/index" },

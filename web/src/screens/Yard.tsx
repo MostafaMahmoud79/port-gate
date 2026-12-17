@@ -17,7 +17,11 @@ export default function Yard({ t, lang, tick, onOpen }: {
 }) {
   const [rows, setRows] = useState<ContainerSummary[] | null>(null);
   const [error, setError] = useState(false);
-  const [block, setBlock] = useState('A');
+  const [block, setBlock] = useState(() => {
+    if (typeof window === 'undefined') return 'A';
+    const wanted = new URLSearchParams(window.location.search).get('block');
+    return wanted && BLOCKS.includes(wanted.toUpperCase()) ? wanted.toUpperCase() : 'A';
+  });
 
   useMeta({ title: t('yard.title') + ' — ' + t('app.name'), description: t('yard.sub') });
 

@@ -20,6 +20,7 @@ import Vessels from './screens/Vessels';
 import VesselDetail from './screens/VesselDetail';
 import Gate from './screens/Gate';
 import Yard from './screens/Yard';
+import YardMap from './screens/YardMap';
 import People from './screens/People';
 import Reports from './screens/Reports';
 import ImportManifest from './screens/ImportManifest';
@@ -29,17 +30,18 @@ import ContainerCard from './screens/ContainerCard';
 import InvoiceView from './screens/InvoiceView';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
-type Route = 'dashboard' | 'containers' | 'yard' | 'gate' | 'vessels' | 'people' | 'reports' | 'import' | 'audit' | 'settings';
+type Route = 'dashboard' | 'map' | 'containers' | 'yard' | 'gate' | 'vessels' | 'people' | 'reports' | 'import' | 'audit' | 'settings';
 
 const NAV: Record<string, Route[]> = {
-  manager: ['dashboard', 'containers', 'yard', 'gate', 'vessels', 'people', 'reports', 'import', 'audit'],
-  supervisor: ['dashboard', 'containers', 'yard', 'gate', 'vessels', 'reports', 'import', 'audit'],
-  clerk: ['containers', 'gate', 'yard', 'vessels', 'import'],
-  accountant: ['dashboard', 'containers', 'vessels', 'reports', 'audit']
+  manager: ['dashboard', 'map', 'containers', 'gate', 'yard', 'vessels', 'people', 'reports', 'import', 'audit'],
+  supervisor: ['dashboard', 'map', 'containers', 'gate', 'vessels', 'reports', 'import', 'audit'],
+  clerk: ['map', 'containers', 'gate', 'yard', 'vessels', 'import'],
+  accountant: ['dashboard', 'map', 'containers', 'vessels', 'reports', 'audit']
 };
 
 const ROUTE_PATH: Record<Route, string> = {
   dashboard: '/dashboard',
+  map: '/map',
   containers: '/containers',
   yard: '/yard',
   gate: '/gate',
@@ -193,6 +195,15 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
     }
     switch (current) {
       case 'dashboard': return <Dashboard t={t} lang={lang} tick={tick} onOpen={openContainer} />;
+      case 'map':
+        return (
+          <YardMap
+            t={t} lang={lang} tick={tick}
+            onOpenContainer={openContainer}
+            onOpenVessel={openVessel}
+            onOpenBlock={(block) => navigate('/yard?block=' + block)}
+          />
+        );
       case 'containers': return <Containers t={t} lang={lang} tick={tick} onOpen={openContainer} />;
       case 'yard': return <Yard t={t} lang={lang} tick={tick} onOpen={openContainer} />;
       case 'gate': return <Gate t={t} lang={lang} tick={tick} onOpenInvoice={openInvoice} onOpenContainer={openContainer} />;

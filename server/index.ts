@@ -203,6 +203,7 @@ const META: Record<string, { title: string; desc: string }> = {
   '/': { title: 'ساحة — إدارة ساحة الحاويات', desc: 'ساحة حاويات: المراكب والبيانات، ملف كل حاوية، ساعة التخزين والتعريفة، البوابة والإفراج، فواتير عربية، والأفراد.' },
   '/login': { title: 'ساحة — تسجيل الدخول', desc: 'تسجيل دخول مدير التشغيل والمشرف وموظف البوابة والمحاسب.' },
   '/dashboard': { title: 'ساحة — لوحة الساحة', desc: 'أرقام الساحة النهاردة: الحاويات، الإشغال، الفلوس اللي بتتحسب، والتنبيهات.' },
+  '/map': { title: 'ساحة — خريطة الساحة', desc: 'الساحة مرسومة: البحر والرصيف والمراكب الراسية، والبلوكات وإشغالها، والشاسيهات اللي بتتحرك.' },
   '/containers': { title: 'ساحة — ملفات الحاويات', desc: 'كل حاوية في الساحة: حالتها ومكانها وأيام التخزين والمستحق.' },
   '/vessels': { title: 'ساحة — المراكب', desc: 'المراكب الواصلة، بياناتها، وخدمات المركب وفاتورته.' },
   '/gate': { title: 'ساحة — البوابة', desc: 'خروج الحاوية من البوابة: مين استلم، حالة الحاوية، وإذن التسليم.' },
@@ -261,7 +262,7 @@ function pageShell({ title, description, robots = 'noindex, nofollow', canonical
       '</head>');
 }
 
-const APP_PATHS = new Set(['/', '/login', '/dashboard', '/containers', '/vessels', '/gate', '/yard', '/people', '/reports', '/import', '/audit', '/settings']);
+const APP_PATHS = new Set(['/', '/login', '/dashboard', '/map', '/containers', '/vessels', '/gate', '/yard', '/people', '/reports', '/import', '/audit', '/settings']);
 
 app.use(express.static(dist, {
   index: false,

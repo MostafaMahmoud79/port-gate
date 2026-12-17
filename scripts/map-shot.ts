@@ -1,0 +1,17 @@
+import puppeteer from 'puppeteer-core';
+const base = process.argv[2] || 'http://localhost:3000';
+const out = process.argv[3] || '/tmp/shots/map.png';
+const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox'] });
+const page = await browser.newPage();
+await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+await page.goto(base + '/login', { waitUntil: 'networkidle2' });
+await page.type('input[type="email"]', 'manager@yard.demo');
+await page.type('input[type="password"]', 'yard2026');
+await page.evaluate(() => { const f = document.querySelector('form'); if (f instanceof HTMLFormElement) f.requestSubmit(); });
+await page.waitForFunction(() => !location.pathname.includes('/login'));
+await page.goto(base + '/map', { waitUntil: 'networkidle2' });
+await new Promise((r) => setTimeout(r, 700));
+console.log('width', await page.evaluate(() => document.documentElement.scrollWidth));
+await page.screenshot({ path: out, fullPage: true });
+await page.screenshot({ path: out.replace('.png', '-top.png') });
+await browser.close();

@@ -817,6 +817,61 @@ export function registerYardApi(app: Express): void {
     res.json({ staff: staffOut(staff, yard.movesToday(now())) });
   });
 
+  /* ----- the map: everything the drawing needs, and nothing it does not ----- */
+  app.get('/api/map', auth('manager', 'supervisor', 'clerk', 'accountant'), api, (req, res) => {
+    const at = now();
+    const t = yard.snapshot().tariff;
+    const vessels = yard.snapshot().vessels;
+    const berths = ['B1', 'B2', 'B3'].map((berth) => {
+      const v = vessels.find((x) => x.berth === berth && (x.status === 'alongside' || x.status === 'working'));
+      return { berth, vessel: v ? { id: v.id, name: v.name, voyage: v.voyage, status: v.status, agent: v.agent } : null };
+    });
+    const blocks = ['A', 'B', 'C', 'D'].map((block) => {
+      const list = yard.snapshot().containers.filter((c) => c.position?.block === block && (c.status === 'in_yard' || c.status === 'pending'));
+      return {
+        block,
+        slots: 24 * 4,
+        used: list.length,
+        percent: Math.round((list.length / (24 * 4)) * 100),
+        containers: list.slice(0, 40).map((c) => ({
+          id: c.id,
+          number: c.number,
+          size: c.size,
+          row: c.position?.row ?? 0,
+          tier: c.position?.tier ?? 0,
+          dg: c.dg,
+          damaged: c.condition === 'damaged',
+          daysLeft: t.freeDays - yard.storageCharge(c, t, at).days
+        }))
+      };
+    });
+    // A truck is on the lane because a move was recorded in the last two hours.
+    const since = at - 2 * 3600_000;
+    const lanes = yard.snapshot().moves
+      .filter((m) => new Date(m.at).getTime() >= since && m.kind !== 'discharge')
+      .slice(-6)
+      .map((m, i) => {
+        const c = yard.findContainer(m.containerId);
+        return {
+          id: m.id,
+          lane: i % 3,
+          progress: (i + 1) / 7,
+          kind: m.kind,
+          at: m.at,
+          containerId: m.containerId,
+          number: c ? c.number : '',
+          staffName: m.staffName
+        };
+      });
+    res.json({
+      berths,
+      blocks,
+      lanes,
+      quay: { cranes: vessels.filter((v) => v.status === 'working').length },
+      generatedAt: new Date(at).toISOString()
+    });
+  });
+
   /* ----- reports ----- */
   app.get('/api/reports', auth('manager', 'supervisor', 'accountant'), api, (req, res) => {
     const at = now();

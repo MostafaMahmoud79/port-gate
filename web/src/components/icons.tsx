@@ -1,6 +1,6 @@
 import {
   Anchor, BarChart3, Boxes, CheckCircle2, Clock, DoorOpen, FileSpreadsheet, LayoutDashboard,
-  LayoutGrid, Settings, ShieldCheck, Ship, Truck, UsersRound, XCircle, AlertTriangle
+  LayoutGrid, Map as MapIcon, Settings, ShieldCheck, Ship, Truck, UsersRound, XCircle, AlertTriangle
 } from 'lucide-react';
 
 // One icon per screen, so the tabs read the same in both languages.
@@ -8,6 +8,7 @@ export const NAV_ICONS: Record<string, typeof Truck> = {
   dashboard: LayoutDashboard,
   containers: Boxes,
   yard: LayoutGrid,
+  map: MapIcon,
   gate: DoorOpen,
   vessels: Ship,
   people: UsersRound,
