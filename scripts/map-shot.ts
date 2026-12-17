@@ -1,7 +1,7 @@
 import puppeteer from 'puppeteer-core';
 const base = process.argv[2] || 'http://localhost:3000';
 const out = process.argv[3] || '/tmp/shots/map.png';
-const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox'] });
+const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage();
 await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
 await page.goto(base + '/login', { waitUntil: 'networkidle2' });

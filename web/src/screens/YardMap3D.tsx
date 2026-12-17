@@ -1,0 +1,484 @@
+// The yard in three dimensions. Everything on screen comes from the same
+// records the rest of the app reads: a ship is drawn because a vessel call
+// exists at that berth, a stack is as tall as the boxes standing in that block,
+// and a truck appears because a move was recorded in the last two hours.
+//
+// three.js is imported inside the effect, so it lands in its own chunk and the
+// rest of the app never pays for it. WebGL is checked first: without it the
+// caller keeps the drawn SVG map.
+import { useEffect, useRef, useState } from 'react';
+import type * as ThreeNS from 'three';
+import type { YardMap as MapData, Lang } from '../api';
+
+type T = (k: string, v?: Record<string, string | number>) => string;
+
+type Props = {
+  t: T;
+  lang: Lang;
+  data: MapData;
+  onOpenContainer: (id: string) => void;
+  onOpenVessel: (id: string) => void;
+  onOpenBlock: (block: string) => void;
+  onFps: (fps: number) => void;
+};
+
+export const webglAvailable = (): boolean => {
+  if (typeof document === 'undefined') return false;
+  try {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
+    return Boolean(gl);
+  } catch {
+    return false;
+  }
+};
+
+const reduced = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+const BERTH_X = [-72, 0, 72];
+const BLOCK_SLOTS: Array<{ block: string; x: number; z: number }> = [
+  { block: 'A', x: -58, z: 100 },
+  { block: 'B', x: 58, z: 100 },
+  { block: 'C', x: -58, z: 138 },
+  { block: 'D', x: 58, z: 138 }
+];
+const LANE_Z = [52, 63, 74];
+// A block is eight containers along the quay, three rows deep, four high.
+const COL_X = 12.6;
+const ROW_Z = 4.4;
+
+export default function YardMap3D({ t, lang, data, onOpenContainer, onOpenVessel, onOpenBlock, onFps }: Props) {
+  const host = useRef<HTMLDivElement | null>(null);
+  const labels = useRef<HTMLDivElement | null>(null);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let disposed = false;
+    let frame = 0;
+    let cleanup: (() => void) | null = null;
+
+    void (async () => {
+      const THREE = await import('three');
+      if (disposed || !host.current) return;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color('#dfe8f0');
+      scene.fog = new THREE.Fog('#dfe8f0', 420, 760);
+
+      const width = host.current.clientWidth || 360;
+      const height = Math.round(Math.min(460, Math.max(300, width * 1.05)));
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
+      renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+      renderer.setSize(width, height, false);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      host.current.appendChild(renderer.domElement);
+      renderer.domElement.className = 'pg-map3d-canvas';
+
+      const camera = new THREE.PerspectiveCamera(42, width / height, 1, 900);
+
+      /* ---------- light: one soft sky, one low sun that throws the shadows ---------- */
+      scene.add(new THREE.HemisphereLight('#cfe3f2', '#7f8b96', 1.15));
+      const sun = new THREE.DirectionalLight('#fff4dc', 1.5);
+      sun.position.set(-120, 190, -60);
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(1024, 1024);
+      sun.shadow.camera.left = -190;
+      sun.shadow.camera.right = 190;
+      sun.shadow.camera.top = 190;
+      sun.shadow.camera.bottom = -190;
+      sun.shadow.camera.far = 520;
+      sun.shadow.bias = -0.0009;
+      scene.add(sun);
+
+      /* ---------- ground: water, quay, lanes ---------- */
+      const water = new THREE.Mesh(
+        new THREE.PlaneGeometry(900, 320),
+        new THREE.MeshStandardMaterial({ color: '#11476c', roughness: 0.3, metalness: 0.2 })
+      );
+      water.rotation.x = -Math.PI / 2;
+      water.position.set(0, 0, -180);
+      water.receiveShadow = true;
+      scene.add(water);
+
+      const apron = new THREE.Mesh(
+        new THREE.BoxGeometry(520, 2.2, 54),
+        new THREE.MeshStandardMaterial({ color: '#c9d2da', roughness: 0.95 })
+      );
+      apron.position.set(0, 1.1, 21);
+      apron.receiveShadow = true;
+      scene.add(apron);
+
+      const yardFloor = new THREE.Mesh(
+        new THREE.BoxGeometry(520, 2, 130),
+        new THREE.MeshStandardMaterial({ color: '#b9c3cc', roughness: 0.98 })
+      );
+      yardFloor.position.set(0, 1, 114);
+      yardFloor.receiveShadow = true;
+      scene.add(yardFloor);
+
+      // the quay edge, so the water line reads as an edge and not a seam
+      const edge = new THREE.Mesh(
+        new THREE.BoxGeometry(420, 3.4, 2.4),
+        new THREE.MeshStandardMaterial({ color: '#9aa6b1', roughness: 0.9 })
+      );
+      edge.position.set(0, 1.7, -2);
+      scene.add(edge);
+
+      for (const z of LANE_Z) {
+        const lane = new THREE.Mesh(
+          new THREE.PlaneGeometry(400, 6.5),
+          new THREE.MeshStandardMaterial({ color: '#aab4bd', roughness: 1 })
+        );
+        lane.rotation.x = -Math.PI / 2;
+        lane.position.set(0, 2.15, z);
+        scene.add(lane);
+      }
+
+      /* ---------- ships: a hull, a deckhouse, and boxes on deck ---------- */
+      const pickables: ThreeNS.Object3D[] = [];
+      const shipMat = new THREE.MeshStandardMaterial({ color: '#2c5f86', roughness: 0.55, metalness: 0.15 });
+      const deckMat = new THREE.MeshStandardMaterial({ color: '#d9e3ec', roughness: 0.7 });
+      const boxMats = ['#c9a24a', '#4d7f9e', '#8fa9bd', '#b5723f'].map(
+        (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.8 })
+      );
+
+      data.berths.forEach((slot, i) => {
+        const x = BERTH_X[i] ?? 0;
+        const group = new THREE.Group();
+        group.position.set(x, 0, -17);
+        group.userData = { kind: 'vessel', id: slot.vessel ? slot.vessel.id : '' };
+
+        const hull = new THREE.Mesh(new THREE.BoxGeometry(86, 10, 18), shipMat);
+        hull.position.y = 4;
+        hull.castShadow = true;
+        hull.receiveShadow = true;
+        group.add(hull);
+
+        const bow = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 10, 3, 1), shipMat);
+        bow.rotation.z = Math.PI / 2;
+        bow.rotation.y = Math.PI / 2;
+        bow.position.set(43, 4, 0);
+        bow.castShadow = true;
+        group.add(bow);
+
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(82, 1.2, 17), deckMat);
+        deck.position.y = 9;
+        deck.castShadow = true;
+        group.add(deck);
+
+        // deck cargo: the same boxes, in the same colours as the yard
+        const cargo = new THREE.InstancedMesh(new THREE.BoxGeometry(7, 2.8, 2.8), boxMats[0] ?? shipMat, 40);
+        const matrix = new THREE.Matrix4();
+        for (let k = 0; k < 40; k += 1) {
+          const col = k % 10;
+          const row = Math.floor(k / 10);
+          matrix.makeTranslation(-36 + col * 7.8, 12 + row * 2.9, row % 2 === 0 ? -4.2 : 4.2);
+          cargo.setMatrixAt(k, matrix);
+        }
+        cargo.instanceMatrix.needsUpdate = true;
+        cargo.castShadow = true;
+        group.add(cargo);
+
+        const bridge = new THREE.Mesh(new THREE.BoxGeometry(11, 14, 15), deckMat);
+        bridge.position.set(-35, 17, 0);
+        bridge.castShadow = true;
+        group.add(bridge);
+
+        if (slot.vessel) {
+          group.visible = true;
+          pickables.push(group);
+        } else {
+          // an empty berth still shows the fender line, so the quay reads whole
+          const empty = new THREE.Mesh(
+            new THREE.BoxGeometry(86, 0.6, 0.8),
+            new THREE.MeshStandardMaterial({ color: '#7d8b98' })
+          );
+          empty.position.set(x, 2.6, -1.6);
+          scene.add(empty);
+          group.visible = false;
+        }
+        scene.add(group);
+      });
+
+      /* ---------- cranes over the working berths ---------- */
+      const craneMat = new THREE.MeshStandardMaterial({ color: '#e0b64a', roughness: 0.6 });
+      data.berths.forEach((slot, i) => {
+        if (!slot.vessel || slot.vessel.status !== 'working') return;
+        const x = BERTH_X[i] ?? 0;
+        const legGeo = new THREE.BoxGeometry(1.8, 34, 1.8);
+        for (const dx of [-11, 11]) {
+          for (const dz of [-4, 7]) {
+            const leg = new THREE.Mesh(legGeo, craneMat);
+            leg.position.set(x + dx, 19, 9 + dz);
+            leg.castShadow = true;
+            scene.add(leg);
+          }
+        }
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(26, 2, 2), craneMat);
+        beam.position.set(x, 37, 9);
+        beam.castShadow = true;
+        scene.add(beam);
+        const boom = new THREE.Mesh(new THREE.BoxGeometry(2, 1.6, 46), craneMat);
+        boom.position.set(x, 38, -8);
+        boom.castShadow = true;
+        scene.add(boom);
+      });
+
+      /* ---------- the blocks: one instanced mesh per block ---------- */
+      const containerGeo = new THREE.BoxGeometry(12.2, 2.6, 2.6);
+      const colorFor = (size: 20 | 40, dg: boolean, damaged: boolean) =>
+        damaged ? '#b02a1d' : dg ? '#a35a05' : size === 40 ? '#12724a' : '#0b5fa5';
+
+      const stackGroups: ThreeNS.Object3D[] = [];
+      for (const slot of BLOCK_SLOTS) {
+        const block = data.blocks.find((b) => b.block === slot.block);
+        const list = block ? block.containers.slice(0, 72) : [];
+        const mesh = new THREE.InstancedMesh(
+          containerGeo,
+          new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.05 }),
+          Math.max(1, list.length)
+        );
+        const m = new THREE.Matrix4();
+        const color = new THREE.Color();
+        list.forEach((c, i) => {
+          const col = i % 8;
+          const row = Math.floor(i / 8) % 3;
+          const tier = Math.floor(i / 24);
+          const px = slot.x - (COL_X * 3.5) + col * COL_X;
+          const pz = slot.z - ROW_Z + row * ROW_Z;
+          const py = 3.4 + tier * 2.7;
+          m.makeTranslation(px, py, pz);
+          mesh.setMatrixAt(i, m);
+          color.set(colorFor(c.size, c.dg, c.damaged));
+          mesh.setColorAt(i, color);
+        });
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.userData = { kind: 'block', id: slot.block };
+        mesh.count = Math.max(1, list.length);
+        scene.add(mesh);
+        stackGroups.push(mesh);
+
+        // the block's slab, so an empty block still reads as a place
+        const slab = new THREE.Mesh(
+          new THREE.BoxGeometry(COL_X * 8 + 4, 0.6, ROW_Z * 3 + 6),
+          new THREE.MeshStandardMaterial({ color: '#a7b2bc', roughness: 1 })
+        );
+        slab.position.set(slot.x, 2.4, slot.z);
+        slab.receiveShadow = true;
+        scene.add(slab);
+      }
+
+      /* ---------- trucks on the lanes ---------- */
+      const truckGeo = new THREE.BoxGeometry(9, 2.6, 2.6);
+      const truckMat = new THREE.MeshStandardMaterial({ color: '#b5651d', roughness: 0.8 });
+      const trucks = new THREE.InstancedMesh(truckGeo, truckMat, Math.max(1, data.lanes.length));
+      const truckM = new THREE.Matrix4();
+      const truckState = data.lanes.map((lane, i) => ({ i, lane: lane.lane, p: lane.progress, id: lane.containerId }));
+      truckState.forEach((s) => {
+        truckM.makeTranslation(-180 + s.p * 360, 3.4, LANE_Z[s.lane] ?? LANE_Z[0] ?? 56);
+        trucks.setMatrixAt(s.i, truckM);
+      });
+      trucks.instanceMatrix.needsUpdate = true;
+      trucks.castShadow = true;
+      trucks.count = Math.max(1, truckState.length);
+      scene.add(trucks);
+
+      /* ---------- labels that stay readable ---------- */
+      const labelHost = labels.current;
+      const labelNodes: { el: HTMLDivElement; pos: ThreeNS.Vector3 }[] = [];
+      const addLabel = (text: string, x: number, y: number, z: number, cls: string) => {
+        if (!labelHost) return;
+        const el = document.createElement('div');
+        el.className = 'pg-map3d-label ' + cls;
+        el.textContent = text;
+        labelHost.appendChild(el);
+        labelNodes.push({ el, pos: new THREE.Vector3(x, y, z) });
+      };
+      data.berths.forEach((slot, i) => {
+        addLabel(
+          slot.vessel ? slot.vessel.name.slice(0, 12) : t('map.freeBerth'),
+          BERTH_X[i] ?? 0,
+          30,
+          -26,
+          slot.vessel ? 'is-vessel' : 'is-empty'
+        );
+      });
+      for (const slot of BLOCK_SLOTS) {
+        const block = data.blocks.find((b) => b.block === slot.block);
+        addLabel('Block ' + slot.block + ' · ' + (block ? block.percent : 0) + '%', slot.x, 22, slot.z, 'is-block');
+      }
+
+      /* ---------- camera and touch controls ---------- */
+      const target = new THREE.Vector3(0, 8, 72);
+      const orbit = { theta: 0.30, phi: 0.64, radius: width < 420 ? 330 : 285 };
+      const placeCamera = () => {
+        const sinPhi = Math.sin(orbit.phi);
+        camera.position.set(
+          target.x + orbit.radius * sinPhi * Math.sin(orbit.theta),
+          target.y + orbit.radius * Math.cos(orbit.phi),
+          target.z + orbit.radius * sinPhi * Math.cos(orbit.theta)
+        );
+        camera.lookAt(target);
+      };
+      placeCamera();
+
+      const pointers = new Map<number, { x: number; y: number }>();
+      let pinchStart = 0;
+      let pinchRadius = orbit.radius;
+      let moved = 0;
+
+      const onDown = (e: PointerEvent) => {
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        moved = 0;
+        if (pointers.size === 2) {
+          const [a, b] = [...pointers.values()];
+          if (a && b) { pinchStart = Math.hypot(a.x - b.x, a.y - b.y); pinchRadius = orbit.radius; }
+        }
+        renderer.domElement.setPointerCapture(e.pointerId);
+      };
+
+      const onMove = (e: PointerEvent) => {
+        const prev = pointers.get(e.pointerId);
+        if (!prev) return;
+        const dx = e.clientX - prev.x;
+        const dy = e.clientY - prev.y;
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        moved += Math.abs(dx) + Math.abs(dy);
+        if (pointers.size === 2) {
+          const [a, b] = [...pointers.values()];
+          if (a && b && pinchStart > 0) {
+            const distance = Math.hypot(a.x - b.x, a.y - b.y);
+            orbit.radius = Math.max(120, Math.min(460, (pinchRadius * pinchStart) / Math.max(1, distance)));
+            placeCamera();
+          }
+          return;
+        }
+        orbit.theta -= dx * 0.006;
+        orbit.phi = Math.max(0.32, Math.min(1.32, orbit.phi - dy * 0.005));
+        placeCamera();
+      };
+
+      const onUp = (e: PointerEvent) => {
+        const start = pointers.get(e.pointerId);
+        pointers.delete(e.pointerId);
+        if (pointers.size < 2) pinchStart = 0;
+        if (!start || moved > 8) return;
+        // a tap: what did it land on?
+        const rect = renderer.domElement.getBoundingClientRect();
+        const point = new THREE.Vector2(
+          ((e.clientX - rect.left) / rect.width) * 2 - 1,
+          -((e.clientY - rect.top) / rect.height) * 2 + 1
+        );
+        const raycaster = new THREE.Raycaster();
+        raycaster.setFromCamera(point, camera);
+        const hits = raycaster.intersectObjects([...pickables, ...stackGroups], true);
+        const hit = hits[0];
+        if (!hit) return;
+        let node: ThreeNS.Object3D | null = hit.object;
+        while (node && !node.userData.kind) node = node.parent;
+        const kind = node ? String(node.userData.kind) : '';
+        const id = node ? String(node.userData.id) : '';
+        if (kind === 'vessel' && id) onOpenVessel(id);
+        if (kind === 'block' && id) onOpenBlock(id);
+        if (kind === 'container' && id) onOpenContainer(id);
+      };
+
+      renderer.domElement.addEventListener('pointerdown', onDown);
+      renderer.domElement.addEventListener('pointermove', onMove);
+      renderer.domElement.addEventListener('pointerup', onUp);
+      renderer.domElement.addEventListener('pointercancel', onUp);
+
+      const project = new THREE.Vector3();
+      let frames = 0;
+      let fpsFrom = performance.now();
+      let labelTick = 0;
+      const still = reduced();
+
+      const tick = (now: number) => {
+        frame = requestAnimationFrame(tick);
+        // trucks creep along their lane; nothing moves for a reduced-motion visitor
+        if (!still) {
+          const t2 = now / 1000;
+          truckState.forEach((s) => {
+            const p = (s.p + ((t2 * 0.012) % 1)) % 1;
+            truckM.makeTranslation(-180 + p * 360, 3.4, LANE_Z[s.lane] ?? 56);
+            trucks.setMatrixAt(s.i, truckM);
+          });
+          trucks.instanceMatrix.needsUpdate = true;
+        }
+        renderer.render(scene, camera);
+
+        frames += 1;
+        if (now - fpsFrom > 1000) {
+          const fps = Math.round((frames * 1000) / (now - fpsFrom));
+          onFps(fps);
+          if (host.current) host.current.dataset.fps = String(fps);
+          frames = 0;
+          fpsFrom = now;
+        }
+
+        labelTick += 1;
+        if (labelTick % 6 === 0 && labelHost) {
+          const rect = renderer.domElement.getBoundingClientRect();
+          for (const node of labelNodes) {
+            project.copy(node.pos).project(camera);
+            const x = (project.x * 0.5 + 0.5) * rect.width;
+            const y = (-project.y * 0.5 + 0.5) * rect.height;
+            const inside = project.z <= 1 && x > 34 && x < rect.width - 34 && y > 18 && y < rect.height - 6;
+            node.el.style.transform = 'translate(-50%,-100%) translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+            node.el.style.opacity = inside ? '1' : '0';
+          }
+        }
+      };
+      frame = requestAnimationFrame(tick);
+
+      const onResize = () => {
+        if (!host.current) return;
+        const w = host.current.clientWidth || 360;
+        const h = Math.round(Math.min(460, Math.max(300, w * 1.05)));
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+      };
+      window.addEventListener('resize', onResize);
+
+      cleanup = () => {
+        cancelAnimationFrame(frame);
+        window.removeEventListener('resize', onResize);
+        renderer.domElement.removeEventListener('pointerdown', onDown);
+        renderer.domElement.removeEventListener('pointermove', onMove);
+        renderer.domElement.removeEventListener('pointerup', onUp);
+        renderer.domElement.removeEventListener('pointercancel', onUp);
+        for (const node of labelNodes) node.el.remove();
+        scene.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) {
+            obj.geometry.dispose();
+            const material = obj.material;
+            if (Array.isArray(material)) material.forEach((m) => m.dispose());
+            else material.dispose();
+          }
+        });
+        renderer.dispose();
+        renderer.domElement.remove();
+      };
+    })().catch(() => setError(true));
+
+    return () => {
+      disposed = true;
+      cleanup?.();
+    };
+  }, [data, lang, onFps, onOpenBlock, onOpenContainer, onOpenVessel, t]);
+
+  return (
+    <div className="pg-map3d">
+      <div className="pg-map3d-stage" ref={host} aria-label={t('map.scene3d')} role="img">
+        <div className="pg-map3d-labels" ref={labels} aria-hidden="true" />
+      </div>
+      {error && <p className="pg-hint">{t('map.webglOff')}</p>}
+    </div>
+  );
+}

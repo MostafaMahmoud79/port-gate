@@ -14,15 +14,17 @@ const BLOCK_Y = [286, 356, 426, 496];
  *  ships lying at them, the lanes with the trucks that are moving, and the
  *  blocks with the boxes standing in them. Everything on it comes from the
  *  same records the screens read, and everything on it opens its record. */
-export default function YardMap({ t, lang, tick, onOpenContainer, onOpenVessel, onOpenBlock }: {
+export default function DrawnYard({ t, lang, tick = 0, seed, hideHead, onOpenContainer, onOpenVessel, onOpenBlock }: {
   t: T;
   lang: Lang;
-  tick: number;
+  tick?: number;
+  seed?: MapData;
+  hideHead?: boolean;
   onOpenContainer: (id: string) => void;
   onOpenVessel: (id: string) => void;
   onOpenBlock: (block: string) => void;
 }) {
-  const { data, error, loading, reload } = useAsync<MapData>(() => api.map(), [tick]);
+  const { data, error, loading, reload } = useAsync<MapData>(() => (seed ? Promise.resolve(seed) : api.map()), [tick, seed]);
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [picked, setPicked] = useState<string>('');
@@ -71,17 +73,19 @@ export default function YardMap({ t, lang, tick, onOpenContainer, onOpenVessel, 
 
   return (
     <>
-      <div className="pg-page-head">
-        <div>
-          <h1 className="pg-page-title">{t('map.title')}</h1>
-          <p className="pg-page-sub">{t('map.sub')}</p>
+      {!hideHead && (
+        <div className="pg-page-head">
+          <div>
+            <h1 className="pg-page-title">{t('map.title')}</h1>
+            <p className="pg-page-sub">{t('map.sub')}</p>
+          </div>
+          <div className="pg-map-zoom" role="group" aria-label={t('map.zoom')}>
+            <button type="button" className="pg-btn pg-btn-sm" onClick={() => setZoom((z) => Math.min(3, Number((z + 0.25).toFixed(2))))} aria-label={t('map.zoomIn')}>+</button>
+            <button type="button" className="pg-btn pg-btn-sm" onClick={() => setZoom((z) => Math.max(1, Number((z - 0.25).toFixed(2))))} aria-label={t('map.zoomOut')}>−</button>
+            <button type="button" className="pg-btn pg-btn-sm" onClick={() => { setZoom(1); setOffset({ x: 0, y: 0 }); }}>{t('map.reset')}</button>
+          </div>
         </div>
-        <div className="pg-map-zoom" role="group" aria-label={t('map.zoom')}>
-          <button type="button" className="pg-btn pg-btn-sm" onClick={() => setZoom((z) => Math.min(3, Number((z + 0.25).toFixed(2))))} aria-label={t('map.zoomIn')}>+</button>
-          <button type="button" className="pg-btn pg-btn-sm" onClick={() => setZoom((z) => Math.max(1, Number((z - 0.25).toFixed(2))))} aria-label={t('map.zoomOut')}>−</button>
-          <button type="button" className="pg-btn pg-btn-sm" onClick={() => { setZoom(1); setOffset({ x: 0, y: 0 }); }}>{t('map.reset')}</button>
-        </div>
-      </div>
+      )}
 
       <Section title={t('map.scene')} sub={t('map.hint')}>
         <div

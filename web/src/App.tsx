@@ -20,7 +20,7 @@ import Vessels from './screens/Vessels';
 import VesselDetail from './screens/VesselDetail';
 import Gate from './screens/Gate';
 import Yard from './screens/Yard';
-import YardMap from './screens/YardMap';
+import MapScreen from './screens/MapScreen';
 import People from './screens/People';
 import Reports from './screens/Reports';
 import ImportManifest from './screens/ImportManifest';
@@ -197,7 +197,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
       case 'dashboard': return <Dashboard t={t} lang={lang} tick={tick} onOpen={openContainer} />;
       case 'map':
         return (
-          <YardMap
+          <MapScreen
             t={t} lang={lang} tick={tick}
             onOpenContainer={openContainer}
             onOpenVessel={openVessel}
