@@ -1346,7 +1346,9 @@ const fixName = (n: string) => { try { return Buffer.from(n, 'latin1').toString(
         id: 'vs-' + v.id, kind: 'vessel', at: new Date(at).toISOString(),
         title: { ar: 'مركب متوقعة', en: 'Vessel expected' },
         lead: v.name,
-        body: (v.flag?.ar ? 'علم ' + v.flag.ar + ' · ' : '') + 'توصل بعد ' + hours + ' ساعة',
+        body: (v.flag?.ar ? 'علم ' + v.flag.ar + ' · ' : '') + (hours >= 48
+          ? 'توصل بعد ' + Math.round(hours / 24) + ' يوم'
+          : 'توصل بعد ' + hours + ' ساعة'),
         href: '/vessels/' + v.id
       });
     }

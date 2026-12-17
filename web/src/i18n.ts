@@ -308,6 +308,7 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'box.movesSub': { ar: 'كل حركة مربوطة باسم اللي عملها', en: 'Every move carries the name of the person who made it' },
   'map.nm': { ar: 'ميل بحري', en: 'nm' },
   'map.hours': { ar: 'ساعة', en: 'h' },
+  'map.days': { ar: 'يوم', en: 'd' },
   'map.minutes': { ar: 'دقيقة', en: 'min' },
   'map.arriving': { ar: 'على وش الوصول', en: 'Arriving' },
   'map.simulated': { ar: 'محاكاة', en: 'simulated' },

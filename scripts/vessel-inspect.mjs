@@ -1,0 +1,12 @@
+import pg from 'pg';
+import { readFileSync } from 'node:fs';
+const url = readFileSync('/tmp/pgurl', 'utf8').trim();
+const c = new pg.Client({ connectionString: url, ssl: { rejectUnauthorized: false } });
+await c.connect();
+const all = await c.query('select count(*)::int as n from saha.vessels');
+console.log('vessels rows:', all.rows[0].n);
+const rows = await c.query("select id, name, status, eta, speed_kn, distance_nm, origin_ar, last_port_ar, origin_country_ar, heading_deg, transit_countries from saha.vessels where name like '%NURIA%' or name like '%BERLIN%'");
+console.log(JSON.stringify(rows.rows, null, 1));
+const tables = await c.query("select table_name from information_schema.tables where table_schema='saha' order by table_name");
+console.log(tables.rows.map((r) => r.table_name).join(', '));
+await c.end();

@@ -36,17 +36,22 @@ const placeInbound = (list: Inbound[], t: T, lang: Lang) => {
     // each ship comes in on its own lane, so two approaches never draw on top of
     // one another
     const lane = i % 3;
-    const sx = Math.max(32, Math.min(VIEW.w - 32, tx - 96 - lane * 44));
-    const sy = 10 + lane * 13;
+    // each approach starts on its own lane, far enough apart that two ships and
+    // their cards never land on the same patch of sea
+    const sx = Math.max(30, Math.min(VIEW.w - 30, 40 + lane * 78));
+    const sy = 14 + lane * 24;
     const maxNm = Math.max(320, v.distanceNm || 320);
     const f = Math.max(0, Math.min(1, (v.distanceNm || 0) / maxNm));
     const px = sx + (tx - sx) * (1 - f);
     const py = sy + (108 + SHIFT - sy) * (1 - f);
     const hours = v.speedKn > 0 ? v.distanceNm / v.speedKn : 0;
-    const distText = v.distanceNm > 0
-      ? Math.round(v.distanceNm) + ' ' + t('map.nm') + ' · ' + (hours >= 1 ? Math.round(hours) + ' ' + t('map.hours') : Math.round(hours * 60) + ' ' + t('map.minutes'))
-      : t('map.arriving');
-    const flagText = v.flag[lang] + ' · ' + v.originCountry[lang];
+    // a ship days out is counted in days, not in hundreds of hours
+    const group = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    const left = hours >= 48
+      ? Math.round(hours / 24) + ' ' + t('map.days')
+      : hours >= 1 ? Math.round(hours) + ' ' + t('map.hours') : Math.round(hours * 60) + ' ' + t('map.minutes');
+    const distText = v.distanceNm > 0 ? group(v.distanceNm) + ' ' + t('map.nm') + ' · ' + left : t('map.arriving');
+    const flagText = v.originCountry[lang] + ' · ' + v.origin[lang];
     const cardW = Math.max(58, textW(v.name, 8.2), textW(flagText, 6.6) + 14) + 10;
     const chipW = Math.max(52, textW(distText, 7)) + 12;
     // the card sits beside the ship, not on it: to its right when the sea has

@@ -479,8 +479,8 @@ const VESSEL_SEED: Array<{ name: string; voyage: string; berth: string; daysAgo:
   { name: 'CMA CGM TANIT', voyage: 'CT340E', berth: 'B3', daysAgo: 6, status: 'completed' },
   { name: 'COSCO SHIPPING ROSE', voyage: 'CS77N', berth: 'B2', daysAgo: 9, status: 'completed' },
   { name: 'EVER LOTUS', voyage: 'EL902S', berth: 'B1', daysAgo: 14, status: 'completed' },
-  { name: 'HAPAG BERLIN', voyage: 'HB455A', berth: '', daysAgo: -1, status: 'expected' },
-  { name: 'MSC NURIA', voyage: 'MN771E', berth: '', daysAgo: -2, status: 'expected' }
+  { name: 'HAPAG BERLIN', voyage: 'HB455A', berth: '', daysAgo: -11, status: 'expected' },
+  { name: 'MSC NURIA', voyage: 'MN771E', berth: '', daysAgo: -25, status: 'expected' }
 ];
 
 // One row per ship in VESSEL_SEED, in the same order: the file a port keeps,
@@ -503,10 +503,10 @@ const VESSEL_FACTS: Array<{
   { imo: '9492730', mmsi: '416441000', callSign: 'BLBD', flag: { ar: 'تايوان', en: 'Taiwan' }, type: { ar: 'سفينة حاويات', en: 'Container ship' }, gt: 104000, dwt: 104500,
     owner: { ar: 'إيفرجرين', en: 'Evergreen' }, operator: { ar: 'إيفرجرين لاين', en: 'Evergreen Line' }, origin: { ar: 'كاوهسيونج', en: 'Kaohsiung' }, lastPort: { ar: 'بورت سعيد', en: 'Port Said' }, nextPort: { ar: 'الإسكندرية', en: 'Alexandria' }, draftM: 12.4, headingDeg: 300, speedKn: 0, flagCode: 'TW', originCountry: { ar: 'مصر', en: 'Egypt' }, destCountry: { ar: 'مصر', en: 'Egypt' }, transitCountries: [] },
   { imo: '9506083', mmsi: '218795000', callSign: 'DHAK2', flag: { ar: 'ألمانيا', en: 'Germany' }, type: { ar: 'سفينة حاويات', en: 'Container ship' }, gt: 118900, dwt: 124000,
-    owner: { ar: 'هاباج لويد', en: 'Hapag-Lloyd' }, operator: { ar: 'هاباج لويد', en: 'Hapag-Lloyd' }, origin: { ar: 'ليماسول', en: 'Limassol' }, lastPort: { ar: 'ليماسول', en: 'Limassol' }, nextPort: { ar: 'الإسكندرية', en: 'Alexandria' }, draftM: 13.1, headingDeg: 315, speedKn: 12.5, flagCode: 'DE', originCountry: { ar: 'قبرص', en: 'Cyprus' }, destCountry: { ar: 'مصر', en: 'Egypt' }, transitCountries: ['اليونان', 'قبرص'] },
-  // the second one in: Panama flag, straight from Jeddah
+    owner: { ar: 'هاباج لويد', en: 'Hapag-Lloyd' }, operator: { ar: 'هاباج لويد', en: 'Hapag-Lloyd' }, origin: { ar: 'هامبورج', en: 'Hamburg' }, lastPort: { ar: 'هامبورج', en: 'Hamburg' }, nextPort: { ar: 'الإسكندرية', en: 'Alexandria' }, draftM: 13.1, headingDeg: 318, speedKn: 14, flagCode: 'DE', originCountry: { ar: 'ألمانيا', en: 'Germany' }, destCountry: { ar: 'مصر', en: 'Egypt' }, transitCountries: ['إسبانيا', 'مالطا'] },
+  // the long one: Panama flag, in from Shanghai through the Suez approach
   { imo: '9708318', mmsi: '371204000', callSign: '3FQK9', flag: { ar: 'بنما', en: 'Panama' }, type: { ar: 'سفينة حاويات', en: 'Container ship' }, gt: 165400, dwt: 172000,
-    owner: { ar: 'إم إس سي', en: 'MSC' }, operator: { ar: 'إم إس سي', en: 'MSC' }, origin: { ar: 'جدة', en: 'Jeddah' }, lastPort: { ar: 'جدة', en: 'Jeddah' }, nextPort: { ar: 'الإسكندرية', en: 'Alexandria' }, draftM: 15.1, headingDeg: 335, speedKn: 13.8, flagCode: 'PA', originCountry: { ar: 'السعودية', en: 'Saudi Arabia' }, destCountry: { ar: 'مصر', en: 'Egypt' }, transitCountries: ['السعودية'] }
+    owner: { ar: 'إم إس سي', en: 'MSC' }, operator: { ar: 'إم إس سي', en: 'MSC' }, origin: { ar: 'شنغهاي', en: 'Shanghai' }, lastPort: { ar: 'سنغافورة', en: 'Singapore' }, nextPort: { ar: 'الإسكندرية', en: 'Alexandria' }, draftM: 15.1, headingDeg: 335, speedKn: 15, flagCode: 'PA', originCountry: { ar: 'الصين', en: 'China' }, destCountry: { ar: 'مصر', en: 'Egypt' }, transitCountries: ['سنغافورة', 'السعودية'] }
 ];
 
 function pad(n: number, width: number): string {
