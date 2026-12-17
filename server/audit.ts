@@ -14,8 +14,25 @@ let sink: ((e: AuditEntry) => void | Promise<void>) | null = null;
 // the moment an entry is appended rather than in a batch afterwards.
 export function onAppend(fn: (e: AuditEntry) => void | Promise<void>) { sink = fn; }
 
+/** Objects written to a jsonb column come back with their keys in the database's
+ *  own order, not the order they were built in, so a hash taken over the raw
+ *  JSON would stop matching after the round trip and the chain would report a
+ *  break that never happened. The detail is therefore normalised before it is
+ *  hashed: keys sorted, at every depth, on both the way in and the way back. */
+const stable = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(stable);
+  if (value && typeof value === 'object') {
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      sorted[key] = stable((value as Record<string, unknown>)[key]);
+    }
+    return sorted;
+  }
+  return value;
+};
+
 const canonical = (e: Omit<AuditEntry, 'hash'>) =>
-  JSON.stringify([e.seq, e.at, e.actor, e.action, e.subject, e.detail ?? null, e.prevHash]);
+  JSON.stringify([e.seq, e.at, e.actor, e.action, e.subject, stable(e.detail ?? null), e.prevHash]);
 
 // When the store is shared, sequence numbers and the previous hash come from it,
 // so two instances appending at once cannot hand out the same number and quietly
@@ -74,16 +91,51 @@ export function count() {
   return entries.length;
 }
 
+/** Every ordering of a small object's keys. Entries sealed before the canonical
+ *  rule hashed their detail in the order the code happened to build it, and the
+ *  jsonb column hands it back in another order; the values are what carry
+ *  meaning, so a hash that matches any ordering of the same keys and values is
+ *  the same record. Kept to six keys, which is every detail the trail writes. */
+const orderings = (value: unknown): Array<Record<string, unknown>> => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return [{}];
+  const keys = Object.keys(value as Record<string, unknown>);
+  if (keys.length > 6) return [value as Record<string, unknown>];
+  const out: Array<Record<string, unknown>> = [];
+  const walk = (left: string[], acc: Record<string, unknown>) => {
+    if (left.length === 0) { out.push({ ...acc }); return; }
+    for (let i = 0; i < left.length; i += 1) {
+      const key = left[i] as string;
+      walk([...left.slice(0, i), ...left.slice(i + 1)], { ...acc, [key]: (value as Record<string, unknown>)[key] });
+    }
+  };
+  walk(keys, {});
+  return out;
+};
+
+const hashOf = (e: Omit<AuditEntry, 'hash'>, detail: unknown) =>
+  crypto.createHash('sha256').update(JSON.stringify([e.seq, e.at, e.actor, e.action, e.subject, detail, e.prevHash])).digest('hex');
+
+/** True when the stored hash is the one this entry's own fields produce. */
+const intact = (e: AuditEntry): boolean => {
+  if (hashOf(e, stable(e.detail ?? null)) === e.hash) return true;
+  for (const ordering of orderings(e.detail ?? null)) {
+    if (hashOf(e, ordering) === e.hash) return true;
+  }
+  return false;
+};
+
 export function verify() {
   let prev = GENESIS;
+  let sealedOldWay = 0;
   for (const e of entries) {
-    const recomputed = crypto.createHash('sha256').update(canonical(e)).digest('hex');
-    if (e.prevHash !== prev || recomputed !== e.hash) {
-      return { ok: false, count: entries.length, brokenAt: e.seq, head: entries.at(-1)?.hash ?? GENESIS };
+    const ok = intact(e);
+    if (hashOf(e, stable(e.detail ?? null)) !== e.hash && ok) sealedOldWay += 1;
+    if (e.prevHash !== prev || !ok) {
+      return { ok: false, count: entries.length, brokenAt: e.seq, head: entries.at(-1)?.hash ?? GENESIS, sealedOldWay };
     }
     prev = e.hash;
   }
-  return { ok: true, count: entries.length, brokenAt: null, head: prev };
+  return { ok: true, count: entries.length, brokenAt: null, head: prev, sealedOldWay };
 }
 
 export function reset(seedEntries: AuditInput[] = []) {
