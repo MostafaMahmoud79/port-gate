@@ -5,6 +5,7 @@ import { ErrorState, Skeleton, useAsync, useMeta, useToast } from '../components
 import Dialog from '../components/Dialog';
 import { Field, Kpi, Money, Section, Slot, StatusChip } from '../components/bits';
 import { Flag } from '../components/Flag';
+import { Progress } from '../components/Charts';
 import { Files } from '../components/Files';
 import { fmtDate, fmtDateTime, fmtMoney, fmtNum } from '../i18n';
 
@@ -92,6 +93,23 @@ export default function VesselDetail({ t, lang, id, tick, onBack, onOpenContaine
               ))}
             </tbody>
           </table>
+        </div>
+        <div className="pg-prog-stack">
+          <Progress
+            value={v.breakdown.movesDone}
+            max={Math.max(1, v.breakdown.movesPlanned)}
+            label={t('vessel.movesPlanned')}
+            unit={t('vessel.movesShort')}
+            hint={t('vessel.movesDone') + ': ' + fmtNum(v.breakdown.movesDone) + ' / ' + fmtNum(v.breakdown.movesPlanned)}
+          />
+          <Progress
+            value={v.cargo.byTrade.find((x) => x.trade === 'import')?.count ?? 0}
+            max={Math.max(1, v.cargo.total.count)}
+            label={t('vessel.importVsExport')}
+            unit={t('vessel.boxesShort')}
+            hint={t('trade.import') + ' ' + fmtNum(v.cargo.byTrade.find((x) => x.trade === 'import')?.count ?? 0)
+              + ' · ' + t('trade.export') + ' ' + fmtNum(v.cargo.byTrade.find((x) => x.trade === 'export')?.count ?? 0)}
+          />
         </div>
         <div className="pg-chips" style={{ marginBlockStart: 10 }}>
           {v.cargo.bySizeClass.filter((x) => x.count > 0).map((x) => (

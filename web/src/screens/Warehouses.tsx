@@ -5,6 +5,7 @@ import { EmptyState, ErrorState, Skeleton, useAsync, useMeta, useToast } from '.
 import Dialog from '../components/Dialog';
 import { Field, Kpi, Section } from '../components/bits';
 import { Files } from '../components/Files';
+import { Progress } from '../components/Charts';
 import { fmtDate, fmtDateTime, fmtNum } from '../i18n';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
@@ -59,10 +60,8 @@ export function Warehouses({ t, lang, tick, onOpen, canEdit }: {
                 <div className="pg-tile-meta">
                   {t('wh.goods')}: {fmtNum(w.items)}
                 </div>
-                <div className="pg-occ-row" style={{ marginBlockStart: 6 }}>
-                  <span className="pg-occ-name">{w.percent}%</span>
-                  <span className="pg-occ-track"><span className="pg-occ-fill" style={{ width: Math.max(2, w.percent) + '%' }} /></span>
-                  <span className="pg-occ-value pg-num">{fmtNum(w.free)} m³</span>
+                <div style={{ marginBlockStart: 8 }}>
+                  <Progress value={w.used} max={Math.max(1, w.capacityM3)} label={t('wh.occupancy')} unit="m³" tone={w.percent > 85 ? 'warn' : undefined} hint={t('wh.free') + ' ' + fmtNum(w.free) + ' m³'} />
                 </div>
               </div>
               <div className="pg-tile-actions">

@@ -729,3 +729,19 @@
   white-space: nowrap; overflow-wrap: normal; word-break: normal; hyphens: none;
   flex: 0 0 auto; min-width: max-content;
 }
+
+/* the pieces added after the dark stylesheet was written */
+[data-theme="dark"] .pg-login-card { background: #111a23; border-color: #22303d; }
+[data-theme="dark"] .pg-input, [data-theme="dark"] .pg-select, [data-theme="dark"] .pg-pw input {
+  background: #0f1820; color: #e8eef4; border-color: #26343f;
+}
+[data-theme="dark"] .pg-input::placeholder { color: #7f8f9d; }
+[data-theme="dark"] .pg-demo-chip, [data-theme="dark"] .pg-icon-btn-soft {
+  background: #16212b; color: #dbe6ef; border-color: #26343f;
+}
+[data-theme="dark"] .pg-demo { border-block-start-color: #22303d; }
+[data-theme="dark"] .pg-notif { background: #111a23; border-color: #22303d; }
+[data-theme="dark"] .pg-notif-item { background: #16212b; }
+[data-theme="dark"] .pg-prog-track { background: #22303d; }
+[data-theme="dark"] .pg-card-icon { background: rgba(56,189,178,.16); }
+[data-theme="dark"] .pg-tile, [data-theme="dark"] .pg-card { background: var(--surface); }

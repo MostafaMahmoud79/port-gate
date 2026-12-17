@@ -5,6 +5,7 @@ import { ErrorState, Skeleton, useAsync, useMeta, useToast } from '../components
 import Dialog from '../components/Dialog';
 import { Field, Section, Slot, StatusChip } from '../components/bits';
 import { Files } from '../components/Files';
+import { Progress, StorageChart } from '../components/Charts';
 import { MOVE_ICONS } from '../components/icons';
 import { fmtDate, fmtDateTime, fmtMoney, fmtNum, fmtTime } from '../i18n';
 
@@ -84,8 +85,27 @@ export default function ContainerDetail({ t, lang, id, tick, bump, onBack, onOpe
             <div><span className="pg-muted">{t('box.due')}</span><strong className="pg-num pg-strong">{fmtMoney(c.charge.amount, c.charge.currency)}</strong></div>
           </div>
         </div>
-        <div className="pg-inline-bar" aria-hidden="true">
-          <span className="pg-inline-bar-fill" style={{ width: pct + '%' }} />
+        <div className="pg-prog-stack">
+          <Progress
+            value={Math.min(c.charge.days, c.charge.freeDays)}
+            max={Math.max(1, c.charge.freeDays)}
+            label={t('box.freeWindow')}
+            unit={t('common.days')}
+            hint={c.charge.days > c.charge.freeDays
+              ? t('box.overFree', { n: c.charge.days - c.charge.freeDays })
+              : t('box.freeLeft', { n: Math.max(0, c.charge.freeDays - c.charge.days) })}
+            tone={c.charge.days > c.charge.freeDays ? 'over' : undefined}
+          />
+          <Progress
+            value={c.charge.amount}
+            max={Math.max(1, c.invoice.total)}
+            label={t('box.due')}
+            unit={c.charge.currency}
+            hint={fmtMoney(c.charge.amount, c.charge.currency) + ' / ' + fmtMoney(c.invoice.total, c.invoice.currency)}
+          />
+        </div>
+        <div className="pg-chart-block">
+          <StorageChart lines={c.charge.lines} currency={c.charge.currency} lang={lang} />
         </div>
         <p className="pg-hint">
           {c.charge.running ? t('box.running') : t('box.stopped')} · {fmtDate(c.dischargedAt, lang)}
