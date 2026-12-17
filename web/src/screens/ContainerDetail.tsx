@@ -108,9 +108,13 @@ export default function ContainerDetail({ t, lang, id, tick, bump, onBack, onOpe
           <StorageChart lines={c.charge.lines} currency={c.charge.currency} lang={lang} />
         </div>
         <p className="pg-hint">
-          {c.charge.running ? t('box.running') : t('box.stopped')} · {fmtDate(c.dischargedAt, lang)}
-          {c.gateOutAt ? ' → ' + fmtDate(c.gateOutAt, lang) : ''}
-          {c.charge.multiplier !== 1 ? ' · ×' + c.charge.multiplier : ''}
+          {c.charge.running ? t('box.running') : t('box.stopped')} ·{' '}
+          {/* the two dates in one left-to-right run: in a right-to-left page a
+              bare pair of numbers with an arrow between them swaps places, and
+              the clock then reads as if it ended before it started */}
+          <bdi dir="ltr" className="pg-num">
+            {fmtDate(c.dischargedAt, lang)}{c.gateOutAt ? ' → ' + fmtDate(c.gateOutAt, lang) : ''}
+          </bdi>
         </p>
       </Section>
 

@@ -322,6 +322,7 @@ export type AuditEntry = {
   seq: number;
   at: string;
   actor: string;
+  actorName: { ar: string; en: string } | null;
   action: string;
   subject: string;
   detail: Record<string, unknown> | null;

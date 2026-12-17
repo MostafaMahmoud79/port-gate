@@ -9,7 +9,7 @@ import * as yard from './yard.ts';
 import * as pgstore from './pg.ts';
 import * as storage from './storage.ts';
 import type { Charge, Container, Invoice, Move, Role, Staff, Tariff, Vessel } from './yard.ts';
-import { auth, permit, actor, currentSession, signedToken, readSignedToken, checkPassword, createSession, publicUser, SESSION_TTL_SECONDS } from './session.ts';
+import { auth, permit, actor, currentSession, signedToken, readSignedToken, checkPassword, createSession, publicUser, findUser, SESSION_TTL_SECONDS } from './session.ts';
 import * as audit from './audit.ts';
 import { limiter, sniffType, safeFilename, V, bad } from './security.ts';
 
@@ -1296,7 +1296,12 @@ const fixName = (n: string) => { try { return Buffer.from(n, 'latin1').toString(
   app.get('/api/audit', auth('manager', 'supervisor', 'accountant'), api, async (req, res) => {
     const limit = Math.min(200, Math.max(10, Number(req.query.limit ?? 60) || 60));
     await yard.ensureAuditLoaded();
-    res.json({ entries: audit.list(limit), chain: audit.verify() });
+    // the trail records the account that acted; the screen shows the person
+    const entries = audit.list(limit).map((e) => {
+      const user = findUser(e.actor);
+      return { ...e, actorName: user ? user.name : null };
+    });
+    res.json({ entries, chain: audit.verify() });
   });
 
   /* ----- notifications: what happened, each with the record it is about ----- */

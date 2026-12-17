@@ -573,6 +573,8 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'audit.what': { ar: 'عمل ايه', en: 'What' },
   'audit.subject': { ar: 'على ايه', en: 'On' },
   'audit.empty': { ar: 'مفيش حركات مسجلة', en: 'No recorded moves' },
+  'audit.subjectAuth': { ar: 'الحساب', en: 'Account' },
+  'audit.subjectYard': { ar: 'الساحة', en: 'The yard' },
   'audit.action.login_ok': { ar: 'دخول', en: 'Signed in' },
   'audit.action.login_failed': { ar: 'محاولة دخول فاشلة', en: 'Failed sign-in' },
   'audit.action.container_moved': { ar: 'نقل حاوية', en: 'Moved a container' },

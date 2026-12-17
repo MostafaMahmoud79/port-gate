@@ -6,6 +6,65 @@ import { fmtDateTime } from '../i18n';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 
+const DETAIL_LABEL: Record<string, { ar: string; en: string }> = {
+  role: { ar: 'الدور', en: 'Role' },
+  staff: { ar: 'الموظف', en: 'Staff' },
+  to: { ar: 'إلى موقع', en: 'To' },
+  releasedTo: { ar: 'تسليم إلى', en: 'Released to' },
+  amount: { ar: 'المبلغ', en: 'Amount' },
+  currency: { ar: 'العملة', en: 'Currency' },
+  invoiceNo: { ar: 'الفاتورة', en: 'Invoice' },
+  count: { ar: 'العدد', en: 'Count' },
+  voyage: { ar: 'الرحلة', en: 'Voyage' },
+  agent: { ar: 'الوكيل', en: 'Agent' },
+  status: { ar: 'الحالة', en: 'Status' },
+  kind: { ar: 'النوع', en: 'Kind' },
+  qty: { ar: 'الكمية', en: 'Quantity' },
+  unitPrice: { ar: 'سعر الوحدة', en: 'Unit price' },
+  provider: { ar: 'المزوّد', en: 'Provider' },
+  created: { ar: 'صفوف جديدة', en: 'Rows added' },
+  skipped: { ar: 'صفوف متخطاة', en: 'Rows skipped' },
+  position: { ar: 'الوظيفة', en: 'Position' },
+  payBasis: { ar: 'أساس الأجر', en: 'Pay basis' },
+  rate: { ar: 'السعر', en: 'Rate' },
+  active: { ar: 'على الشغل', en: 'Active' },
+  areaM2: { ar: 'المساحة (م²)', en: 'Area (m²)' },
+  capacityM3: { ar: 'السعة (م³)', en: 'Capacity (m³)' },
+  docNo: { ar: 'رقم المستند', en: 'Document no.' },
+  description: { ar: 'البيان', en: 'Description' },
+  volumeM3: { ar: 'الحجم (م³)', en: 'Volume (m³)' },
+  filename: { ar: 'الملف', en: 'File' },
+  bytes: { ar: 'حجم الملف', en: 'Size' },
+  mimeType: { ar: 'نوع الملف', en: 'File type' },
+  subjectType: { ar: 'على', en: 'On' },
+  id: { ar: 'المعرّف', en: 'Id' }
+};
+
+/** What changed, in words: the trail stores fields and values, and a customer
+ *  reading the log should see «الموظف: عمرو حسن · إلى موقع: A-3-2», never the
+ *  JSON the record happens to hold. */
+const detailPhrase = (detail: Record<string, unknown> | null, lang: Lang, t: T): string => {
+  if (!detail) return '';
+  const parts: string[] = [];
+  for (const [key, value] of Object.entries(detail)) {
+    if (value === null || value === undefined || typeof value === 'object') continue;
+    const label = DETAIL_LABEL[key];
+    const name = label ? label[lang] : key;
+    let text: string;
+    if (typeof value === 'boolean') text = value ? (lang === 'ar' ? 'نعم' : 'yes') : (lang === 'ar' ? 'لا' : 'no');
+    else if (key === 'role') text = t('role.' + String(value));
+    else if (key === 'payBasis') text = t('people.pay.' + String(value));
+    else text = String(value);
+    parts.push(name + ': ' + text);
+  }
+  return parts.join(' · ');
+};
+
+/** A subject is a record's name, or one of the two standing subjects the trail
+ *  uses for the account and the yard itself. */
+const subjectText = (subject: string, t: T): string =>
+  subject === 'auth' ? t('audit.subjectAuth') : subject === 'yard' ? t('audit.subjectYard') : subject;
+
 const ACTIONS = [
   'login_ok', 'login_failed', 'container_moved', 'container_released', 'photos_added',
   'manifest_imported', 'vessel_registered', 'vessel_status', 'vessel_service',
@@ -71,12 +130,12 @@ export default function Audit({ t, lang, tick }: { t: T; lang: Lang; tick: numbe
                   <tr key={e.seq}>
                     <td className="pg-num pg-muted">{e.seq}</td>
                     <td className="pg-num">{fmtDateTime(e.at, lang)}</td>
-                    <td className="pg-mono">{e.actor}</td>
+                    <td>{e.actorName ? e.actorName[lang] : e.actor.replace(/@.*$/, '')}</td>
                     <td>{t('audit.action.' + e.action) === 'audit.action.' + e.action ? e.action : t('audit.action.' + e.action)}</td>
-                    <td className="pg-mono">
-                      {e.subject}
-                      {e.detail && Object.keys(e.detail).length > 0 && (
-                        <span className="pg-cell-sub pg-break">{JSON.stringify(e.detail)}</span>
+                    <td>
+                      <span className="pg-mono">{subjectText(e.subject, t)}</span>
+                      {detailPhrase(e.detail, lang, t) !== '' && (
+                        <span className="pg-cell-sub pg-break">{detailPhrase(e.detail, lang, t)}</span>
                       )}
                     </td>
                   </tr>
