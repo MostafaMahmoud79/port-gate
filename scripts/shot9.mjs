@@ -20,7 +20,12 @@ const run = async (theme) => {
   // scroll to the bottom so the sheet's lower edge is in the picture
   const geo = await p.evaluate(() => {
     const list = document.querySelector('.pg-notif-list'); const sheet = document.querySelector('.pg-notif');
-    list.scrollTop = list.scrollHeight;
+    const items0 = [...list.querySelectorAll('.pg-notif-item')];
+    const max = list.scrollHeight - list.clientHeight;
+    const base = list.getBoundingClientRect().top - list.scrollTop;
+    const tops = items0.map((el) => Math.round(el.getBoundingClientRect().top - base));
+    const start = tops.filter((t) => t <= max).pop() ?? 0;
+    list.scrollTop = Math.max(0, start - 6);
     const items = [...list.querySelectorAll('.pg-notif-item')];
     const last = items[items.length - 1].getBoundingClientRect();
     const lr = list.getBoundingClientRect(); const sr = sheet.getBoundingClientRect();

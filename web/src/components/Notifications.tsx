@@ -140,8 +140,9 @@ export default function Notifications({ t, lang, onNavigate }: {
                       <span className="pg-notif-icon" aria-hidden><Icon size={15} strokeWidth={2} /></span>
                       <span className="pg-notif-text">
                         <span className="pg-notif-lead">{n.lead}</span>
-                        <span className="pg-notif-sub">{n.title[lang]}</span>
-                        {n.body ? <span className="pg-notif-meta">{n.body}</span> : null}
+                        <span className="pg-notif-sub">
+                          {n.title[lang]}{n.body ? <span className="pg-notif-meta"> · {n.body}</span> : null}
+                        </span>
                       </span>
                     </button>
                     <button type="button" className="pg-notif-x" aria-label={t('notif.dismiss')} onClick={() => dismiss(n.id)}>

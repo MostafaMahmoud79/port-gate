@@ -1990,3 +1990,13 @@ html .pg-sheet-overlay .pg-sheet-item.is-on { background: color-mix(in srgb, var
 /* rows keep their height: a flex column must not shrink them to fit the sheet */
 .pg-notif-item { flex: 0 0 auto; }
 .pg-notif-main { flex: 1 1 auto; min-width: 0; }
+/* two compact lines per row: the number, then one complete sentence with its detail */
+.pg-notif-item { padding: 0; }
+.pg-notif-main { padding: 8px 6px 8px 9px; gap: 8px; }
+.pg-notif-text { gap: 1px; }
+.pg-notif-sub { font-size: 11px; line-height: 1.3; }
+.pg-notif-meta { font-size: 10px; line-height: 1.3; }
+/* a touch tighter and a touch taller: eight rows of mixed types fit with the lower edge in view */
+.pg-notif-main { padding: 6px 6px 6px 9px; }
+.pg-notif-lead { font-size: 12px; }
+.pg-notif { max-height: 54dvh; }
