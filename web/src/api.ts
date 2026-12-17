@@ -418,6 +418,40 @@ const qs = (params: Record<string, string | number | undefined>) => {
   return s ? '?' + s : '';
 };
 
+export type MoneyInvoice = {
+  id: string;
+  no: string;
+  kind: 'container' | 'vessel';
+  containerId: string | null;
+  customerId: string | null;
+  currency: 'USD' | 'EGP';
+  total: number;
+  issuedAt: string;
+  issuedBy: string;
+  status: 'draft' | 'issued' | 'part_paid' | 'paid' | 'void';
+  dueAt: string | null;
+  note: string | null;
+  paid: number;
+  balance: number;
+  lines: Array<{ labelAr: string; labelEn: string; date: string; qty: number; rate: number; amount: number }>;
+};
+
+export type MoneyPayment = {
+  id: string;
+  receiptNo: string;
+  invoiceId: string;
+  amount: number;
+  currency: 'USD' | 'EGP';
+  method: 'cash' | 'bank' | 'cheque';
+  reference: string | null;
+  receivedBy: string;
+  receivedByName: string;
+  at: string;
+  note: string | null;
+};
+
+export type MoneyTotals = { billed: number; collected: number; outstanding: number };
+
 export const api = {
   me: () => get<{ user: User | null }>('/api/auth/me'),
   login: (email: string, password: string) =>
@@ -425,6 +459,11 @@ export const api = {
   logout: () => send<{ ok: boolean }>('/api/auth/logout', 'POST'),
 
   dashboard: () => get<Dashboard>('/api/dashboard'),
+  invoices: () => get<{ invoices: MoneyInvoice[]; totals: MoneyTotals }>('/api/invoices'),
+  invoicePayments: (id: string) => get<{ payments: MoneyPayment[] }>('/api/invoices/' + encodeURIComponent(id) + '/payments'),
+  issueInvoice: (containerId: string) => send<{ invoice: MoneyInvoice }>('/api/containers/' + encodeURIComponent(containerId) + '/invoice', 'POST', {}),
+  takePayment: (invoiceId: string, body: { amount: number; currency: 'USD' | 'EGP'; method: 'cash' | 'bank' | 'cheque'; receivedBy: string; reference?: string; note?: string }) =>
+    send<{ payment: MoneyPayment; invoice: MoneyInvoice }>('/api/invoices/' + encodeURIComponent(invoiceId) + '/payments', 'POST', body),
   containers: (params: { q?: string; status?: string; trade?: string; page?: number; pageSize?: number } = {}) =>
     get<ContainersPage>('/api/containers' + qs(params)),
   container: (id: string) => get<{ container: ContainerDetail }>('/api/containers/' + encodeURIComponent(id)),

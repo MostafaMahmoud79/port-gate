@@ -225,6 +225,7 @@ const META: Record<string, { title: string; desc: string }> = {
   '/tariff': { title: 'ساحة — التعريفة', desc: 'تعريفة التخزين: الأيام المجانية، سعر اليوم للـ20 والـ40، ومضاعفات الخطر والخارج المقاس.' },
   '/warehouses': { title: 'ساحة — المخازن', desc: 'المخازن ومساحتها وسعتها، والمسؤول عنها، والبضاعة اللي جواها وحركتها.' },
   '/people': { title: 'ساحة — الأفراد', desc: 'دليل أفراد الساحة بكل الوظائف، صلاحياتها، وإنتاجية كل واحد النهاردة.' },
+  '/money': { title: 'ساحة — الفلوس', desc: 'الفواتير والتحصيل والأرصدة وأعمار الدين، كل جنيه على سطر باسم اللي عمله.' },
   '/reports': { title: 'ساحة — التقارير', desc: 'حاويات راكدة، حاويات متأخرة، إشغال الساحة، وإنتاجية الأفراد.' },
   '/import': { title: 'ساحة — استيراد البيان', desc: 'استيراد بيان المركب من إكسل مع مراجعة كل صف قبل الحفظ.' },
   '/yard': { title: 'ساحة — الساحة', desc: 'كل بلوك وصف ودور، والحاويات اللي واقفة فيه، والإشغال.' },
@@ -284,7 +285,7 @@ function pageShell({ title, description, robots = 'noindex, nofollow', canonical
       '</head>');
 }
 
-const APP_PATHS = new Set(['/', '/login', '/dashboard', '/map', '/containers', '/warehouses', '/vessels', '/gate', '/yard', '/people', '/reports', '/import', '/audit', '/settings']);
+const APP_PATHS = new Set(['/', '/login', '/dashboard', '/map', '/containers', '/warehouses', '/vessels', '/gate', '/yard', '/people', '/reports', '/import', '/money', '/audit', '/settings']);
 
 app.use(express.static(dist, {
   index: false,
