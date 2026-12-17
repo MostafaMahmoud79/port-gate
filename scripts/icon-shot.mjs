@@ -1,0 +1,17 @@
+import puppeteer from 'puppeteer-core';
+import { mkdirSync } from 'node:fs';
+const base = process.argv[2] || 'http://127.0.0.1:3100';
+const OUT = process.argv[3] || '/tmp/ic';
+mkdirSync(OUT, { recursive: true });
+const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox'] });
+const page = await browser.newPage();
+await page.setViewport({ width: 390, height: 844, isMobile: true, deviceScaleFactor: 3 });
+await page.goto(base + '/', { waitUntil: 'networkidle2', timeout: 45000 });
+await new Promise((r) => setTimeout(r, 900));
+await page.screenshot({ path: OUT + '/signin-3x.png' });
+await page.evaluate(async () => { await fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'include', body: JSON.stringify({ email: 'manager@yard.demo', password: 'yard2026' }) }); });
+await page.goto(base + '/', { waitUntil: 'networkidle2' });
+await new Promise((r) => setTimeout(r, 1200));
+await page.screenshot({ path: OUT + '/header-3x.png', clip: { x: 0, y: 0, width: 390, height: 90 } });
+console.log('shots at deviceScaleFactor 3');
+await browser.close();

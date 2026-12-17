@@ -1,0 +1,20 @@
+import puppeteer from 'puppeteer-core';
+import { mkdirSync } from 'node:fs';
+const base = process.argv[2] || 'https://port-gate-five.vercel.app';
+const OUT = process.argv[3] || '/tmp/au';
+mkdirSync(OUT, { recursive: true });
+const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox'] });
+const page = await browser.newPage();
+await page.setViewport({ width: 390, height: 844, isMobile: true, deviceScaleFactor: 2 });
+await page.goto(base + '/', { waitUntil: 'networkidle2', timeout: 60000 });
+await page.evaluate(async () => { await fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'include', body: JSON.stringify({ email: 'manager@yard.demo', password: 'yard2026' }) }); });
+await page.goto(base + '/audit', { waitUntil: 'networkidle2', timeout: 60000 });
+await new Promise((r) => setTimeout(r, 1800));
+const info = await page.evaluate(() => {
+  const chip = document.querySelector('.pg-page-head .pg-chip');
+  const rows = Array.from(document.querySelectorAll('.pg-table tbody tr')).slice(0, 2).map((tr) => (tr.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80));
+  return { chip: chip ? chip.textContent?.trim() : null, chipClass: chip ? chip.className : null, rows, count: document.querySelectorAll('.pg-table tbody tr').length };
+});
+await page.screenshot({ path: OUT + '/audit.png' });
+console.log(JSON.stringify(info, null, 1));
+await browser.close();

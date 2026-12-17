@@ -1857,3 +1857,7 @@ html .pg-sheet-overlay .pg-sheet-item.is-on { background: color-mix(in srgb, var
 [data-theme="dark"] .pg-demo-title { color: var(--ink-2); }
 [data-theme="dark"] .pg-demo-row { background: var(--surface-2); color: var(--ink); }
 [data-theme="dark"] .pg-hint { color: var(--muted); }
+
+/* the mark is the vector itself, so it stays sharp at any size and density */
+.pg-mark, .pg-login-mark { image-rendering: auto; }
+.pg-brand .pg-mark { width: 34px; height: 34px; }
