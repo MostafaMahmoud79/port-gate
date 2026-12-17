@@ -69,3 +69,24 @@ Proved against the live database:
 The app's data layer still reads the key-value store. Next step: connect the API
 as `saha_app`, seed the demo data into these tables, move the reads and writes onto
 SQL, and prove a change survives a reload in a clean session.
+
+## How the running app uses it
+
+- Login role `saha_api` (no bypassrls) with `set role saha_app` as its default, so
+  every connection acts as the app role. Its password lives in the Vercel env var
+  `PG_DATABASE_URL` (pooler host, port 6543) and in `~/.saha-dsn` on the build
+  machine, never in the repo.
+- Each request runs inside `pg.asPosition(position)`, where the position comes
+  from the signed-in role: manager → operations_manager, supervisor →
+  shift_supervisor, clerk → gate_clerk, accountant → shift_supervisor.
+- `server/pg.ts` reads the whole yard under that position (cached 800 ms per
+  position) and writes one collection per change, in one transaction, as
+  `jsonb_to_recordset` upserts plus a delete of the rows that left the collection.
+- The audit chain is appended by `saha.writeAudit`: an advisory lock, then
+  `saha.audit_head()` (security definer, so every position may append without
+  being able to read the trail), then the insert with the hash.
+- Files: bytes in the private Supabase Storage bucket `saha-files`, the record in
+  `saha.attachments`. `SUPABASE_SECRET_KEY` in the Vercel env var and
+  `~/.saha-storage-key` locally. Nothing in the database holds file bytes.
+- Without `PG_DATABASE_URL` the app falls back to the seed in memory, which is
+  how the unit tests run.
