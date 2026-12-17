@@ -68,7 +68,7 @@ export default function YardMap3D({ t, lang, data, onOpenContainer, onOpenVessel
       const width = host.current.clientWidth || 360;
       const height = Math.round(Math.min(460, Math.max(300, width * 1.05)));
       const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
-      renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+      renderer.setPixelRatio(Math.min(1.75, window.devicePixelRatio || 1));
       renderer.setSize(width, height, false);
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -395,6 +395,10 @@ export default function YardMap3D({ t, lang, data, onOpenContainer, onOpenVessel
       const project = new THREE.Vector3();
       let frames = 0;
       let fpsFrom = performance.now();
+      // A weak device gets a cheaper picture rather than a slideshow: after the
+      // first seconds the scene drops its shadows and its extra pixels once.
+      let degraded = false;
+      let checks = 0;
       let labelTick = 0;
       const still = reduced();
 
@@ -419,6 +423,14 @@ export default function YardMap3D({ t, lang, data, onOpenContainer, onOpenVessel
           if (host.current) host.current.dataset.fps = String(fps);
           frames = 0;
           fpsFrom = now;
+          checks += 1;
+          if (!degraded && checks >= 2 && fps < 32) {
+            degraded = true;
+            renderer.setPixelRatio(1);
+            renderer.shadowMap.enabled = false;
+            sun.castShadow = false;
+            scene.traverse((obj) => { if (obj instanceof THREE.Mesh) obj.castShadow = false; });
+          }
         }
 
         labelTick += 1;
