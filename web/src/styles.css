@@ -1987,3 +1987,6 @@ html .pg-sheet-overlay .pg-sheet-item.is-on { background: color-mix(in srgb, var
 .pg-notif-meta { font-size: 10px; line-height: 1.35; color: var(--muted); white-space: normal; overflow: visible; text-overflow: clip; }
 .pg-notif-lead { font-size: 12.5px; }
 .pg-notif-list { scroll-snap-type: y mandatory; }
+/* rows keep their height: a flex column must not shrink them to fit the sheet */
+.pg-notif-item { flex: 0 0 auto; }
+.pg-notif-main { flex: 1 1 auto; min-width: 0; }
