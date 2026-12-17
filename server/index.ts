@@ -208,6 +208,7 @@ const META: Record<string, { title: string; desc: string }> = {
   '/vessels': { title: 'ساحة — المراكب', desc: 'المراكب الواصلة، بياناتها، وخدمات المركب وفاتورته.' },
   '/gate': { title: 'ساحة — البوابة', desc: 'خروج الحاوية من البوابة: مين استلم، حالة الحاوية، وإذن التسليم.' },
   '/tariff': { title: 'ساحة — التعريفة', desc: 'تعريفة التخزين: الأيام المجانية، سعر اليوم للـ20 والـ40، ومضاعفات الخطر والخارج المقاس.' },
+  '/warehouses': { title: 'ساحة — المخازن', desc: 'المخازن ومساحتها وسعتها، والمسؤول عنها، والبضاعة اللي جواها وحركتها.' },
   '/people': { title: 'ساحة — الأفراد', desc: 'دليل أفراد الساحة بكل الوظائف، صلاحياتها، وإنتاجية كل واحد النهاردة.' },
   '/reports': { title: 'ساحة — التقارير', desc: 'حاويات راكدة، حاويات متأخرة، إشغال الساحة، وإنتاجية الأفراد.' },
   '/import': { title: 'ساحة — استيراد البيان', desc: 'استيراد بيان المركب من إكسل مع مراجعة كل صف قبل الحفظ.' },
@@ -262,7 +263,7 @@ function pageShell({ title, description, robots = 'noindex, nofollow', canonical
       '</head>');
 }
 
-const APP_PATHS = new Set(['/', '/login', '/dashboard', '/map', '/containers', '/vessels', '/gate', '/yard', '/people', '/reports', '/import', '/audit', '/settings']);
+const APP_PATHS = new Set(['/', '/login', '/dashboard', '/map', '/containers', '/warehouses', '/vessels', '/gate', '/yard', '/people', '/reports', '/import', '/audit', '/settings']);
 
 app.use(express.static(dist, {
   index: false,
@@ -315,9 +316,10 @@ app.get('*', (req, res, next) => {
   const invoiceMatch = p.match(/^\/invoice\/([A-Za-z0-9_-]{2,40})$/);
   const containerMatch = p.match(/^\/containers\/([A-Za-z0-9_-]{2,40})$/);
   const vesselMatch = p.match(/^\/vessels\/([A-Za-z0-9_-]{2,40})$/);
+  const warehouseMatch = p.match(/^\/warehouses\/([A-Za-z0-9_-]{2,40})$/);
 
-  if (APP_PATHS.has(p) || invoiceMatch || containerMatch || vesselMatch) {
-    const key = APP_PATHS.has(p) ? p : invoiceMatch ? '/containers' : containerMatch ? '/containers' : '/vessels';
+  if (APP_PATHS.has(p) || invoiceMatch || containerMatch || vesselMatch || warehouseMatch) {
+    const key = APP_PATHS.has(p) ? p : invoiceMatch ? '/containers' : containerMatch ? '/containers' : vesselMatch ? '/vessels' : '/warehouses';
     const m = META[key] ?? META['/dashboard'];
     if (!m) return next();
     let boot = SHELLS[key]?.() ?? bootShell({ title: m.title, sub: '', cards: 1 });

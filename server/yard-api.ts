@@ -391,6 +391,18 @@ export function registerYardApi(app: Express): void {
       expiring,
       topCustomers: [...customers.values()].sort((a, b) => b.amount - a.amount).slice(0, 5),
       month: { revenue: Math.round(monthRevenue * 100) / 100, boxes: inYard.length, delivered: all.filter((c) => c.gateOutAt).length },
+      warehouses: (() => {
+        const list = yard.snapshot().warehouses;
+        const capacity = list.reduce((sum, w) => sum + w.capacityM3, 0);
+        const used = list.reduce((sum, w) => sum + yard.warehouseUsage(w).used, 0);
+        return {
+          count: list.length,
+          capacity: Math.round(capacity),
+          used: Math.round(used),
+          free: Math.round(capacity - used),
+          percent: capacity ? Math.round((used / capacity) * 100) : 0
+        };
+      })(),
       trend,
       generatedAt: new Date(at).toISOString()
     });
@@ -872,6 +884,138 @@ export function registerYardApi(app: Express): void {
     });
   });
 
+  /* ----- warehouses ----- */
+  const warehouseOut = (w: yard.Warehouse) => {
+    const usage = yard.warehouseUsage(w);
+    const manager = w.managerStaffId ? yard.findStaff(w.managerStaffId) : null;
+    return {
+      id: w.id,
+      name: w.name,
+      zone: w.zone,
+      areaM2: w.areaM2,
+      capacityM3: w.capacityM3,
+      manager: manager ? { id: manager.id, name: manager.name, position: manager.position } : null,
+      used: usage.used,
+      free: usage.free,
+      percent: usage.percent,
+      items: usage.items
+    };
+  };
+
+  app.get('/api/warehouses', auth('manager', 'supervisor', 'clerk', 'accountant'), api, (req, res) => {
+    const list = yard.snapshot().warehouses.map(warehouseOut);
+    const capacity = list.reduce((sum, w) => sum + w.capacityM3, 0);
+    const used = list.reduce((sum, w) => sum + w.used, 0);
+    res.json({
+      warehouses: list,
+      totals: { count: list.length, capacity, used, percent: capacity ? Math.round((used / capacity) * 100) : 0 }
+    });
+  });
+
+  app.get('/api/warehouses/:id', auth('manager', 'supervisor', 'clerk', 'accountant'), api, (req, res) => {
+    const w = yard.findWarehouse(String(req.params.id ?? ''));
+    if (!w) return res.status(404).json({ error: 'not_found', message: 'Warehouse not found' });
+    res.json({
+      warehouse: warehouseOut(w),
+      contents: w.items.map((item) => ({ ...item })),
+      moves: yard.warehouseMovesOf(w.id)
+    });
+  });
+
+  app.post('/api/warehouses', auth('manager'), write, async (req, res) => {
+    const nameAr = V.text(prop(req.body, 'nameAr'), { min: 2, max: 60 });
+    const nameEn = V.text(prop(req.body, 'nameEn'), { min: 2, max: 60 });
+    const zoneAr = V.text(prop(req.body, 'zoneAr'), { max: 80 });
+    const areaM2 = V.num(prop(req.body, 'areaM2'), { min: 10, max: 1_000_000 });
+    const capacityM3 = V.num(prop(req.body, 'capacityM3'), { min: 10, max: 10_000_000 });
+    const managerStaffId = V.text(prop(req.body, 'managerStaffId'), { max: 20 });
+    if (!nameAr || !nameEn || areaM2 === null || capacityM3 === null) {
+      return bad(res, 'invalid_warehouse', 'Name, area and capacity are required');
+    }
+    const warehouse: yard.Warehouse = {
+      id: yard.nextId('WH'),
+      name: { ar: nameAr, en: nameEn },
+      zone: { ar: zoneAr ?? '—', en: zoneAr ?? '—' },
+      areaM2,
+      capacityM3,
+      managerStaffId: managerStaffId ?? null,
+      items: []
+    };
+    yard.saveWarehouse(warehouse);
+    await recordTrail({ actor: actor(req).username, action: 'warehouse_added', subject: warehouse.name.en, detail: { areaM2, capacityM3 } });
+    await yard.flushed();
+    res.json({ warehouse: warehouseOut(warehouse) });
+  });
+
+  app.post('/api/warehouses/:id/move', permit('warehouse.move'), write, async (req, res) => {
+    const w = yard.findWarehouse(String(req.params.id ?? ''));
+    if (!w) return res.status(404).json({ error: 'not_found', message: 'Warehouse not found' });
+    const kind = V.oneOf(prop(req.body, 'kind'), ['in', 'out'] as const);
+    const docNo = V.text(prop(req.body, 'docNo'), { min: 2, max: 40 });
+    const description = V.text(prop(req.body, 'description'), { min: 2, max: 80 });
+    const qty = V.num(prop(req.body, 'qty'), { min: 0.1, max: 1_000_000 });
+    const volumeM3 = V.num(prop(req.body, 'volumeM3'), { min: 0.1, max: 1_000_000 });
+    const customer = V.text(prop(req.body, 'customer'), { max: 80 });
+    const staff = yard.findStaff(String(prop(req.body, 'staffId') ?? ''));
+    const itemId = V.text(prop(req.body, 'itemId'), { max: 20 });
+    if (!kind || !docNo || !description || qty === null || volumeM3 === null) {
+      return bad(res, 'invalid_move', 'The document, the goods, the quantity and the volume are required');
+    }
+    if (!staff) return bad(res, 'staff_required', 'Record who did the movement');
+
+    if (kind === 'in') {
+      const usage = yard.warehouseUsage(w);
+      if (usage.used + volumeM3 > w.capacityM3) {
+        return res.status(409).json({ error: 'warehouse_full', message: 'This warehouse does not have that much room', free: usage.free });
+      }
+      w.items = [...w.items, {
+        id: yard.nextId('WI'),
+        description: { ar: description, en: description },
+        qty,
+        unit: { ar: 'وحدة', en: 'units' },
+        volumeM3,
+        customer: { ar: customer ?? '—', en: customer ?? '—' },
+        inAt: new Date().toISOString()
+      }];
+    } else {
+      const target = itemId ? w.items.find((item) => item.id === itemId) : w.items.find((item) => item.description.ar === description);
+      if (!target) return res.status(404).json({ error: 'item_not_found', message: 'No such goods in this warehouse' });
+      const share = target.volumeM3 > 0 ? Math.min(1, volumeM3 / target.volumeM3) : 0;
+      const remaining = Math.round((target.volumeM3 - volumeM3) * 100) / 100;
+      w.items = remaining <= 0
+        ? w.items.filter((item) => item.id !== target.id)
+        : w.items.map((item) => (item.id === target.id
+          ? { ...item, qty: Math.max(0, Math.round((item.qty - item.qty * share) * 100) / 100), volumeM3: remaining }
+          : item));
+    }
+    yard.saveWarehouse(w);
+    yard.addWarehouseMove({
+      id: yard.nextId('WM'),
+      warehouseId: w.id,
+      kind,
+      docNo,
+      description: { ar: description, en: description },
+      qty,
+      volumeM3,
+      customer: { ar: customer ?? '—', en: customer ?? '—' },
+      at: new Date().toISOString(),
+      staffId: staff.id,
+      staffName: staff.name
+    });
+    await recordTrail({
+      actor: actor(req).username,
+      action: kind === 'in' ? 'warehouse_in' : 'warehouse_out',
+      subject: w.name.en,
+      detail: { docNo, description, qty, volumeM3, staff: staff.name.en }
+    });
+    await yard.flushed();
+    res.json({
+      warehouse: warehouseOut(w),
+      contents: w.items.map((item) => ({ ...item })),
+      moves: yard.warehouseMovesOf(w.id)
+    });
+  });
+
   /* ----- reports ----- */
   app.get('/api/reports', auth('manager', 'supervisor', 'accountant'), api, (req, res) => {
     const at = now();
@@ -898,6 +1042,10 @@ export function registerYardApi(app: Express): void {
           };
         })
         .sort((a, b) => b.moves - a.moves),
+      warehouses: yard.snapshot().warehouses.map((w) => {
+        const usage = yard.warehouseUsage(w);
+        return { id: w.id, name: w.name, zone: w.zone, capacity: w.capacityM3, used: usage.used, free: usage.free, percent: usage.percent };
+      }),
       totals: {
         moves: moves.length,
         gateOuts: moves.filter((m) => m.kind === 'gate_out').length,

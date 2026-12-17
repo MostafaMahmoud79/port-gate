@@ -53,6 +53,7 @@ const shots: Array<[string, string]> = [
   ['07-vessels', '/vessels'],
   ['08-vessel', '/vessels/' + ids.vessel],
   ['09-people', '/people'],
+  ['09b-warehouses', '/warehouses'],
   ['10-reports', '/reports'],
   ['11-import', '/import'],
   ['12-audit', '/audit'],

@@ -52,8 +52,8 @@ export const publicUser = (u: User) => ({ username: u.username, role: u.role, na
 // signed in may change.
 export const ROLE_CAPS: Record<Role, readonly string[]> = {
   manager: ['*'],
-  supervisor: ['container.release', 'container.move', 'container.gate_out', 'invoice.issue', 'reports.view', 'vessel.register', 'vessel.services', 'staff.edit'],
-  clerk: ['container.receive', 'container.gate_in', 'container.gate_out', 'container.move', 'container.place', 'container.discharge', 'container.inspect', 'vessel.register', 'vessel.services'],
+  supervisor: ['container.release', 'container.move', 'container.gate_out', 'invoice.issue', 'reports.view', 'vessel.register', 'vessel.services', 'staff.edit', 'warehouse.move'],
+  clerk: ['container.receive', 'container.gate_in', 'container.gate_out', 'container.move', 'container.place', 'container.discharge', 'container.inspect', 'vessel.register', 'vessel.services', 'warehouse.move'],
   accountant: ['invoice.view', 'reports.view']
 };
 

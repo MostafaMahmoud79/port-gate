@@ -39,7 +39,7 @@ export default function Dashboard({ t, lang, tick, onOpen }: {
           <TrendChart data={data.trend} lang={lang} currency={data.money.currency} />
         </Section>
 
-        <Section title={t('dash.occupancy')} sub={t('dash.occupancyHint', { used: fmtNum(data.yard.usedTeu), capacity: fmtNum(data.yard.capacityTeu) })}>
+        <Section title={t('wh.occupancy')} sub={t('dash.occupancyHint', { used: fmtNum(data.yard.usedTeu), capacity: fmtNum(data.yard.capacityTeu) })}>
           <OccupancyBars blocks={data.yard.blocks} />
           <div className="pg-inline-bar" aria-hidden="true">
             <span className="pg-inline-bar-fill" style={{ width: usedPct + '%' }} />
@@ -73,6 +73,14 @@ export default function Dashboard({ t, lang, tick, onOpen }: {
             ))}
           </ul>
         )}
+      </Section>
+
+      <Section title={t('wh.title')} sub={t('wh.sub')}>
+        <div className="pg-kpis pg-kpis-3">
+          <Kpi label={t('wh.count')} value={data.warehouses.count} />
+          <Kpi label={t('wh.used')} value={data.warehouses.used} unit="m³" hint={t('wh.capacity') + ' ' + fmtNum(data.warehouses.capacity) + ' m³'} />
+          <Kpi label={t('wh.occupancy')} value={data.warehouses.percent} unit="%" tone={data.warehouses.percent > 85 ? 'warn' : 'ok'} hint={t('wh.free') + ' ' + fmtNum(data.warehouses.free) + ' m³'} />
+        </div>
       </Section>
 
       <div className="pg-dash-grid">

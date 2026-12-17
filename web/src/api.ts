@@ -177,9 +177,41 @@ export type Dashboard = {
   expiring: ContainerSummary[];
   topCustomers: { name: Bi; containers: number; amount: number }[];
   month: { revenue: number; boxes: number; delivered: number };
+  warehouses: { count: number; capacity: number; used: number; free: number; percent: number };
   trend: { date: string; moves: number; gateOuts: number; revenue: number }[];
   generatedAt: string;
 };
+
+export type WarehouseRow = {
+  id: string;
+  name: Bi;
+  zone: Bi;
+  areaM2: number;
+  capacityM3: number;
+  manager: { id: string; name: Bi; position: string } | null;
+  used: number;
+  free: number;
+  percent: number;
+  items: number;
+};
+
+export type WarehouseItem = { id: string; description: Bi; qty: number; unit: Bi; volumeM3: number; customer: Bi; inAt: string };
+
+export type WarehouseMove = {
+  id: string;
+  warehouseId: string;
+  kind: 'in' | 'out';
+  docNo: string;
+  description: Bi;
+  qty: number;
+  volumeM3: number;
+  customer: Bi;
+  at: string;
+  staffId: string;
+  staffName: Bi;
+};
+
+export type WarehouseDetail = { warehouse: WarehouseRow; contents: WarehouseItem[]; moves: WarehouseMove[] };
 
 export type MapVessel = { id: string; name: string; voyage: string; status: VesselStatus; agent: Bi };
 export type MapBlock = {
@@ -203,6 +235,7 @@ export type Reports = {
   overdue: ContainerSummary[];
   occupancy: { block: string; slots: number; used: number; teu: number; capacityTeu: number; percent: number }[];
   productivity: { staffId: string; name: Bi; position: string; payBasis: PayBasis; rate: number; moves: number; pay: number }[];
+  warehouses: { id: string; name: Bi; zone: Bi; capacity: number; used: number; free: number; percent: number }[];
   totals: { moves: number; gateOuts: number; accrued: number; currency: 'USD' | 'EGP' };
   generatedAt: string;
 };
@@ -364,6 +397,12 @@ export const api = {
 
   reports: () => get<Reports>('/api/reports'),
   map: () => get<YardMap>('/api/map'),
+  warehouses: () => get<{ warehouses: WarehouseRow[]; totals: { count: number; capacity: number; used: number; percent: number } }>('/api/warehouses'),
+  warehouse: (id: string) => get<WarehouseDetail>('/api/warehouses/' + encodeURIComponent(id)),
+  createWarehouse: (body: { nameAr: string; nameEn: string; zoneAr: string; areaM2: number; capacityM3: number; managerStaffId?: string }) =>
+    send<{ warehouse: WarehouseRow }>('/api/warehouses', 'POST', body),
+  warehouseMove: (id: string, body: { kind: 'in' | 'out'; docNo: string; description: string; qty: number; volumeM3: number; customer?: string; staffId: string; itemId?: string }) =>
+    send<WarehouseDetail>('/api/warehouses/' + encodeURIComponent(id) + '/move', 'POST', body),
   alerts: () => get<{ alerts: Alert[]; counts: { freeEnding: number; overdue: number } }>('/api/alerts'),
   audit: (limit = 60) => get<{ entries: AuditEntry[]; chain: AuditChain }>('/api/audit' + qs({ limit })),
   resetDemo: () => send<{ ok: boolean }>('/api/demo/reset', 'POST'),

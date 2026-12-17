@@ -22,6 +22,7 @@ import Gate from './screens/Gate';
 import Yard from './screens/Yard';
 import MapScreen from './screens/MapScreen';
 import People from './screens/People';
+import { Warehouses, WarehouseFile } from './screens/Warehouses';
 import Reports from './screens/Reports';
 import ImportManifest from './screens/ImportManifest';
 import Audit from './screens/Audit';
@@ -30,13 +31,13 @@ import ContainerCard from './screens/ContainerCard';
 import InvoiceView from './screens/InvoiceView';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
-type Route = 'dashboard' | 'map' | 'containers' | 'yard' | 'gate' | 'vessels' | 'people' | 'reports' | 'import' | 'audit' | 'settings';
+type Route = 'dashboard' | 'map' | 'containers' | 'yard' | 'gate' | 'vessels' | 'warehouses' | 'people' | 'reports' | 'import' | 'audit' | 'settings';
 
 const NAV: Record<string, Route[]> = {
-  manager: ['dashboard', 'map', 'containers', 'gate', 'yard', 'vessels', 'people', 'reports', 'import', 'audit'],
-  supervisor: ['dashboard', 'map', 'containers', 'gate', 'vessels', 'reports', 'import', 'audit'],
-  clerk: ['map', 'containers', 'gate', 'yard', 'vessels', 'import'],
-  accountant: ['dashboard', 'map', 'containers', 'vessels', 'reports', 'audit']
+  manager: ['dashboard', 'map', 'containers', 'gate', 'yard', 'vessels', 'warehouses', 'people', 'reports', 'import', 'audit'],
+  supervisor: ['dashboard', 'map', 'containers', 'gate', 'vessels', 'warehouses', 'reports', 'import', 'audit'],
+  clerk: ['map', 'containers', 'gate', 'yard', 'vessels', 'warehouses', 'import'],
+  accountant: ['dashboard', 'map', 'containers', 'vessels', 'warehouses', 'reports', 'audit']
 };
 
 const ROUTE_PATH: Record<Route, string> = {
@@ -46,6 +47,7 @@ const ROUTE_PATH: Record<Route, string> = {
   yard: '/yard',
   gate: '/gate',
   vessels: '/vessels',
+  warehouses: '/warehouses',
   people: '/people',
   reports: '/reports',
   import: '/import',
@@ -157,6 +159,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
   const invoiceMatch = path.match(/^\/invoice\/(.+)$/);
   const containerMatch = path.match(/^\/containers\/(.+)$/);
   const vesselMatch = path.match(/^\/vessels\/(.+)$/);
+  const warehouseMatch = path.match(/^\/warehouses\/(.+)$/);
 
   const logout = async () => {
     await api.logout().catch(() => undefined);
@@ -171,7 +174,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
 
   const seg = path.replace(/^\/+|\/+$/g, '');
   const current: Route = (Object.keys(ROUTE_PATH) as Route[]).find((r) => ROUTE_PATH[r] === '/' + seg) ?? routes[0] ?? 'containers';
-  const inSection = !containerMatch && !vesselMatch && !invoiceMatch && routes.includes(current);
+  const inSection = !containerMatch && !vesselMatch && !invoiceMatch && !warehouseMatch && routes.includes(current);
 
   const screen = (() => {
     if (invoiceMatch?.[1]) {
@@ -182,6 +185,14 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
         <ContainerDetail
           t={t} lang={lang} id={decodeURIComponent(containerMatch[1])} tick={tick} bump={bump}
           canWrite={canWrite} onBack={() => navigate('/containers')} onOpenInvoice={openInvoice}
+        />
+      );
+    }
+    if (warehouseMatch?.[1]) {
+      return (
+        <WarehouseFile
+          t={t} lang={lang} id={decodeURIComponent(warehouseMatch[1])} tick={tick}
+          canWrite={canWrite} onBack={() => navigate('/warehouses')}
         />
       );
     }
@@ -208,6 +219,8 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
       case 'yard': return <Yard t={t} lang={lang} tick={tick} onOpen={openContainer} />;
       case 'gate': return <Gate t={t} lang={lang} tick={tick} onOpenInvoice={openInvoice} onOpenContainer={openContainer} />;
       case 'vessels': return <Vessels t={t} lang={lang} tick={tick} onOpen={openVessel} canWrite={canWrite} />;
+      case 'warehouses':
+        return <Warehouses t={t} lang={lang} tick={tick} canEdit={user.role === 'manager'} onOpen={(id) => navigate('/warehouses/' + encodeURIComponent(id))} />;
       case 'people': return <People t={t} lang={lang} tick={tick} canEdit={user.role === 'manager'} />;
       case 'reports': return <Reports t={t} lang={lang} tick={tick} onOpen={openContainer} />;
       case 'import': return <ImportManifest t={t} lang={lang} onDone={(id) => { bump(); openVessel(id); }} />;

@@ -155,6 +155,63 @@ export type VesselService = {
   note: string | null;
 };
 
+/* ---------------- warehouses ---------------- */
+export type WarehouseItem = {
+  id: string;
+  description: Bi;
+  qty: number;
+  unit: Bi;
+  volumeM3: number;
+  customer: Bi;
+  inAt: string;
+};
+
+export type WarehouseMove = {
+  id: string;
+  warehouseId: string;
+  kind: 'in' | 'out';
+  docNo: string;
+  description: Bi;
+  qty: number;
+  volumeM3: number;
+  customer: Bi;
+  at: string;
+  staffId: string;
+  staffName: Bi;
+};
+
+export type Warehouse = {
+  id: string;
+  name: Bi;
+  zone: Bi;
+  areaM2: number;
+  capacityM3: number;
+  managerStaffId: string | null;
+  items: WarehouseItem[];
+};
+
+export type YardData = {
+  containers: Container[];
+  vessels: Vessel[];
+  staff: Staff[];
+  moves: Move[];
+  services: VesselService[];
+  tariff: Tariff;
+  warehouses: Warehouse[];
+  warehouseMoves: WarehouseMove[];
+};
+
+/** What a warehouse holds right now: the goods are the record, the figures follow. */
+export function warehouseUsage(w: Warehouse) {
+  const used = Math.round(w.items.reduce((sum, item) => sum + item.volumeM3, 0) * 100) / 100;
+  return {
+    used,
+    free: Math.max(0, Math.round((w.capacityM3 - used) * 100) / 100),
+    percent: w.capacityM3 > 0 ? Math.round((used / w.capacityM3) * 100) : 0,
+    items: w.items.length
+  };
+}
+
 /* ---------------- money: the storage clock ---------------- */
 export const DAY_MS = 86_400_000;
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -384,15 +441,6 @@ function containerNumber(rand: () => number, i: number): string {
   return owner + pad(1000000 + i * 7919, 7);
 }
 
-export type YardData = {
-  containers: Container[];
-  vessels: Vessel[];
-  staff: Staff[];
-  moves: Move[];
-  services: VesselService[];
-  tariff: Tariff;
-};
-
 export function buildSeed(now = Date.now()): YardData {
   const rand = rng(20261217);
   const staff: Staff[] = STAFF_SEED.map((s, i) => ({
@@ -578,7 +626,77 @@ export function buildSeed(now = Date.now()): YardData {
     updatedBy: 'system'
   };
 
-  return { containers, vessels, staff, moves, services, tariff };
+  // Warehouses: goods inside, each entry with the document it came in on.
+  const warehouses: Warehouse[] = [
+    {
+      id: 'WH-001',
+      name: { ar: 'مستودع البضائع العامة', en: 'General cargo warehouse' },
+      zone: { ar: 'المنطقة الشمالية — جوه البوابة', en: 'North zone, inside the gate' },
+      areaM2: 4200,
+      capacityM3: 18000,
+      managerStaffId: 'ST-002',
+      items: [
+        { id: 'WI-001', description: { ar: 'شاي معبأ', en: 'Packed tea' }, qty: 840, unit: { ar: 'كرتونة', en: 'cartons' }, volumeM3: 1260, customer: CUSTOMERS[0] ?? { ar: '', en: '' }, inAt: new Date(now - 6 * DAY_MS).toISOString() },
+        { id: 'WI-002', description: { ar: 'سيراميك', en: 'Ceramic tiles' }, qty: 120, unit: { ar: 'طبليّة', en: 'pallets' }, volumeM3: 2880, customer: CUSTOMERS[3] ?? { ar: '', en: '' }, inAt: new Date(now - 11 * DAY_MS).toISOString() },
+        { id: 'WI-003', description: { ar: 'ورق طباعة', en: 'Printing paper' }, qty: 60, unit: { ar: 'رول', en: 'rolls' }, volumeM3: 940, customer: CUSTOMERS[6] ?? { ar: '', en: '' }, inAt: new Date(now - 2 * DAY_MS).toISOString() }
+      ]
+    },
+    {
+      id: 'WH-002',
+      name: { ar: 'مستودع مبرد', en: 'Cold store' },
+      zone: { ar: 'المنطقة الشرقية — جنب الأرصفة', en: 'East zone, beside the berths' },
+      areaM2: 1600,
+      capacityM3: 6000,
+      managerStaffId: 'ST-017',
+      items: [
+        { id: 'WI-004', description: { ar: 'دواجن مجمدة', en: 'Frozen poultry' }, qty: 420, unit: { ar: 'كرتونة', en: 'cartons' }, volumeM3: 1680, customer: CUSTOMERS[1] ?? { ar: '', en: '' }, inAt: new Date(now - 4 * DAY_MS).toISOString() },
+        { id: 'WI-005', description: { ar: 'موالح', en: 'Citrus' }, qty: 300, unit: { ar: 'صندوق', en: 'crates' }, volumeM3: 720, customer: CUSTOMERS[4] ?? { ar: '', en: '' }, inAt: new Date(now - 1 * DAY_MS).toISOString() }
+      ]
+    },
+    {
+      id: 'WH-003',
+      name: { ar: 'مستودع المواد الخطرة', en: 'Dangerous goods store' },
+      zone: { ar: 'المنطقة الجنوبية — معزول', en: 'South zone, isolated' },
+      areaM2: 900,
+      capacityM3: 2400,
+      managerStaffId: 'ST-016',
+      items: [
+        { id: 'WI-006', description: { ar: 'دهانات صناعية', en: 'Industrial paint' }, qty: 210, unit: { ar: 'برميل', en: 'drums' }, volumeM3: 630, customer: CUSTOMERS[2] ?? { ar: '', en: '' }, inAt: new Date(now - 8 * DAY_MS).toISOString() }
+      ]
+    },
+    {
+      id: 'WH-004',
+      name: { ar: 'مستودع الترانزيت', en: 'Transit shed' },
+      zone: { ar: 'المنطقة الغربية — عند البوابة', en: 'West zone, at the gate' },
+      areaM2: 2800,
+      capacityM3: 11000,
+      managerStaffId: 'ST-003',
+      items: [
+        { id: 'WI-007', description: { ar: 'قطع غيار', en: 'Spare parts' }, qty: 90, unit: { ar: 'طبليّة', en: 'pallets' }, volumeM3: 540, customer: CUSTOMERS[5] ?? { ar: '', en: '' }, inAt: new Date(now - 3 * DAY_MS).toISOString() }
+      ]
+    }
+  ];
+
+  const warehouseMoves: WarehouseMove[] = warehouses.flatMap((w, wi) =>
+    w.items.map((item, ii) => {
+      const person = staff[(wi * 5 + ii) % staff.length] ?? staff[0];
+      return {
+        id: 'WM-' + pad(wi * 10 + ii + 1, 4),
+        warehouseId: w.id,
+        kind: 'in' as const,
+        docNo: 'DOC-' + pad(4200 + wi * 10 + ii, 5),
+        description: item.description,
+        qty: item.qty,
+        volumeM3: item.volumeM3,
+        customer: item.customer,
+        at: item.inAt,
+        staffId: person ? person.id : 'ST-001',
+        staffName: person ? person.name : { ar: 'أمين المخزن', en: 'Storekeeper' }
+      };
+    })
+  );
+
+  return { containers, vessels, staff, moves, services, tariff, warehouses, warehouseMoves };
 }
 
 /* ---------------- store ---------------- */
@@ -595,6 +713,8 @@ const K = {
   moves: 'yard:moves',
   services: 'yard:services',
   tariff: 'yard:tariff',
+  warehouses: 'yard:warehouses',
+  warehouseMoves: 'yard:warehouse-moves',
   version: 'yard:version',
   seq: 'yard:seq',
   audit: 'yard:audit'
@@ -626,9 +746,9 @@ export async function hydrate(force = false): Promise<void> {
   if (!kv) return;
   const stamp = await kv.get(K.version).catch(() => null);
   if (!force && stamp && stamp === seenVersion) return;
-  const [containers, vessels, staff, moves, services, tariff, savedSeq] = await Promise.all([
+  const [containers, vessels, staff, moves, services, tariff, warehouses, warehouseMoves, savedSeq] = await Promise.all([
     kv.get(K.containers), kv.get(K.vessels), kv.get(K.staff), kv.get(K.moves),
-    kv.get(K.services), kv.get(K.tariff), kv.get(K.seq)
+    kv.get(K.services), kv.get(K.tariff), kv.get(K.warehouses), kv.get(K.warehouseMoves), kv.get(K.seq)
   ]);
   const parse = <T>(raw: string | null, fallback: T): T => {
     if (!raw) return fallback;
@@ -640,7 +760,9 @@ export async function hydrate(force = false): Promise<void> {
     staff: parse(staff, data.staff),
     moves: parse(moves, data.moves),
     services: parse(services, data.services),
-    tariff: parse(tariff, data.tariff)
+    tariff: parse(tariff, data.tariff),
+    warehouses: parse(warehouses, data.warehouses),
+    warehouseMoves: parse(warehouseMoves, data.warehouseMoves)
   };
   if (savedSeq) seq = Number(savedSeq) || seq;
   seenVersion = stamp;
@@ -660,6 +782,8 @@ export function reset(now = Date.now()): void {
   save(K.moves, data.moves);
   save(K.services, data.services);
   save(K.tariff, data.tariff);
+  save(K.warehouses, data.warehouses);
+  save(K.warehouseMoves, data.warehouseMoves);
 }
 
 export function nextId(prefix: string): string {
@@ -716,6 +840,28 @@ export function addService(service: VesselService): void {
 export function saveTariff(next: Tariff): void {
   data.tariff = next;
   save(K.tariff, data.tariff);
+  save(K.warehouses, data.warehouses);
+  save(K.warehouseMoves, data.warehouseMoves);
+}
+
+export function findWarehouse(id: string): Warehouse | null {
+  return data.warehouses.find((w) => w.id === id) ?? null;
+}
+
+export function saveWarehouse(next: Warehouse): void {
+  const at = data.warehouses.findIndex((w) => w.id === next.id);
+  if (at >= 0) data.warehouses[at] = next;
+  else data.warehouses.push(next);
+  save(K.warehouses, data.warehouses);
+}
+
+export function addWarehouseMove(move: WarehouseMove): void {
+  data.warehouseMoves.push(move);
+  save(K.warehouseMoves, data.warehouseMoves);
+}
+
+export function warehouseMovesOf(id: string): WarehouseMove[] {
+  return data.warehouseMoves.filter((m) => m.warehouseId === id).sort((a, b) => b.at.localeCompare(a.at));
 }
 
 export function movesOf(containerId: string): Move[] {

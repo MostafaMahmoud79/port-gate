@@ -28,7 +28,10 @@ export default function Reports({ t, lang, tick, onOpen }: {
         ...data.productivity.map((p) => [p.name.ar, p.position, p.payBasis, p.rate, p.moves, p.pay])];
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(idle), 'راكدة');
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(overdue), 'متأخرة');
+      const warehouses = [['المخزن', 'الموقع', 'السعة', 'المستخدم', 'الفاضي', 'الإشغال'],
+        ...data.warehouses.map((w) => [w.name.ar, w.zone.ar, w.capacity, w.used, w.free, w.percent + '%'])];
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(productivity), 'إنتاجية');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(warehouses), 'مخازن');
       XLSX.writeFile(wb, 'saha-reports-' + new Date().toISOString().slice(0, 10) + '.xlsx');
     } catch {
       toast.push(t('common.failed'), 'error');
@@ -72,6 +75,33 @@ export default function Reports({ t, lang, tick, onOpen }: {
             ))}
           </ul>
         )}
+      </Section>
+
+      <Section title={t('wh.title')} sub={t('wh.sub')}>
+        <div className="pg-table-wrap">
+          <table className="pg-table">
+            <thead>
+              <tr>
+                <th scope="col">{t('wh.title')}</th>
+                <th scope="col">{t('wh.zone')}</th>
+                <th scope="col">{t('wh.used')}</th>
+                <th scope="col">{t('wh.free')}</th>
+                <th scope="col">{t('wh.occupancy')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.warehouses.map((w) => (
+                <tr key={w.id}>
+                  <td className="pg-strong">{w.name[lang]}</td>
+                  <td>{w.zone[lang]}</td>
+                  <td className="pg-num">{fmtNum(w.used)} m³</td>
+                  <td className="pg-num">{fmtNum(w.free)} m³</td>
+                  <td className="pg-num">{w.percent}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </Section>
 
       <Section title={t('reports.idle')} sub={t('reports.idleSub')}>
