@@ -1,7 +1,8 @@
-// The bell and its list: what happened in the yard, each line opening the exact
-// record it is about. The list comes down from under the header, never over the
-// bottom bar, and a line stays dismissed on this device once it is closed.
+// The bell and its sheet. The sheet is compact, sits under the header, scrolls
+// inside itself and never reaches the bottom bar. One accent per kind of event,
+// the container number leading the line, and the actions quiet.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Bell, Boxes, CheckCheck, FileText, Ship, Timer, X } from 'lucide-react';
 import { api, type Lang, type NotificationItem } from '../api';
 
@@ -36,6 +37,7 @@ export default function Notifications({ t, lang, onNavigate }: {
   const [seen, setSeen] = useState<string[]>(() => (typeof window === 'undefined' ? [] : readSet(SEEN_KEY)));
   const [dismissed, setDismissed] = useState<string[]>(() => (typeof window === 'undefined' ? [] : readSet(DISMISSED_KEY)));
   const panel = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let alive = true;
@@ -52,7 +54,10 @@ export default function Notifications({ t, lang, onNavigate }: {
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => {
-      if (panel.current && !panel.current.contains(e.target as Node)) setOpen(false);
+      const tgt = e.target as Node;
+      const inBell = panel.current && panel.current.contains(tgt);
+      const inSheet = sheet.current && sheet.current.contains(tgt);
+      if (!inBell && !inSheet) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     document.addEventListener('mousedown', onDoc);
@@ -67,7 +72,6 @@ export default function Notifications({ t, lang, onNavigate }: {
     try { localStorage.setItem(key, JSON.stringify(list.slice(-400))); } catch { /* private mode */ }
   };
 
-  // opening the list marks everything in it as read, and the count goes with it
   const toggle = () => {
     const next = !open;
     setOpen(next);
@@ -108,14 +112,20 @@ export default function Notifications({ t, lang, onNavigate }: {
         {unread > 0 && <span className="pg-bell-count" aria-hidden="true">{unread > 9 ? '9+' : unread}</span>}
       </button>
 
-      {open && (
-        <div className="pg-notif" role="dialog" aria-label={t('notif.title')}>
+      {open && createPortal(
+        <div className="pg-notif" role="dialog" aria-label={t('notif.title')} ref={sheet}>
           <div className="pg-notif-head">
             <strong>{t('notif.title')}</strong>
-            <button type="button" className="pg-link-btn" onClick={markAll}>
-              <CheckCheck size={14} strokeWidth={2} aria-hidden /> {t('notif.markAll')}
-            </button>
+            <div className="pg-notif-tools">
+              <button type="button" className="pg-notif-tool" onClick={markAll} aria-label={t('notif.markAll')} title={t('notif.markAll')}>
+                <CheckCheck size={15} strokeWidth={2} aria-hidden />
+              </button>
+              <button type="button" className="pg-notif-tool" onClick={() => setOpen(false)} aria-label={t('common.close')} title={t('common.close')}>
+                <X size={15} strokeWidth={2} aria-hidden />
+              </button>
+            </div>
           </div>
+
           {visible.length === 0 ? (
             <p className="pg-hint pg-notif-empty">{t('notif.empty')}</p>
           ) : (
@@ -123,23 +133,24 @@ export default function Notifications({ t, lang, onNavigate }: {
               {visible.slice(0, 12).map((n) => {
                 const Icon = ICONS[n.kind] ?? Boxes;
                 return (
-                  <li key={n.id} className={'pg-notif-item' + (seen.includes(n.id) ? ' is-read' : '')}>
+                  <li key={n.id} className={'pg-notif-item is-' + n.kind + (seen.includes(n.id) ? ' is-read' : '')}>
                     <button type="button" className="pg-notif-main" onClick={() => go(n)}>
                       <span className="pg-notif-icon" aria-hidden><Icon size={15} strokeWidth={2} /></span>
                       <span className="pg-notif-text">
-                        <span className="pg-notif-title">{n.title[lang]}</span>
-                        <span className="pg-notif-body">{n.body}</span>
+                        <span className="pg-notif-lead">{n.lead}</span>
+                        <span className="pg-notif-sub">{n.title[lang]}</span>
                       </span>
                     </button>
                     <button type="button" className="pg-notif-x" aria-label={t('notif.dismiss')} onClick={() => dismiss(n.id)}>
-                      <X size={14} strokeWidth={2} aria-hidden />
+                      <X size={13} strokeWidth={2} aria-hidden />
                     </button>
                   </li>
                 );
               })}
             </ul>
           )}
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

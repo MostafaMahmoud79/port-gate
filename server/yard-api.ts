@@ -1301,6 +1301,7 @@ export function registerYardApi(app: Express): void {
   /* ----- notifications: what happened, each with the record it is about ----- */
   app.get('/api/notifications', auth('manager', 'supervisor', 'clerk', 'accountant'), api, async (req, res) => {
     const at = now();
+    const t2 = (_unit: string, n: number) => (n === 0 ? 'آخر يوم' : n + ' يوم');
     const s2 = yard.snapshot();
     const tariff = s2.tariff;
     const items: Array<Record<string, unknown>> = [];
@@ -1313,8 +1314,9 @@ export function registerYardApi(app: Express): void {
       const out = m.kind === 'gate_out';
       items.push({
         id: 'mv-' + m.id, kind: out ? 'container_out' : 'container_in', at: m.at,
-        title: out ? { ar: 'حاوية خرجت من البوابة', en: 'Container left the gate' } : { ar: 'حركة على حاوية', en: 'Container moved' },
-        body: c.number + ' · ' + (m.staffName?.ar ?? ''),
+        title: out ? { ar: 'خرجت من البوابة', en: 'Left the gate' } : { ar: 'حركة في الساحة', en: 'Moved in the yard' },
+        lead: c.number,
+        body: (m.staffName?.ar ?? '') + ' · ' + (m.kind === 'gate_out' ? 'بوابة' : 'ساحة'),
         href: '/containers/' + c.id
       });
     }
@@ -1327,8 +1329,11 @@ export function registerYardApi(app: Express): void {
       if (left === 1 || left === 0 || left === -1) {
         items.push({
           id: 'st-' + c.id + '-' + left, kind: 'storage', at: new Date(at).toISOString(),
-          title: left >= 0 ? { ar: 'أيام مجانية بتخلص', en: 'Free days ending' } : { ar: 'على الحاوية فلوس', en: 'Storage is being charged' },
-          body: c.number + ' · ' + (left >= 0 ? left + ' ' + 'يوم' : Math.abs(left) + ' يوم بعد المجاني'),
+          title: left > 0 ? { ar: 'فاضل يوم مجاني', en: 'One free day left' }
+            : left === 0 ? { ar: 'آخر يوم مجاني', en: 'Last free day' }
+            : { ar: 'عليها فلوس', en: 'Storage charged' },
+          lead: c.number,
+          body: left > 0 ? t2('يوم', left) : left === 0 ? t2('يوم', 0) : Math.abs(left) + ' يوم بعد المجاني',
           href: '/containers/' + c.id
         });
       }
@@ -1340,7 +1345,8 @@ export function registerYardApi(app: Express): void {
       items.push({
         id: 'vs-' + v.id, kind: 'vessel', at: new Date(at).toISOString(),
         title: { ar: 'مركب جاية', en: 'Vessel arriving' },
-        body: v.name + ' · ' + (v.flag?.ar ?? '') + ' · ' + hours + ' ساعة',
+        lead: v.name,
+        body: (v.flag?.ar ?? '') + ' · ' + hours + ' ساعة',
         href: '/vessels/' + v.id
       });
     }
@@ -1352,7 +1358,8 @@ export function registerYardApi(app: Express): void {
         items.push({
           id: 'fl-' + f.id, kind: 'document', at: f.at,
           title: { ar: 'مستند اترفع', en: 'Document uploaded' },
-          body: f.filename + ' · ' + f.uploadedBy,
+          lead: f.filename,
+          body: f.uploadedBy,
           href: f.subjectType === 'container' ? '/containers/' + f.subjectId
             : f.subjectType === 'vessel' ? '/vessels/' + f.subjectId
             : f.subjectType === 'warehouse' ? '/warehouses/' + f.subjectId : '/api/files/' + f.id

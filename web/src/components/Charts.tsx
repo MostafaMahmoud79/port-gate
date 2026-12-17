@@ -205,8 +205,10 @@ export function Progress({ value, max, label, icon, tone, unit, hint }: {
     <div className="pg-prog">
       <div className="pg-prog-head">
         <span className="pg-prog-label">{icon ? <span className="pg-kpi-icon" aria-hidden>{icon}</span> : null}{label}</span>
-        <span className="pg-prog-value pg-num">
-          {fmtNum(Math.round(value * 10) / 10)}{unit ? ' ' + unit : ''} · {Math.round(pct)}%
+        <span className="pg-prog-value" dir="ltr">
+          <bdi className="pg-num">{fmtNum(Math.round(value * 10) / 10)} / {fmtNum(Math.round(max * 10) / 10)}</bdi>
+          {unit ? <bdi className="pg-prog-unit">{unit}</bdi> : null}
+          <bdi className="pg-num pg-prog-pct">· {Math.round(pct)}%</bdi>
         </span>
       </div>
       <div className={'pg-prog-track ' + colour} role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} aria-label={label}>

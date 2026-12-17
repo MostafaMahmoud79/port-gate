@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { Ellipsis } from 'lucide-react';
+import { Ellipsis, Moon, Sun } from 'lucide-react';
 import { api, type Lang, type Profile, type User } from './api';
 import { makeT } from './i18n';
 import { ScreenActive, Skeleton, ToastProvider, useAsync, useMeta } from './components/ui';
@@ -265,6 +265,15 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
               <span className="pg-header-title">{t('app.name')}</span>
             </div>
             <div className="pg-topbar-actions">
+              <button
+                type="button"
+                className="pg-icon-btn"
+                aria-label={theme === 'dark' ? t('common.themeLight') : t('common.themeDark')}
+                title={theme === 'dark' ? t('common.themeLight') : t('common.themeDark')}
+                onClick={() => setThemeState(toggleTheme(theme))}
+              >
+                {theme === 'dark' ? <Sun size={18} strokeWidth={1.8} aria-hidden /> : <Moon size={18} strokeWidth={1.8} aria-hidden />}
+              </button>
               <Notifications t={t} lang={lang} onNavigate={navigate} />
             </div>
           </div>

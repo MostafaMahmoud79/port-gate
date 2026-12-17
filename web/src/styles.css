@@ -1742,15 +1742,78 @@ html .pg-sheet-overlay .pg-sheet-item.is-on { background: color-mix(in srgb, var
 .pg-flag { display: inline-block; vertical-align: -2px; border-radius: 2px; }
 .pg-flag-row { display: inline-flex; align-items: center; gap: 6px; }
 
+/* ---------- notifications: a compact sheet under the header ---------- */
+.pg-bell { position: relative; }
+.pg-notif-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 9px 12px; border-block-end: 1px solid var(--line-2);
+  font-size: 12.5px; position: sticky; inset-block-start: 0; background: var(--surface); z-index: 1;
+}
+.pg-notif-tools { display: inline-flex; gap: 2px; }
+.pg-notif-tool {
+  display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px;
+  border: 0; border-radius: 7px; background: transparent; color: var(--muted); cursor: pointer;
+}
+.pg-notif-tool:hover { background: var(--line-2); color: var(--ink); }
+.pg-notif-list { list-style: none; margin: 0; padding: 4px; display: flex; flex-direction: column; gap: 2px; }
+.pg-notif-item { display: flex; align-items: stretch; border-radius: 8px; background: transparent; }
+.pg-notif-item:hover { background: var(--line-2); }
+.pg-notif-item.is-read { opacity: .66; }
+.pg-notif-main {
+  flex: 1; display: flex; align-items: center; gap: 9px; padding: 8px 6px 8px 9px;
+  background: none; border: 0; text-align: start; font: inherit; color: inherit; cursor: pointer; min-width: 0;
+}
+.pg-notif-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; flex: none; border-radius: 7px;
+  background: var(--line-2); color: var(--ink-2);
+}
+.pg-notif-item.is-container_in .pg-notif-icon { background: rgba(52, 168, 118, .16); color: #2f9e6e; }
+.pg-notif-item.is-container_out .pg-notif-icon { background: rgba(58, 130, 200, .16); color: #3a82c8; }
+.pg-notif-item.is-storage .pg-notif-icon { background: rgba(123, 92, 214, .15); color: #7b5cd6; }
+.pg-notif-item.is-vessel .pg-notif-icon { background: rgba(58, 130, 200, .15); color: #3a82c8; }
+.pg-notif-item.is-overdue .pg-notif-icon,
+.pg-notif-item.is-money .pg-notif-icon { background: rgba(196, 122, 26, .15); color: #b5761f; }
+.pg-notif-item.is-document .pg-notif-icon { background: var(--line-2); color: var(--muted); }
+.pg-notif-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.pg-notif-lead {
+  font-family: var(--mono); font-size: 12.5px; font-weight: 700; color: var(--ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; text-align: start;
+}
+.pg-notif-sub { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg-notif-x { background: none; border: 0; color: var(--muted); padding: 0 8px; cursor: pointer; }
+.pg-notif-x:hover { color: var(--ink); }
+.pg-notif-empty { padding: 18px 12px; text-align: center; }
+
+/* ---------- the live badge on the 3D scene ---------- */
+.pg-map3d-badge {
+  position: absolute; inset-inline-start: 10px; inset-block-end: 10px; z-index: 3;
+  background: rgba(9, 20, 30, .78); color: #e8f3fb; border: 1px solid rgba(140, 200, 235, .35);
+  border-radius: 8px; padding: 5px 9px; font-size: 11px; font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(4px); pointer-events: none;
+}
+
+/* ---------- tiles: a card that reads as a row of facts, not a squeezed line ---------- */
+.pg-tile { text-align: start; font: inherit; color: inherit; cursor: pointer; }
+.pg-tile:active { transform: scale(.995); }
+.pg-tile-name { font-size: 13.5px; letter-spacing: .01em; }
+.pg-tile-meta { line-height: 1.55; }
+.pg-tile-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 9px 10px; }
+.pg-tile-actions > * { white-space: nowrap; }
+.pg-tile .pg-occ-row { grid-template-columns: 44px minmax(0, 1fr) 68px; gap: 8px; }
+.pg-tile .pg-cell-sub { font-size: 10.5px; }
+
+/* ---------- the list of cards: one per row on a phone ---------- */
+.pg-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.pg-cards > * { width: 100%; min-width: 0; }
+@media (min-width: 680px) { .pg-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---------- the flag beside a ship's name ---------- */
+.pg-flag { display: inline-block; vertical-align: -2px; border-radius: 2px; }
+.pg-flag-row { display: inline-flex; align-items: center; gap: 6px; }
+
 /* ---------- notifications: a list that comes down under the header ---------- */
 .pg-bell { position: relative; }
-.pg-notif {
-  position: absolute; inset-inline-start: 0; inset-block-start: calc(100% + 8px);
-  width: min(92vw, 380px); max-height: min(62vh, 430px); overflow: auto;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
-  box-shadow: 0 18px 40px rgba(9, 20, 30, .22); z-index: 60; padding: 6px;
-}
-[dir="rtl"] .pg-notif { inset-inline-start: auto; inset-inline-end: 0; }
 .pg-notif-head {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 8px 8px 10px; border-block-end: 1px solid var(--line-2); font-size: 13px;
@@ -1861,3 +1924,48 @@ html .pg-sheet-overlay .pg-sheet-item.is-on { background: color-mix(in srgb, var
 /* the mark is the vector itself, so it stays sharp at any size and density */
 .pg-mark, .pg-login-mark { image-rendering: auto; }
 .pg-brand .pg-mark { width: 34px; height: 34px; }
+
+/* ---------- numbers never break, and never lose their unit ---------- */
+.pg-num, .pg-kpi-value, .pg-kpi-money, .pg-money, .pg-prog-value { white-space: nowrap; }
+.pg-prog-value { display: inline-flex; align-items: baseline; gap: 4px; unicode-bidi: isolate; }
+.pg-prog-value bdi { white-space: nowrap; }
+.pg-prog-unit { color: var(--muted); font-weight: 600; font-size: 11px; }
+.pg-prog-pct { color: var(--ink-2); font-weight: 700; }
+/* a long figure shrinks to fit its card rather than wrapping inside the number */
+.pg-kpi-value { font-size: clamp(17px, 6.6vw, 27px); overflow-wrap: normal; }
+.pg-kpi-money, .pg-kpi .pg-kpi-value { max-width: 100%; }
+@media (min-width: 760px) { .pg-kpi-value { font-size: 27px; } }
+[data-theme="dark"] .pg-notif { background: var(--surface); border-color: var(--line); box-shadow: 0 16px 34px rgba(0, 0, 0, .5); }
+[data-theme="dark"] .pg-notif-head { background: var(--surface); border-color: var(--line-2); }
+[data-theme="dark"] .pg-notif-item:hover { background: var(--line-2); }
+[data-theme="dark"] .pg-notif-icon { background: var(--line-2); }
+.pg-notif-head strong { color: var(--ink); font-weight: 700; }
+.pg-notif-item { min-height: 0; }
+.pg-notif-main { padding: 7px 6px 7px 9px; }
+.pg-notif-lead { font-size: 12px; }
+.pg-notif-sub { font-size: 10.5px; }
+
+/* dark: the demo notice and the sheet keep neutral surfaces, no olive cast */
+[data-theme="dark"] .pg-demo-note { background: var(--surface-2); border-block-end-color: var(--line); color: var(--ink-2); }
+[data-theme="dark"] .pg-demo-note > button { color: var(--ink-2); }
+[data-theme="dark"] .pg-notif-item.is-container_in .pg-notif-icon { background: rgba(52, 200, 140, .16); color: #4fcf9a; }
+[data-theme="dark"] .pg-notif-item.is-container_out .pg-notif-icon { background: rgba(88, 160, 235, .18); color: #6fb2ee; }
+[data-theme="dark"] .pg-notif-item.is-storage .pg-notif-icon { background: rgba(150, 122, 240, .18); color: #a892f0; }
+[data-theme="dark"] .pg-notif-item.is-vessel .pg-notif-icon { background: rgba(88, 160, 235, .18); color: #6fb2ee; }
+[data-theme="dark"] .pg-notif-item.is-overdue .pg-notif-icon,
+[data-theme="dark"] .pg-notif-item.is-money .pg-notif-icon { background: rgba(226, 160, 60, .18); color: #e0a63c; }
+[data-theme="dark"] .pg-notif-lead { color: var(--ink); }
+
+/* ---------- notification sheet: one definition, never clipped, never over the tab bar ---------- */
+.pg-notif {
+  position: fixed; inset-block-start: 58px; inset-inline: 10px; inset-block-end: auto;
+  width: auto; max-height: 46dvh; overflow: auto; overscroll-behavior: contain;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 18px 40px rgba(9, 20, 30, .22); z-index: 60; padding: 6px;
+}
+@media (min-width: 761px) {
+  .pg-notif { position: absolute; inset-block-start: calc(100% + 8px); inset-inline: auto 0; width: min(94vw, 380px); max-height: min(62vh, 430px); }
+}
+/* the demo notice stays neutral in both themes */
+.pg-demo-note { background: var(--surface-2); border-block-end: 1px solid var(--line); }
+.pg-prog-value[dir="ltr"] { direction: ltr; unicode-bidi: isolate; }

@@ -300,6 +300,7 @@ export type Reports = {
 
 export type NotificationItem = {
   id: string;
+  lead: string;
   kind: 'container_in' | 'container_out' | 'storage' | 'vessel' | 'document';
   at: string;
   title: Bi;

@@ -1,0 +1,40 @@
+import puppeteer from 'puppeteer-core';
+import { mkdirSync } from 'node:fs';
+const base = process.argv[2] || 'http://127.0.0.1:3100';
+const OUT = process.argv[3] || '/tmp/n5';
+mkdirSync(OUT, { recursive: true });
+const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: true,
+  args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const page = await browser.newPage();
+await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const errs = []; page.on('pageerror', (e) => errs.push(e.message.slice(0, 120)));
+const theme = async (t) => { await page.evaluate((v) => localStorage.setItem('pg_theme', v), t); await page.reload({ waitUntil: 'networkidle2' }); await wait(1800); };
+const box = () => page.evaluate(() => {
+  const el = document.querySelector('.pg-notif'), nav = document.querySelector('.pg-quick-tabs');
+  const r = el && el.getBoundingClientRect(), n = nav && nav.getBoundingClientRect();
+  return { top: r && Math.round(r.top), bottom: r && Math.round(r.bottom), left: r && Math.round(r.left), right: r && Math.round(r.right), h: r && Math.round(r.height), navTop: n && Math.round(n.top), vw: innerWidth, scrollX: Math.round(scrollX) };
+});
+await page.goto(base + '/', { waitUntil: 'networkidle2', timeout: 45000 });
+await page.evaluate(async () => { await fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'include', body: JSON.stringify({ email: 'manager@yard.demo', password: 'yard2026' }) }); });
+await theme('light');
+await page.click('.pg-bell button'); await wait(700);
+await page.screenshot({ path: OUT + '/sheet-light.png' });
+const light = await box();
+await theme('dark');
+await page.click('.pg-bell button'); await wait(800);
+await page.screenshot({ path: OUT + '/sheet-dark.png' });
+const dark = await box();
+await page.screenshot({ path: OUT + '/header-dark.png', clip: { x: 0, y: 0, width: 390, height: 120 } });
+
+await page.goto(base + '/containers', { waitUntil: 'networkidle2' }); await wait(2200);
+await page.screenshot({ path: OUT + '/containers-dark.png' });
+await page.goto(base + '/vessels/VS-006', { waitUntil: 'networkidle2' }); await wait(2600);
+await page.screenshot({ path: OUT + '/vessel-dark.png' });
+await page.goto(base + '/people', { waitUntil: 'networkidle2' }); await wait(2000);
+await page.screenshot({ path: OUT + '/people-dark.png' });
+await theme('light');
+await page.goto(base + '/containers/CMAU1229651', { waitUntil: 'networkidle2' }); await wait(2600);
+await page.screenshot({ path: OUT + '/container-light.png' });
+console.log('light', JSON.stringify(light), '| dark', JSON.stringify(dark), '| errors', errs.slice(0, 3));
+await browser.close();
