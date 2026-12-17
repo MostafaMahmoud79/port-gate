@@ -75,7 +75,9 @@ async function tx<T>(fn: (c: PoolClient) => Promise<T>, as = currentPosition()):
 /* ---------------- reading the yard ---------------- */
 
 const CONTAINER_SQL = `
-  select c.id, c.number, c.iso_type, c.size, c.bl_no, c.acid, c.seal_no, c.status,
+  select c.id, c.number, c.iso_type, c.size, c.trade, c.commodity, c.cargo_value,
+         c.dest_country_ar, c.dest_country_en, c.discharge_port_ar, c.discharge_port_en,
+         c.bl_no, c.acid, c.seal_no, c.status,
          c.block, c.row_no, c.tier, c.dg, c.oog, c.gross_kg, c.condition, c.damage_note,
          c.discharged_at, c.gate_out_at, c.released_to, c.invoice_no, c.updated_at, c.vessel_id,
          l.name_ar as line_ar, l.name_en as line_en,
