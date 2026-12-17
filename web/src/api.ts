@@ -298,6 +298,15 @@ export type Reports = {
   generatedAt: string;
 };
 
+export type NotificationItem = {
+  id: string;
+  kind: 'container_in' | 'container_out' | 'storage' | 'vessel' | 'document';
+  at: string;
+  title: Bi;
+  body: string;
+  href: string;
+};
+
 export type Alert = {
   id: string;
   kind: 'free_days_ending' | 'overdue' | 'damaged' | 'dg';
@@ -476,6 +485,7 @@ export const api = {
   warehouseMove: (id: string, body: { kind: 'in' | 'out'; docNo: string; description: string; qty: number; volumeM3: number; customer?: string; staffId: string; itemId?: string }) =>
     send<WarehouseDetail>('/api/warehouses/' + encodeURIComponent(id) + '/move', 'POST', body),
   alerts: () => get<{ alerts: Alert[]; counts: { freeEnding: number; overdue: number } }>('/api/alerts'),
+  notifications: () => get<{ notifications: NotificationItem[]; generatedAt: string }>('/api/notifications'),
   audit: (limit = 60) => get<{ entries: AuditEntry[]; chain: AuditChain }>('/api/audit' + qs({ limit })),
   resetDemo: () => send<{ ok: boolean }>('/api/demo/reset', 'POST'),
 

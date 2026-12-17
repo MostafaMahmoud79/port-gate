@@ -1087,6 +1087,17 @@ export function auditSink(): void {
   });
 }
 
+let auditLoadedAt = 0;
+
+/** The trail is read from the database on demand, so a cold instance shows the
+ *  chain that exists rather than an empty page. */
+export async function ensureAuditLoaded(force = false): Promise<void> {
+  if (!pgstore.enabled) return;
+  if (!force && Date.now() - auditLoadedAt < 5000) return;
+  await hydrateAudit();
+  auditLoadedAt = Date.now();
+}
+
 export async function hydrateAudit(): Promise<void> {
   if (pgstore.enabled) {
     const saved = await pgstore.loadAudit();

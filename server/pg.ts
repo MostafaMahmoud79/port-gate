@@ -712,6 +712,13 @@ export function getAttachment(id: string): Promise<Attachment | null> {
   });
 }
 
+export function recentAttachments(limit = 10): Promise<Attachment[]> {
+  return tx(async (c) => {
+    const res = await c.query('select * from saha.attachments order by at desc limit $1', [limit]);
+    return (res.rows as Row[]).map(toAttachment);
+  });
+}
+
 export function deleteAttachment(id: string): Promise<void> {
   return tx(async (c) => { await c.query('delete from saha.attachments where id = $1', [id]); });
 }

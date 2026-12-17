@@ -46,6 +46,7 @@ export default function Yard({ t, lang, tick, onOpen }: {
   const capacityTeu = BLOCKS.length * ROWS * TIERS * 2;
   const usedTeu = placed.reduce((sum, c) => sum + (c.size === 40 ? 2 : 1), 0);
 
+  const unplaced = placed.filter((c) => !c.position);
   const boxAt = (row: number, tier: number) => inBlock.find((c) => c.position?.row === row && c.position?.tier === tier) ?? null;
 
   return (
@@ -56,6 +57,25 @@ export default function Yard({ t, lang, tick, onOpen }: {
           <p className="pg-page-sub">{t('dash.occupancyHint', { used: usedTeu, capacity: capacityTeu })}</p>
         </div>
       </div>
+
+      {unplaced.length > 0 && (
+        <Section title={t('yard.unplaced')} sub={t('yard.unplacedSub')} action={<span className="pg-chip">{unplaced.length}</span>}>
+          <ul className="pg-rows">
+            {unplaced.slice(0, 12).map((c) => (
+              <li key={c.id}>
+                <button type="button" className="pg-row-btn" onClick={() => onOpen(c.id)}>
+                  <span className="pg-mono pg-strong">{c.number}</span>
+                  <span className="pg-muted">{c.size}ft · {c.line[lang]}</span>
+                  <span className={c.daysLeft < 0 ? 'pg-no' : 'pg-ok'}>
+                    {c.daysLeft < 0 ? t('containers.over', { n: Math.abs(c.daysLeft) }) : t('containers.left', { n: c.daysLeft })}
+                  </span>
+                  <span className="pg-num">{fmtMoney(c.amount, c.currency)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
 
       <Section title={t('dash.occupancy')}>
         <OccupancyBars blocks={used} />

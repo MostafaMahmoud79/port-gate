@@ -3,7 +3,7 @@ import { Ellipsis } from 'lucide-react';
 import { api, type Lang, type Profile, type User } from './api';
 import { makeT } from './i18n';
 import { ScreenActive, Skeleton, ToastProvider, useAsync, useMeta } from './components/ui';
-import AlertsBell from './components/AlertsBell';
+import Notifications from './components/Notifications';
 import NavMenu from './components/NavMenu';
 import { Section } from './components/bits';
 import { NAV_ICONS } from './components/icons';
@@ -265,7 +265,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
               <span className="pg-header-title">{t('app.name')}</span>
             </div>
             <div className="pg-topbar-actions">
-              <AlertsBell t={t} onOpen={openContainer} />
+              <Notifications t={t} lang={lang} onNavigate={navigate} />
             </div>
           </div>
         </header>

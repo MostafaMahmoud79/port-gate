@@ -1292,9 +1292,76 @@ export function registerYardApi(app: Express): void {
   });
 
   /* ----- audit ----- */
-  app.get('/api/audit', auth('manager', 'supervisor', 'accountant'), api, (req, res) => {
+  app.get('/api/audit', auth('manager', 'supervisor', 'accountant'), api, async (req, res) => {
     const limit = Math.min(200, Math.max(10, Number(req.query.limit ?? 60) || 60));
+    await yard.ensureAuditLoaded();
     res.json({ entries: audit.list(limit), chain: audit.verify() });
+  });
+
+  /* ----- notifications: what happened, each with the record it is about ----- */
+  app.get('/api/notifications', auth('manager', 'supervisor', 'clerk', 'accountant'), api, async (req, res) => {
+    const at = now();
+    const s2 = yard.snapshot();
+    const tariff = s2.tariff;
+    const items: Array<Record<string, unknown>> = [];
+
+    // a box in or out, from the moves of the last day
+    const recent = s2.moves.filter((m) => new Date(m.at).getTime() > at - 24 * 3600_000).slice(-14).reverse();
+    for (const m of recent) {
+      const c = yard.findContainer(m.containerId);
+      if (!c) continue;
+      const out = m.kind === 'gate_out';
+      items.push({
+        id: 'mv-' + m.id, kind: out ? 'container_out' : 'container_in', at: m.at,
+        title: out ? { ar: 'حاوية خرجت من البوابة', en: 'Container left the gate' } : { ar: 'حركة على حاوية', en: 'Container moved' },
+        body: c.number + ' · ' + (m.staffName?.ar ?? ''),
+        href: '/containers/' + c.id
+      });
+    }
+
+    // free days crossing: one day left, or already costing money
+    for (const c of s2.containers) {
+      if (c.status === 'delivered') continue;
+      const charge = yard.storageCharge(c, tariff, at);
+      const left = tariff.freeDays - charge.days;
+      if (left === 1 || left === 0 || left === -1) {
+        items.push({
+          id: 'st-' + c.id + '-' + left, kind: 'storage', at: new Date(at).toISOString(),
+          title: left >= 0 ? { ar: 'أيام مجانية بتخلص', en: 'Free days ending' } : { ar: 'على الحاوية فلوس', en: 'Storage is being charged' },
+          body: c.number + ' · ' + (left >= 0 ? left + ' ' + 'يوم' : Math.abs(left) + ' يوم بعد المجاني'),
+          href: '/containers/' + c.id
+        });
+      }
+    }
+
+    // a ship on its way in
+    for (const v of s2.vessels.filter((x) => x.status === 'expected')) {
+      const hours = Math.max(0, Math.round((new Date(v.eta).getTime() - at) / 3600_000));
+      items.push({
+        id: 'vs-' + v.id, kind: 'vessel', at: new Date(at).toISOString(),
+        title: { ar: 'مركب جاية', en: 'Vessel arriving' },
+        body: v.name + ' · ' + (v.flag?.ar ?? '') + ' · ' + hours + ' ساعة',
+        href: '/vessels/' + v.id
+      });
+    }
+
+    // a document that was just uploaded
+    if (pgstore.enabled) {
+      const files = await pgstore.recentAttachments(6).catch(() => []);
+      for (const f of files) {
+        items.push({
+          id: 'fl-' + f.id, kind: 'document', at: f.at,
+          title: { ar: 'مستند اترفع', en: 'Document uploaded' },
+          body: f.filename + ' · ' + f.uploadedBy,
+          href: f.subjectType === 'container' ? '/containers/' + f.subjectId
+            : f.subjectType === 'vessel' ? '/vessels/' + f.subjectId
+            : f.subjectType === 'warehouse' ? '/warehouses/' + f.subjectId : '/api/files/' + f.id
+        });
+      }
+    }
+
+    items.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    res.json({ notifications: items.slice(0, 24), generatedAt: new Date(at).toISOString() });
   });
 
   /* ----- demo reset ----- */
