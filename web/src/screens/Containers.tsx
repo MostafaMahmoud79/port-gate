@@ -15,6 +15,7 @@ export default function Containers({ t, lang, tick, onOpen }: {
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all');
+  const [trade, setTrade] = useState<'all' | 'import' | 'export' | 'transshipment'>('all');
   const [page, setPage] = useState(1);
   const [data, setData] = useState<ContainersPage | null>(null);
   const [loading, setLoading] = useState(true);
@@ -33,7 +34,7 @@ export default function Containers({ t, lang, tick, onOpen }: {
     let alive = true;
     setLoading(true);
     setError(false);
-    api.containers({ q: debounced, status: filter === 'all' ? '' : filter, page, pageSize: PAGE_SIZE })
+    api.containers({ q: debounced, status: filter === 'all' ? '' : filter, trade: trade === 'all' ? '' : trade, page, pageSize: PAGE_SIZE })
       .then((r) => { if (alive) { setData(r); setLoading(false); } })
       .catch(() => { if (alive) { setError(true); setLoading(false); } });
     return () => { alive = false; };
@@ -68,6 +69,19 @@ export default function Containers({ t, lang, tick, onOpen }: {
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
+          </div>
+          <div className="pg-filters" role="group" aria-label={t('vessel.cargo')}>
+            {(['all', 'import', 'export', 'transshipment'] as const).map((x) => (
+              <button
+                key={x}
+                type="button"
+                className="pg-chip-btn"
+                aria-pressed={trade === x}
+                onClick={() => { setTrade(x); setPage(1); }}
+              >
+                {x === 'all' ? t('common.all') : t('trade.' + x)}
+              </button>
+            ))}
           </div>
           <div className="pg-filters" role="group" aria-label={t('common.status')}>
             {FILTERS.map((f) => (

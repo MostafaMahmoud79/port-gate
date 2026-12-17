@@ -81,12 +81,36 @@ export type YardPosition = { block: string; row: number; tier: number };
 
 export type Trade = 'import' | 'export' | 'transshipment';
 
+/** What the boxes hold, and what the goods are worth per box. */
+export const COMMODITIES: Array<{ key: string; ar: string; en: string; perBox: number }> = [
+  { key: 'textiles', ar: 'منسوجات', en: 'Textiles', perBox: 48000 },
+  { key: 'food', ar: 'مواد غذائية', en: 'Food', perBox: 26000 },
+  { key: 'machinery', ar: 'ماكينات', en: 'Machinery', perBox: 85000 },
+  { key: 'electronics', ar: 'إلكترونيات', en: 'Electronics', perBox: 120000 },
+  { key: 'chemicals', ar: 'كيماويات', en: 'Chemicals', perBox: 64000 },
+  { key: 'general', ar: 'بضائع عامة', en: 'General cargo', perBox: 22000 }
+];
+
+/** The country and port a box is bound for, picked by where the ship goes next. */
+const DESTINATIONS: Array<{ country: Bi; port: Bi }> = [
+  { country: { ar: 'السعودية', en: 'Saudi Arabia' }, port: { ar: 'جدة', en: 'Jeddah' } },
+  { country: { ar: 'إيطاليا', en: 'Italy' }, port: { ar: 'جنوة', en: 'Genoa' } },
+  { country: { ar: 'تركيا', en: 'Turkey' }, port: { ar: 'إسطنبول', en: 'Istanbul' } },
+  { country: { ar: 'اليونان', en: 'Greece' }, port: { ar: 'بيريه', en: 'Piraeus' } },
+  { country: { ar: 'الإمارات', en: 'UAE' }, port: { ar: 'جبل علي', en: 'Jebel Ali' } },
+  { country: { ar: 'مصر', en: 'Egypt' }, port: { ar: 'الإسكندرية', en: 'Alexandria' } }
+];
+
 export type Container = {
   id: string;
   number: string;
   isoType: string;
   size: 20 | 40;
   trade?: Trade;
+  commodity?: string;
+  cargoValue?: number;
+  destCountry?: Bi;
+  dischargePort?: Bi;
   line: Bi;
   blNo: string;
   acid: string | null;
@@ -149,6 +173,10 @@ export type Vessel = {
   mmsi: string;
   callSign: string;
   flag: Bi;
+  flagCode: string;
+  originCountry: Bi;
+  destCountry: Bi;
+  transitCountries: string[];
   type: Bi;
   gt: number;
   dwt: number;
@@ -451,7 +479,8 @@ const VESSEL_SEED: Array<{ name: string; voyage: string; berth: string; daysAgo:
   { name: 'CMA CGM TANIT', voyage: 'CT340E', berth: 'B3', daysAgo: 6, status: 'completed' },
   { name: 'COSCO SHIPPING ROSE', voyage: 'CS77N', berth: 'B2', daysAgo: 9, status: 'completed' },
   { name: 'EVER LOTUS', voyage: 'EL902S', berth: 'B1', daysAgo: 14, status: 'completed' },
-  { name: 'HAPAG BERLIN', voyage: 'HB455A', berth: '', daysAgo: -1, status: 'expected' }
+  { name: 'HAPAG BERLIN', voyage: 'HB455A', berth: '', daysAgo: -1, status: 'expected' },
+  { name: 'MSC NURIA', voyage: 'MN771E', berth: '', daysAgo: -2, status: 'expected' }
 ];
 
 // One row per ship in VESSEL_SEED, in the same order: the file a port keeps,
@@ -460,20 +489,24 @@ const VESSEL_SEED: Array<{ name: string; voyage: string; berth: string; daysAgo:
 const VESSEL_FACTS: Array<{
   imo: string; mmsi: string; callSign: string; flag: Bi; type: Bi; gt: number; dwt: number;
   owner: Bi; operator: Bi; origin: Bi; lastPort: Bi; nextPort: Bi; draftM: number;
-  headingDeg: number; speedKn: number;
+  headingDeg: number; speedKn: number; flagCode: string; originCountry: Bi;
+  destCountry: Bi; transitCountries: string[];
 }> = [
   { imo: '9776432', mmsi: '636092815', callSign: '5LBN7', flag: { ar: 'ليبريا', en: 'Liberia' }, type: { ar: 'سفينة حاويات', en: 'Container ship' }, gt: 149210, dwt: 158000,
-    owner: { ar: 'إم إس سي', en: 'MSC' }, operator: { ar: 'إم إس سي', en: 'MSC' }, origin: { ar: 'بيريه', en: 'Piraeus' }, lastPort: { ar: 'بيريه', en: 'Piraeus' }, nextPort: { ar: 'الإسكندرية', en: 'Alexandria' }, draftM: 14.2, headingDeg: 318, speedKn: 11.5 },
+    owner: { ar: 'إم إس سي', en: 'MSC' }, operator: { ar: 'إم إس سي', en: 'MSC' }, origin: { ar: 'بيريه', en: 'Piraeus' }, lastPort: { ar: 'بيريه', en: 'Piraeus' }, nextPort: { ar: 'الإسكندرية', en: 'Alexandria' }, draftM: 14.2, headingDeg: 318, speedKn: 11.5, flagCode: 'LR', originCountry: { ar: 'اليونان', en: 'Greece' }, destCountry: { ar: 'مصر', en: 'Egypt' }, transitCountries: ['اليونان', 'قبرص'] },
   { imo: '9619907', mmsi: '219018452', callSign: 'OYJB2', flag: { ar: 'الدنمارك', en: 'Denmark' }, type: { ar: 'سفينة حاويات', en: 'Container ship' }, gt: 89450, dwt: 95000,
-    owner: { ar: 'ميرسك', en: 'Maersk' }, operator: { ar: 'ميرسك لاين', en: 'Maersk Line' }, origin: { ar: 'بورت سعيد', en: 'Port Said' }, lastPort: { ar: 'دمياط', en: 'Damietta' }, nextPort: { ar: 'الإسكندرية', en: 'Alexandria' }, draftM: 12.8, headingDeg: 265, speedKn: 9.4 },
+    owner: { ar: 'ميرسك', en: 'Maersk' }, operator: { ar: 'ميرسك لاين', en: 'Maersk Line' }, origin: { ar: 'بورت سعيد', en: 'Port Said' }, lastPort: { ar: 'دمياط', en: 'Damietta' }, nextPort: { ar: 'الإسكندرية', en: 'Alexandria' }, draftM: 12.8, headingDeg: 265, speedKn: 9.4, flagCode: 'DK', originCountry: { ar: 'مصر', en: 'Egypt' }, destCountry: { ar: 'مصر', en: 'Egypt' }, transitCountries: [] },
   { imo: '9397843', mmsi: '228023700', callSign: 'FLSU', flag: { ar: 'فرنسا', en: 'France' }, type: { ar: 'سفينة حاويات', en: 'Container ship' }, gt: 121000, dwt: 131000,
-    owner: { ar: 'سي إم إيه سي جي إم', en: 'CMA CGM' }, operator: { ar: 'سي إم إيه سي جي إم', en: 'CMA CGM' }, origin: { ar: 'مرسيليا', en: 'Marseille' }, lastPort: { ar: 'بيريه', en: 'Piraeus' }, nextPort: { ar: 'بيروت', en: 'Beirut' }, draftM: 13.5, headingDeg: 130, speedKn: 0 },
+    owner: { ar: 'سي إم إيه سي جي إم', en: 'CMA CGM' }, operator: { ar: 'سي إم إيه سي جي إم', en: 'CMA CGM' }, origin: { ar: 'مرسيليا', en: 'Marseille' }, lastPort: { ar: 'بيريه', en: 'Piraeus' }, nextPort: { ar: 'بيروت', en: 'Beirut' }, draftM: 13.5, headingDeg: 130, speedKn: 0, flagCode: 'FR', originCountry: { ar: 'اليونان', en: 'Greece' }, destCountry: { ar: 'لبنان', en: 'Lebanon' }, transitCountries: ['إيطاليا', 'اليونان'] },
   { imo: '9783468', mmsi: '477133900', callSign: 'VRLK7', flag: { ar: 'هونج كونج', en: 'Hong Kong' }, type: { ar: 'سفينة حاويات', en: 'Container ship' }, gt: 141800, dwt: 146000,
-    owner: { ar: 'كوسكو', en: 'COSCO' }, operator: { ar: 'كوسكو شيبينج', en: 'COSCO Shipping' }, origin: { ar: 'شنغهاي', en: 'Shanghai' }, lastPort: { ar: 'جدة', en: 'Jeddah' }, nextPort: { ar: 'الإسكندرية', en: 'Alexandria' }, draftM: 14.6, headingDeg: 155, speedKn: 0 },
+    owner: { ar: 'كوسكو', en: 'COSCO' }, operator: { ar: 'كوسكو شيبينج', en: 'COSCO Shipping' }, origin: { ar: 'شنغهاي', en: 'Shanghai' }, lastPort: { ar: 'جدة', en: 'Jeddah' }, nextPort: { ar: 'الإسكندرية', en: 'Alexandria' }, draftM: 14.6, headingDeg: 155, speedKn: 0, flagCode: 'HK', originCountry: { ar: 'السعودية', en: 'Saudi Arabia' }, destCountry: { ar: 'مصر', en: 'Egypt' }, transitCountries: ['سنغافورة', 'السعودية'] },
   { imo: '9492730', mmsi: '416441000', callSign: 'BLBD', flag: { ar: 'تايوان', en: 'Taiwan' }, type: { ar: 'سفينة حاويات', en: 'Container ship' }, gt: 104000, dwt: 104500,
-    owner: { ar: 'إيفرجرين', en: 'Evergreen' }, operator: { ar: 'إيفرجرين لاين', en: 'Evergreen Line' }, origin: { ar: 'كاوهسيونج', en: 'Kaohsiung' }, lastPort: { ar: 'بورت سعيد', en: 'Port Said' }, nextPort: { ar: 'الإسكندرية', en: 'Alexandria' }, draftM: 12.4, headingDeg: 300, speedKn: 0 },
+    owner: { ar: 'إيفرجرين', en: 'Evergreen' }, operator: { ar: 'إيفرجرين لاين', en: 'Evergreen Line' }, origin: { ar: 'كاوهسيونج', en: 'Kaohsiung' }, lastPort: { ar: 'بورت سعيد', en: 'Port Said' }, nextPort: { ar: 'الإسكندرية', en: 'Alexandria' }, draftM: 12.4, headingDeg: 300, speedKn: 0, flagCode: 'TW', originCountry: { ar: 'مصر', en: 'Egypt' }, destCountry: { ar: 'مصر', en: 'Egypt' }, transitCountries: [] },
   { imo: '9506083', mmsi: '218795000', callSign: 'DHAK2', flag: { ar: 'ألمانيا', en: 'Germany' }, type: { ar: 'سفينة حاويات', en: 'Container ship' }, gt: 118900, dwt: 124000,
-    owner: { ar: 'هاباج لويد', en: 'Hapag-Lloyd' }, operator: { ar: 'هاباج لويد', en: 'Hapag-Lloyd' }, origin: { ar: 'ليماسول', en: 'Limassol' }, lastPort: { ar: 'ليماسول', en: 'Limassol' }, nextPort: { ar: 'الإسكندرية', en: 'Alexandria' }, draftM: 13.1, headingDeg: 315, speedKn: 12.5 }
+    owner: { ar: 'هاباج لويد', en: 'Hapag-Lloyd' }, operator: { ar: 'هاباج لويد', en: 'Hapag-Lloyd' }, origin: { ar: 'ليماسول', en: 'Limassol' }, lastPort: { ar: 'ليماسول', en: 'Limassol' }, nextPort: { ar: 'الإسكندرية', en: 'Alexandria' }, draftM: 13.1, headingDeg: 315, speedKn: 12.5, flagCode: 'DE', originCountry: { ar: 'قبرص', en: 'Cyprus' }, destCountry: { ar: 'مصر', en: 'Egypt' }, transitCountries: ['اليونان', 'قبرص'] },
+  // the second one in: Panama flag, straight from Jeddah
+  { imo: '9708318', mmsi: '371204000', callSign: '3FQK9', flag: { ar: 'بنما', en: 'Panama' }, type: { ar: 'سفينة حاويات', en: 'Container ship' }, gt: 165400, dwt: 172000,
+    owner: { ar: 'إم إس سي', en: 'MSC' }, operator: { ar: 'إم إس سي', en: 'MSC' }, origin: { ar: 'جدة', en: 'Jeddah' }, lastPort: { ar: 'جدة', en: 'Jeddah' }, nextPort: { ar: 'الإسكندرية', en: 'Alexandria' }, draftM: 15.1, headingDeg: 335, speedKn: 13.8, flagCode: 'PA', originCountry: { ar: 'السعودية', en: 'Saudi Arabia' }, destCountry: { ar: 'مصر', en: 'Egypt' }, transitCountries: ['السعودية'] }
 ];
 
 function pad(n: number, width: number): string {
@@ -521,6 +554,10 @@ export function buildSeed(now = Date.now()): YardData {
       mmsi: facts.mmsi,
       callSign: facts.callSign,
       flag: facts.flag,
+      flagCode: facts.flagCode,
+      originCountry: facts.originCountry,
+      destCountry: facts.destCountry,
+      transitCountries: facts.transitCountries,
       type: facts.type,
       gt: facts.gt,
       dwt: facts.dwt,
@@ -565,6 +602,13 @@ export function buildSeed(now = Date.now()): YardData {
       number: containerNumber(rand, i),
       isoType: size === 40 ? (rand() > 0.7 ? '45G1' : '42G1') : (rand() > 0.8 ? '22R1' : '22G1'),
       trade: (rand() > 0.72 ? 'export' : rand() > 0.9 ? 'transshipment' : 'import') as Trade,
+      commodity: (COMMODITIES[Math.floor(rand() * COMMODITIES.length)] ?? COMMODITIES[5]!).key,
+      cargoValue: (() => {
+        const c = COMMODITIES[Math.floor(rand() * COMMODITIES.length)] ?? COMMODITIES[5]!;
+        return Math.round((c.perBox * (0.7 + rand() * 0.6)) / 100) * 100;
+      })(),
+      destCountry: (DESTINATIONS[Math.floor(rand() * DESTINATIONS.length)] ?? DESTINATIONS[0]!).country,
+      dischargePort: (DESTINATIONS[Math.floor(rand() * DESTINATIONS.length)] ?? DESTINATIONS[0]!).port,
       size,
       line: LINES[Math.floor(rand() * LINES.length)] ?? LINES[0] ?? { ar: '', en: '' },
       blNo: 'BL' + pad(700000 + i * 37, 7),
@@ -761,6 +805,19 @@ export function buildSeed(now = Date.now()): YardData {
       };
     })
   );
+
+  // The two ships still at sea are loaded: their import boxes sit on board
+  // until they berth, which is what the cargo view reads.
+  const inbound = vessels.filter((v) => v.status === 'expected');
+  inbound.forEach((v, k) => {
+    const slice = containers.filter((c) => !inbound.some((x) => x.id === c.vesselId)).slice(k * 32, k * 32 + 32);
+    slice.forEach((c) => {
+      c.vesselId = v.id;
+      c.trade = 'import';
+      c.status = c.status === 'delivered' ? 'on_quay' : c.status;
+      c.position = null;
+    });
+  });
 
   return { containers, vessels, staff, moves, services, tariff, warehouses, warehouseMoves };
 }

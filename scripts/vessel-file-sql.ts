@@ -6,8 +6,16 @@ const q = (v: string) => "'" + String(v).replace(/'/g, "''") + "'";
 const seed = buildSeed(Date.now());
 const out: string[] = ['begin;', "set local role saha_app;", "select set_config('saha.position','operations_manager', true);"];
 for (const v of seed.vessels) {
+  // a ship the seed knows and the database does not is inserted, not skipped
+  out.push(`insert into saha.vessels (id, name, voyage, call_no, agent_ar, agent_en, berth, eta, ata, atd, status, updated_at)
+    select ${q(v.id)}, ${q(v.name)}, ${q(v.voyage)}, ${q(v.callNo)}, ${q(v.agent.ar)}, ${q(v.agent.en)},
+      ${q(v.berth)}, ${q(v.eta)}::timestamptz, ${v.ata ? q(v.ata) + '::timestamptz' : 'null'}, ${v.atd ? q(v.atd) + '::timestamptz' : 'null'},
+      ${q(v.status)}, now()
+    where not exists (select 1 from saha.vessels where id = ${q(v.id)});`);
   out.push(`update saha.vessels set imo=${q(v.imo)}, mmsi=${q(v.mmsi)}, call_sign=${q(v.callSign)},
-    flag_ar=${q(v.flag.ar)}, flag_en=${q(v.flag.en)}, type_ar=${q(v.type.ar)}, type_en=${q(v.type.en)},
+    flag_ar=${q(v.flag.ar)}, flag_en=${q(v.flag.en)}, flag_code=${q(v.flagCode)},
+    origin_country_ar=${q(v.originCountry.ar)}, origin_country_en=${q(v.originCountry.en)},
+    type_ar=${q(v.type.ar)}, type_en=${q(v.type.en)},
     gt=${v.gt}, dwt=${v.dwt}, owner_ar=${q(v.owner.ar)}, owner_en=${q(v.owner.en)},
     operator_ar=${q(v.operator.ar)}, operator_en=${q(v.operator.en)},
     origin_ar=${q(v.origin.ar)}, origin_en=${q(v.origin.en)},

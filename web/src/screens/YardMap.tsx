@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, type Lang, type YardMap as MapData } from '../api';
 import { ErrorState, Skeleton, useAsync, useMeta } from '../components/ui';
 import { Section } from '../components/bits';
+import { Flag } from '../components/Flag';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 
@@ -173,9 +174,16 @@ export default function DrawnYard({ t, lang, tick = 0, seed, hideHead, onOpenCon
                     <line x1="11" y1="0" x2="17" y2="0" stroke="#eaf4fb" strokeWidth="1.6" />
                   </g>
                   <text x={px} y={py - 11} textAnchor="middle" fontSize="7.5" fill="#eaf4fb" className="pg-map-label">{v.name}</text>
-                  <text x={px} y={py + 15} textAnchor="middle" fontSize="7" fill="#bfe3f6" className="pg-map-label">{label}</text>
+                  {/* the flag it flies and the country it sailed from, on the marker */}
+                  <g transform={'translate(' + (px - 26) + ' ' + (py + 6) + ')'}>
+                    <foreignObject x="-2" y="-8" width="20" height="14">
+                      <Flag code={v.flagCode} size={16} title={v.flag[lang]} />
+                    </foreignObject>
+                    <text x="20" y="3" fontSize="6.6" fill="#dceefb" className="pg-map-label">{v.flag[lang]} · {v.originCountry[lang]}</text>
+                  </g>
+                  <text x={px} y={py + 24} textAnchor="middle" fontSize="7" fill="#bfe3f6" className="pg-map-label">{label}</text>
                   {v.simulated ? (
-                    <text x={px} y={py + 24} textAnchor="middle" fontSize="6" fill="#ffd98a" className="pg-map-label">{t('map.simulated')}</text>
+                    <text x={px} y={py + 32} textAnchor="middle" fontSize="6" fill="#ffd98a" className="pg-map-label">{t('map.simulated')}</text>
                   ) : null}
                 </g>
               );

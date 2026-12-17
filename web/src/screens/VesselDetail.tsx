@@ -4,6 +4,7 @@ import { errorText } from '../errors';
 import { ErrorState, Skeleton, useAsync, useMeta, useToast } from '../components/ui';
 import Dialog from '../components/Dialog';
 import { Field, Kpi, Money, Section, Slot, StatusChip } from '../components/bits';
+import { Flag } from '../components/Flag';
 import { Files } from '../components/Files';
 import { fmtDate, fmtDateTime, fmtMoney, fmtNum } from '../i18n';
 
@@ -56,6 +57,60 @@ export default function VesselDetail({ t, lang, id, tick, onBack, onOpenContaine
           {v.simulated && v.status === 'expected' ? <span className="pg-chip pg-chip-warn">{t('map.simulated')}</span> : null}
         </div>
       </div>
+
+      <Section title={t('vessel.cargoTitle')} sub={t('vessel.cargoSub2')}>
+        <div className="pg-kpis pg-kpis-3">
+          {v.cargo.byTrade.filter((x) => x.trade !== 'transshipment').map((x) => (
+            <Kpi
+              key={x.trade}
+              label={t('trade.' + x.trade)}
+              value={x.count}
+              hint={fmtMoney(x.value, v.cargo.currency) + (x.waiting ? ' · ' + t('vessel.waiting') + ' ' + x.waiting : '')}
+              tone={x.trade === 'export' ? 'ok' : undefined}
+            />
+          ))}
+          <Kpi label={t('vessel.totalValue')} value={fmtMoney(v.cargo.total.value, v.cargo.currency)} hint={fmtNum(v.cargo.total.tonnes) + ' ' + t('vessel.tonnes')} />
+        </div>
+        <div className="pg-table-wrap">
+          <table className="pg-table">
+            <thead>
+              <tr>
+                <th scope="col">{t('vessel.commodity')}</th>
+                <th scope="col">{t('vessel.boxesShort')}</th>
+                <th scope="col">{t('vessel.tonnes')}</th>
+                <th scope="col">{t('vessel.value')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {v.cargo.byCommodity.map((c) => (
+                <tr key={c.commodity}>
+                  <td>{t('commodity.' + c.commodity)}</td>
+                  <td className="pg-num">{fmtNum(c.count)}</td>
+                  <td className="pg-num">{fmtNum(c.tonnes)}</td>
+                  <td className="pg-num">{fmtMoney(c.value, v.cargo.currency)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="pg-chips" style={{ marginBlockStart: 10 }}>
+          {v.cargo.bySizeClass.filter((x) => x.count > 0).map((x) => (
+            <span key={x.sizeClass} className="pg-chip">
+              {t('sizeClass.' + x.sizeClass)} · {fmtNum(x.count)} · {fmtMoney(x.value, v.cargo.currency)}
+            </span>
+          ))}
+        </div>
+      </Section>
+
+      <Section title={t('vessel.geography')} sub={t('vessel.geographySub')}>
+        <dl className="pg-facts">
+          <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.fromCountry')}</dt><dd className="pg-fact-value"><span className="pg-flag-row"><Flag code={v.flagCode} size={16} title={v.flag[lang]} />{v.originCountry[lang]}</span></dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.loadingPort')}</dt><dd className="pg-fact-value">{v.origin[lang]}</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.toCountry')}</dt><dd className="pg-fact-value">{v.destCountry[lang]}</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.dischargePort')}</dt><dd className="pg-fact-value">{v.nextPort[lang]}</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('vessel.transit')}</dt><dd className="pg-fact-value">{v.transitCountries.length ? v.transitCountries.join(' · ') : '—'}</dd></div>
+        </dl>
+      </Section>
 
       <Section title={t('vessel.identity')} sub={t('vessel.identitySub')}>
         <dl className="pg-facts">

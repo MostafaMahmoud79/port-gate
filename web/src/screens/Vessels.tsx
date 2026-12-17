@@ -4,6 +4,7 @@ import { errorText } from '../errors';
 import { EmptyState, ErrorState, Skeleton, useAsync, useMeta, useToast } from '../components/ui';
 import Dialog from '../components/Dialog';
 import { Field, Section } from '../components/bits';
+import { Flag } from '../components/Flag';
 import { fmtDate, fmtMoney, fmtNum } from '../i18n';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
@@ -36,7 +37,10 @@ export default function Vessels({ t, lang, tick, onOpen, canWrite }: {
           <button key={v.id} type="button" className="pg-tile" onClick={() => onOpen(v.id)}>
             <div className="pg-tile-body">
               <div className="pg-tile-name pg-mono">{v.name}</div>
-              <div className="pg-tile-meta">{v.voyage} · {v.agent[lang]}</div>
+              <div className="pg-tile-meta pg-flag-row">
+                <Flag code={v.flagCode} size={16} title={v.flag[lang]} />
+                {v.flag[lang]}{v.originCountry.en ? ' · ' + t('vessel.from') + ' ' + v.originCountry[lang] : ''} · {v.voyage}
+              </div>
               <div className="pg-tile-meta">
                 {t('vessels.eta')}: {fmtDate(v.eta, lang)} · {t('vessels.berth')}: {v.berth || '—'}
               </div>

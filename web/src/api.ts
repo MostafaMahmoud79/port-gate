@@ -160,6 +160,8 @@ export type Vessel = {
   mmsi: string;
   callSign: string;
   flag: Bi;
+  flagCode: string;
+  originCountry: Bi;
   type: Bi;
   gt: number;
   dwt: number;
@@ -184,6 +186,15 @@ export type Vessel = {
     damaged: number;
     movesPlanned: number;
     movesDone: number;
+  };
+  destCountry: Bi;
+  transitCountries: string[];
+  cargo: {
+    currency: 'USD';
+    total: { count: number; tonnes: number; value: number };
+    byTrade: { trade: 'import' | 'export' | 'transshipment'; count: number; tonnes: number; value: number; waiting: number }[];
+    bySizeClass: { sizeClass: string; count: number; value: number; tonnes: number }[];
+    byCommodity: { commodity: string; count: number; tonnes: number; value: number }[];
   };
   boxList: { id: string; number: string; size: number; trade: string; status: ContainerStatus; position: YardPosition | null; dg: boolean; condition: string }[];
   services: VesselServiceOut[];
@@ -257,7 +268,8 @@ export type MapVessel = { id: string; name: string; voyage: string; status: Vess
 export type MapInbound = {
   id: string; name: string; voyage: string; status: VesselStatus;
   headingDeg: number; distanceNm: number; speedKn: number; eta: string;
-  origin: Bi; lastPort: Bi; flag: Bi; imo: string; simulated: boolean; berth: string;
+  origin: Bi; lastPort: Bi; flag: Bi; flagCode: string; originCountry: Bi;
+  imo: string; simulated: boolean; berth: string;
 };
 export type MapBlock = {
   block: string;
@@ -402,7 +414,7 @@ export const api = {
   logout: () => send<{ ok: boolean }>('/api/auth/logout', 'POST'),
 
   dashboard: () => get<Dashboard>('/api/dashboard'),
-  containers: (params: { q?: string; status?: string; page?: number; pageSize?: number } = {}) =>
+  containers: (params: { q?: string; status?: string; trade?: string; page?: number; pageSize?: number } = {}) =>
     get<ContainersPage>('/api/containers' + qs(params)),
   container: (id: string) => get<{ container: ContainerDetail }>('/api/containers/' + encodeURIComponent(id)),
   move: (id: string, body: { staffId: string; block: string; row: number; tier: number; note?: string }) =>

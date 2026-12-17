@@ -38,6 +38,7 @@ export type ContainerSummary = {
   id: string;
   number: string;
   size: 20 | 40;
+  trade: string;
   isoType: string;
   line: yard.Bi;
   customer: yard.Bi;
@@ -69,6 +70,7 @@ function summarize(c: Container, t: Tariff, at: number): ContainerSummary {
     id: c.id,
     number: c.number,
     size: c.size,
+    trade: c.trade ?? 'import',
     isoType: c.isoType,
     line: bi(c.line),
     customer: bi(c.customer),
@@ -112,6 +114,14 @@ function detail(c: Container, t: Tariff, at: number) {
   };
 }
 
+const sizeClassOf = (c: Container): string => {
+  const iso = c.isoType.toUpperCase();
+  if (iso.endsWith('R1') || iso.startsWith('22R') || iso.startsWith('42R') || iso.startsWith('45R')) return 'reefer';
+  if (iso.startsWith('45G')) return '40HC';
+  if (iso.startsWith('22P') || iso.startsWith('42P')) return 'flat';
+  return c.size === 40 ? '40' : '20';
+};
+
 function vesselOut(v: Vessel, at: number) {
   const containers = yard.snapshot().containers.filter((c) => c.vesselId === v.id);
   const invoice = yard.vesselInvoice(v, yard.snapshot().services);
@@ -130,6 +140,10 @@ function vesselOut(v: Vessel, at: number) {
     mmsi: v.mmsi,
     callSign: v.callSign,
     flag: v.flag,
+    flagCode: v.flagCode,
+    originCountry: v.originCountry,
+    destCountry: v.destCountry,
+    transitCountries: v.transitCountries,
     type: v.type,
     gt: v.gt,
     dwt: v.dwt,
@@ -160,6 +174,33 @@ function vesselOut(v: Vessel, at: number) {
       movesPlanned: containers.length * 2,
       movesDone: yard.snapshot().moves.filter((m) => m.containerId && containers.some((c) => c.id === m.containerId)).length
     },
+    /* what the ship is carrying, and what it is worth */
+    cargo: (() => {
+      const tonnes = (list: Container[]) => Math.round(list.reduce((sum, c) => sum + c.grossKg, 0) / 100) / 10;
+      const value = (list: Container[]) => Math.round(list.reduce((sum, c) => sum + (c.cargoValue || 0), 0));
+      const trade = (t: string) => containers.filter((c) => (c.trade ?? 'import') === t);
+      const classes = ['20', '40', '40HC', 'reefer', 'flat'];
+      const commodityKeys = [...new Set(containers.map((c) => c.commodity || 'general'))];
+      return {
+        currency: 'USD',
+        total: { count: containers.length, tonnes: tonnes(containers), value: value(containers) },
+        byTrade: (['import', 'export', 'transshipment'] as const).map((t) => {
+          const list = trade(t);
+          return {
+            trade: t, count: list.length, tonnes: tonnes(list), value: value(list),
+            waiting: t === 'export' ? list.filter((c) => c.status === 'on_quay' || c.status === 'pending').length : 0
+          };
+        }),
+        bySizeClass: classes.map((k) => {
+          const list = containers.filter((c) => sizeClassOf(c) === k);
+          return { sizeClass: k, count: list.length, value: value(list), tonnes: tonnes(list) };
+        }),
+        byCommodity: commodityKeys.map((k) => {
+          const list = containers.filter((c) => (c.commodity || 'general') === k);
+          return { commodity: k, count: list.length, tonnes: tonnes(list), value: value(list) };
+        }).sort((a, b) => b.value - a.value)
+      };
+    })(),
     boxList: containers.slice(0, 40).map((c) => ({
       id: c.id, number: c.number, size: c.size, trade: c.trade, status: c.status,
       position: c.position, dg: c.dg, condition: c.condition
@@ -456,6 +497,7 @@ export function registerYardApi(app: Express): void {
     const t = yard.snapshot().tariff;
     const q = String(req.query.q ?? '').trim().toLowerCase();
     const status = String(req.query.status ?? '');
+    const trade = String(req.query.trade ?? '');
     const page = Math.max(1, Number(req.query.page ?? 1) || 1);
     const pageSize = Math.min(50, Math.max(5, Number(req.query.pageSize ?? 12) || 12));
     const counts: Record<string, number> = { all: 0, on_quay: 0, in_yard: 0, pending: 0, delivered: 0 };
@@ -466,6 +508,7 @@ export function registerYardApi(app: Express): void {
     }
     const filtered = all.filter((c) => {
       if (status && status !== 'all' && c.status !== status) return false;
+      if (trade && trade !== 'all' && c.trade !== trade) return false;
       if (!q) return true;
       return (
         c.number.toLowerCase().includes(q) ||
@@ -785,7 +828,9 @@ export function registerYardApi(app: Express): void {
       status: 'expected',
       updatedAt: new Date().toISOString(),
       imo: '', mmsi: '', callSign: '',
-      flag: { ar: '', en: '' }, type: { ar: 'سفينة حاويات', en: 'Container ship' },
+      flag: { ar: '', en: '' }, flagCode: '', originCountry: { ar: '', en: '' },
+      destCountry: { ar: 'مصر', en: 'Egypt' }, transitCountries: [],
+      type: { ar: 'سفينة حاويات', en: 'Container ship' },
       gt: 0, dwt: 0,
       owner: { ar: '', en: '' }, operator: { ar: '', en: '' },
       origin: { ar: '', en: '' }, lastPort: { ar: '', en: '' }, nextPort: { ar: 'الإسكندرية', en: 'Alexandria' },
@@ -1014,6 +1059,7 @@ export function registerYardApi(app: Express): void {
         distanceNm: Math.max(0, Math.round(((new Date(v.eta).getTime() - at) / 3600_000) * (v.speedKn || 0) * 10) / 10),
         speedKn: v.speedKn,
         eta: v.eta, origin: v.origin, lastPort: v.lastPort, flag: v.flag,
+        flagCode: v.flagCode, originCountry: v.originCountry,
         imo: v.imo, simulated: v.simulated, berth: v.berth || 'B1'
       }));
     const berths = ['B1', 'B2', 'B3'].map((berth) => {
