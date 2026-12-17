@@ -592,7 +592,7 @@
 [data-theme="dark"] .pg-map-card { margin: 0; }
 [data-theme="dark"] .pg-map-canvas { background: #1a222b; border-top: 1px solid #2b3743; border-bottom: 1px solid #2b3743; overflow: hidden; }
 [data-theme="dark"] .pg-map-svg { display: block; width: 100%; height: auto; }
-[data-theme="dark"] .pg-map-label { font-size: 11px; fill: #9db0c2; font-family: inherit; }
+[data-theme="dark"] .pg-map-label { font-family: inherit; }
 [data-theme="dark"] .pg-map-label-strong { fill: #e9eef4; font-weight: 600; }
 [data-theme="dark"] .pg-map-pin { cursor: pointer; }
 [data-theme="dark"] .pg-map-pin:focus { outline: none; }
@@ -623,7 +623,7 @@
 [data-theme="dark"] .pg-map-picked { border-color: #2b3743; }
 @media (max-width: 900px) {[data-theme="dark"] .pg-map-grid { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 700px) {[data-theme="dark"] .pg-map-label { font-size: 20px; }[data-theme="dark"] .pg-map-label-strong { font-size: 22px; }[data-theme="dark"] .pg-map-pin-label { font-size: 22px; }
+@media (max-width: 700px) {[data-theme="dark"] .pg-map-label-strong { font-size: 22px; }[data-theme="dark"] .pg-map-pin-label { font-size: 22px; }
 }
 [data-theme="dark"] .pg-offline-bar { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 14px; background: #fdf3e3; color: #8a5a12; font-size: 12.5px; font-weight: 600; border-bottom: 1px solid #f0dcbc; }
 [data-theme="dark"] .pg-install-body { margin: 0 0 10px; font-size: 13px; color: #9db0c2; line-height: 1.7; }

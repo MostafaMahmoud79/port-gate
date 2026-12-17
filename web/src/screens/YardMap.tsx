@@ -2,14 +2,81 @@ import { useEffect, useRef, useState } from 'react';
 import { api, type Lang, type YardMap as MapData } from '../api';
 import { ErrorState, Skeleton, useAsync, useMeta } from '../components/ui';
 import { Section } from '../components/bits';
-import { Flag } from '../components/Flag';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 
-const VIEW = { w: 360, h: 600 };
+const VIEW = { w: 360, h: 636 };
+// the sea is 168 tall: room for a ship's card and its distance chip above or
+// below it, without either landing on the other ship
+const SEA_H = 168;
+const SHIFT = 36;
 const BERTH_X = [64, 180, 296];
 const LANE_Y = [186, 214, 242];
 const BLOCK_Y = [286, 356, 426, 496];
+
+/** One inbound ship's place on the drawing, and where its labels go. */
+type Inbound = MapData['inbound'][number];
+
+const CARD_H = 21;
+const CHIP_H = 12;
+
+/** Rough width of a label at a given size: enough to size a box around the text
+ *  without measuring it, and never wider than the drawing. */
+const textW = (text: string, size: number) => Math.min(VIEW.w - 12, Math.max(24, text.length * size * 0.62));
+
+/** Where each ship at sea sits, and where its two boxes go: one card holding the
+ *  name and the flag it flies, and the distance in its own chip under it. Boxes
+ *  are placed so no two print over each other and none sits on a track. */
+const placeInbound = (list: Inbound[], t: T, lang: Lang) => {
+  const stackH = CARD_H + 4 + CHIP_H;
+  const placed: Array<{ x: number; y: number; w: number; h: number }> = [];
+  return list.map((v, i) => {
+    const berthIndex = ['B1', 'B2', 'B3'].indexOf(v.berth);
+    const tx = BERTH_X[berthIndex >= 0 ? berthIndex : i % BERTH_X.length] ?? 180;
+    // each ship comes in on its own lane, so two approaches never draw on top of
+    // one another
+    const lane = i % 3;
+    const sx = Math.max(32, Math.min(VIEW.w - 32, tx - 96 - lane * 44));
+    const sy = 10 + lane * 13;
+    const maxNm = Math.max(320, v.distanceNm || 320);
+    const f = Math.max(0, Math.min(1, (v.distanceNm || 0) / maxNm));
+    const px = sx + (tx - sx) * (1 - f);
+    const py = sy + (108 + SHIFT - sy) * (1 - f);
+    const hours = v.speedKn > 0 ? v.distanceNm / v.speedKn : 0;
+    const distText = v.distanceNm > 0
+      ? Math.round(v.distanceNm) + ' ' + t('map.nm') + ' · ' + (hours >= 1 ? Math.round(hours) + ' ' + t('map.hours') : Math.round(hours * 60) + ' ' + t('map.minutes'))
+      : t('map.arriving');
+    const flagText = v.flag[lang] + ' · ' + v.originCountry[lang];
+    const cardW = Math.max(58, textW(v.name, 8.2), textW(flagText, 6.6) + 14) + 10;
+    const chipW = Math.max(52, textW(distText, 7)) + 12;
+    // the card sits beside the ship, not on it: to its right when the sea has
+    // room, to its left when it does not, and the chip lines up under it
+    const beside = px + 16;
+    const cardX = beside + cardW <= VIEW.w - 3 ? beside : Math.max(3, Math.min(VIEW.w - 3 - cardW, px - 16 - cardW));
+    const chipX = cardX;
+    const x = cardX;
+    const w = Math.max(cardW, chipW);
+    // above the ship when the sea has room for the pair, below it when it does not
+    let top = py - 18 - stackH >= 2 ? py - 18 - stackH : py + 18;
+    top = Math.max(2, Math.min(SEA_H - 6 - stackH, top));
+    // search outwards from where the ship would like its labels: down first,
+    // then up, so a second ship's card never lands on the first one's
+    const fits = (cand: number) => cand >= 2 && cand + stackH <= SEA_H - 6
+      && !placed.some((p) => !(p.y + p.h + 2 <= cand || cand + stackH + 2 <= p.y) && !(p.x + p.w + 2 <= x || x + w + 2 <= p.x));
+    const home = top;
+    for (let step = 1; step <= 26; step += 1) {
+      if (fits(top)) break;
+      const down = home + step * 6;
+      const up = home - step * 6;
+      if (fits(down)) { top = down; break; }
+      if (fits(up)) { top = up; break; }
+      top = down;
+    }
+    top = Math.max(2, Math.min(SEA_H - 6 - stackH, top));
+    placed.push({ x, y: top, w, h: stackH });
+    return { v, tx, sx, sy, px, py, distText, flagText, cardW, cardX, chipW, chipX, cardY: top, chipY: top + CARD_H + 4 };
+  });
+};
 
 /** The yard drawn as one picture: the sea, the quay and its berths with the
  *  ships lying at them, the lanes with the trucks that are moving, and the
@@ -71,6 +138,7 @@ export default function DrawnYard({ t, lang, tick = 0, seed, hideHead, onOpenCon
 
   const active = data.berths.filter((b) => b.vessel).length;
   const scale = zoom;
+  const inbound = placeInbound(data.inbound ?? [], t, lang);
 
   return (
     <>
@@ -122,12 +190,13 @@ export default function DrawnYard({ t, lang, tick = 0, seed, hideHead, onOpenCon
             </defs>
 
             {/* the sea */}
-            <rect x="0" y="0" width={VIEW.w} height="132" fill="url(#sea)" />
+            <rect x="0" y="0" width={VIEW.w} height={SEA_H} fill="url(#sea)" />
             {[16, 34, 52].map((y, i) => (
               <path key={y} d={'M0 ' + (y + 60) + ' q 18 -6 36 0 t 36 0 t 36 0 t 36 0 t 36 0 t 36 0 t 36 0 t 36 0 t 36 0'}
                 fill="none" stroke="#8fc4e0" strokeOpacity={0.35 - i * 0.07} strokeWidth="1.4" />
             ))}
 
+            <g transform={'translate(0 ' + SHIFT + ')'}>
             {/* the quay, with each berth named and the ship lying at it */}
             <rect x="0" y="132" width={VIEW.w} height="38" fill="url(#quay)" />
             <line x1="0" y1="132" x2={VIEW.w} y2="132" stroke="#8b98a6" strokeWidth="1.5" />
@@ -139,52 +208,6 @@ export default function DrawnYard({ t, lang, tick = 0, seed, hideHead, onOpenCon
                   <text x={x} y="161" textAnchor="middle" fontSize="6" fill="#4a5b6b" className="pg-map-label">
                     {slot && slot.vessel ? slot.vessel.name.slice(0, 9) : '·'}
                   </text>
-                </g>
-              );
-            })}
-
-            {/* ships still at sea: where each one is, which way it is coming, and
-                how much is left. The feed is simulated and the drawing says so. */}
-            {(data.inbound ?? []).map((v, i) => {
-              const berthIndex = ['B1', 'B2', 'B3'].indexOf(v.berth);
-              const tx = BERTH_X[berthIndex >= 0 ? berthIndex : i % BERTH_X.length] ?? 180;
-              // the sea lane runs in from the north-west, the way the approach is
-              const sx = Math.max(24, Math.min(VIEW.w - 24, tx - 120 + i * 34));
-              const sy = 10;
-              const maxNm = Math.max(320, v.distanceNm || 320);
-              const f = Math.max(0, Math.min(1, (v.distanceNm || 0) / maxNm));
-              const px = sx + (tx - sx) * (1 - f);
-              const py = sy + (108 - sy) * (1 - f);
-              const hours = v.speedKn > 0 ? v.distanceNm / v.speedKn : 0;
-              const label = v.distanceNm > 0
-                ? Math.round(v.distanceNm) + ' ' + t('map.nm') + ' · ' + (hours >= 1 ? Math.round(hours) + ' ' + t('map.hours') : Math.round(hours * 60) + ' ' + t('map.minutes'))
-                : t('map.arriving');
-              return (
-                <g key={v.id} data-pick="vessel" className="pg-map-hit" role="button" tabIndex={0}
-                  onClick={() => onOpenVessel(v.id)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') onOpenVessel(v.id); }}>
-                  {/* the track it is following, and the ring it will arrive at */}
-                  <path d={'M' + sx + ' ' + sy + ' Q ' + (sx + (tx - sx) * 0.35) + ' ' + (sy + 44) + ' ' + tx + ' 108'}
-                    fill="none" stroke="#8fd0ef" strokeOpacity="0.55" strokeWidth="1.3" strokeDasharray="4 4" />
-                  <circle cx={tx} cy="108" r="13" fill="none" stroke="#8fd0ef" strokeOpacity="0.5" strokeDasharray="2 3" />
-                  {/* the ship, turned to the bearing it is steering */}
-                  <g transform={'translate(' + px.toFixed(1) + ' ' + py.toFixed(1) + ') rotate(' + (v.headingDeg - 90) + ')'}>
-                    <path d="M-9 0 L-4 -4 L7 -4 L11 0 L7 4 L-4 4 Z" fill="#eaf4fb" stroke="#2f6f9e" strokeWidth="1" />
-                    <rect x="-3" y="-2.4" width="6" height="4.8" rx="1" fill="#2f6f9e" />
-                    <line x1="11" y1="0" x2="17" y2="0" stroke="#eaf4fb" strokeWidth="1.6" />
-                  </g>
-                  <text x={px} y={py - 11} textAnchor="middle" fontSize="7.5" fill="#eaf4fb" className="pg-map-label">{v.name}</text>
-                  {/* the flag it flies and the country it sailed from, on the marker */}
-                  <g transform={'translate(' + (px - 26) + ' ' + (py + 6) + ')'}>
-                    <foreignObject x="-2" y="-8" width="20" height="14">
-                      <Flag code={v.flagCode} size={16} title={v.flag[lang]} />
-                    </foreignObject>
-                    <text x="20" y="3" fontSize="6.6" fill="#dceefb" className="pg-map-label">{v.flag[lang]} · {v.originCountry[lang]}</text>
-                  </g>
-                  <text x={px} y={py + 24} textAnchor="middle" fontSize="7" fill="#bfe3f6" className="pg-map-label">{label}</text>
-                  {v.simulated ? (
-                    <text x={px} y={py + 32} textAnchor="middle" fontSize="6" fill="#ffd98a" className="pg-map-label">{t('map.simulated')}</text>
-                  ) : null}
                 </g>
               );
             })}
@@ -297,9 +320,44 @@ export default function DrawnYard({ t, lang, tick = 0, seed, hideHead, onOpenCon
               <path d="M0 -11 L4 2 L0 -1 L-4 2 Z" fill="#f0d27a" />
               <text x="0" y="12" textAnchor="middle" fontSize="7" fill="#eaf3fa">N</text>
             </g>
+            {/* ships still at sea: where each one is, which way it is coming, and
+                how much is left. The feed is simulated and the drawing says so. */}
+            {inbound.map((d) => (
+              <g key={d.v.id} data-pick="vessel" className="pg-map-hit" role="button" tabIndex={0}
+                onClick={() => onOpenVessel(d.v.id)}
+                onKeyDown={(e) => { if (e.key === 'Enter') onOpenVessel(d.v.id); }}>
+                {/* the track it is following, and the ring it will arrive at */}
+                <path d={'M' + d.sx + ' ' + d.sy + ' Q ' + (d.sx + (d.tx - d.sx) * 0.35) + ' ' + (d.sy + 44) + ' ' + d.tx + ' ' + (108 + SHIFT)}
+                  fill="none" stroke="#8fd0ef" strokeOpacity="0.55" strokeWidth="1.3" strokeDasharray="4 4" />
+                <circle cx={d.tx} cy={108 + SHIFT} r="13" fill="none" stroke="#8fd0ef" strokeOpacity="0.5" strokeDasharray="2 3" />
+                {/* the ship, turned to the bearing it is steering */}
+                <g transform={'translate(' + d.px.toFixed(1) + ' ' + d.py.toFixed(1) + ') rotate(' + (d.v.headingDeg - 90) + ')'}>
+                  <path d="M-9 0 L-4 -4 L7 -4 L11 0 L7 4 L-4 4 Z" fill="#eaf4fb" stroke="#2f6f9e" strokeWidth="1" />
+                  <rect x="-3" y="-2.4" width="6" height="4.8" rx="1" fill="#2f6f9e" />
+                  <line x1="11" y1="0" x2="17" y2="0" stroke="#eaf4fb" strokeWidth="1.6" />
+                </g>
+              </g>
+            ))}
+
+            {/* the labels, drawn after every ship so nothing covers them: the name
+                and the flag in one card, the distance in a chip of its own */}
+            {inbound.map((d) => (
+              <g key={'label-' + d.v.id} data-pick="vessel" className="pg-map-hit" role="button" tabIndex={0}
+                onClick={() => onOpenVessel(d.v.id)}
+                onKeyDown={(e) => { if (e.key === 'Enter') onOpenVessel(d.v.id); }}>
+                <rect x={d.cardX} y={d.cardY} width={d.cardW} height={CARD_H} rx="5" fill="#072a43" fillOpacity="0.9" stroke="#8fd0ef" strokeOpacity="0.38" />
+                <text x={d.cardX + d.cardW / 2} y={d.cardY + 9.8} textAnchor="middle" fontSize="8.2" fontWeight="600" fill="#eaf4fb" className="pg-map-label">{d.v.name}</text>
+                <text x={d.cardX + d.cardW / 2} y={d.cardY + 17.8} textAnchor="middle" fontSize="6.6" fill="#cfe6f6" className="pg-map-label" direction="rtl">{d.flagText}</text>
+                <rect x={d.chipX} y={d.chipY} width={d.chipW} height={CHIP_H} rx="6" fill="#0b3a66" fillOpacity="0.94" stroke="#8fd0ef" strokeOpacity="0.42" />
+                <text x={d.chipX + d.chipW / 2} y={d.chipY + 8.3} textAnchor="middle" fontSize="7" fill="#d8ecfa" className="pg-map-label" direction="rtl">{d.distText}</text>
+              </g>
+            ))}
+
+            </g>
           </svg>
         </div>
         <p className="pg-hint">{t('map.picked', { n: String(active) })}</p>
+        {inbound.length > 0 && <p className="pg-hint">{t('map.inboundNote')}</p>}
         {picked && <p className="pg-hint">{picked}</p>}
       </Section>
 

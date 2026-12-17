@@ -875,7 +875,9 @@ body.pg-modal-open { overflow: hidden; }
 .pg-map-card { margin: 0; }
 .pg-map-canvas { background: #f7f9fb; border-top: 1px solid #dde3ea; border-bottom: 1px solid #dde3ea; overflow: hidden; }
 .pg-map-svg { display: block; width: 100%; height: auto; }
-.pg-map-label { font-size: 11px; fill: #5a6b7d; font-family: inherit; }
+/* the drawing sets each label's size and colour itself, so the sheet must not
+   impose one: a size here would land on every text in the map at once */
+.pg-map-label { font-family: inherit; }
 .pg-map-label-strong { fill: #0f2b46; font-weight: 600; }
 .pg-map-pin { cursor: pointer; }
 .pg-map-pin:focus { outline: none; }
@@ -908,11 +910,6 @@ body.pg-modal-open { overflow: hidden; }
 
 @media (max-width: 900px) {
   .pg-map-grid { grid-template-columns: minmax(0, 1fr); }
-}
-@media (max-width: 700px) {
-  .pg-map-label { font-size: 20px; }
-  .pg-map-label-strong { font-size: 22px; }
-  .pg-map-pin-label { font-size: 22px; }
 }
 
 /* ---------- install prompt and offline bar ---------- */
