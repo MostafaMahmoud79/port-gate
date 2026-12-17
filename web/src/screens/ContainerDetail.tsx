@@ -4,6 +4,7 @@ import { errorText } from '../errors';
 import { ErrorState, Skeleton, useAsync, useMeta, useToast } from '../components/ui';
 import Dialog from '../components/Dialog';
 import { Field, Section, Slot, StatusChip } from '../components/bits';
+import { Files } from '../components/Files';
 import { MOVE_ICONS } from '../components/icons';
 import { fmtDate, fmtDateTime, fmtMoney, fmtNum, fmtTime } from '../i18n';
 
@@ -172,43 +173,7 @@ export default function ContainerDetail({ t, lang, id, tick, bump, onBack, onOpe
         )}
       </Section>
 
-      <Section title={t('box.photos')} sub={t('box.photosSub')}>
-        <div className="pg-photos">
-          {c.photos.map((p) => (
-            <a key={p.id} className="pg-photo" href={'/api/photos/' + p.id} target="_blank" rel="noreferrer">
-              <img src={'/api/photos/' + p.id} alt={p.filename} loading="lazy" />
-              <span className="pg-photo-meta">{fmtTime(p.at, lang)}</span>
-            </a>
-          ))}
-          {canWrite && c.photos.length < 6 && (
-            <label className="pg-photo pg-photo-add">
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                multiple
-                onChange={async (e) => {
-                  const files = Array.from(e.target.files ?? []);
-                  if (!files.length) return;
-                  setBusy(true);
-                  try {
-                    const resized = await Promise.all(files.map((f) => shrink(f)));
-                    await api.uploadPhotos(c.id, resized);
-                    toast.push(t('common.saved'));
-                    reload();
-                  } catch (err) {
-                    const apiErr = err as ApiError;
-                    toast.push(apiErr?.message || t('common.failed'), 'error');
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              />
-              <span>{busy ? t('common.saving') : t('box.addPhoto')}</span>
-              <span className="pg-photo-hint">{t('box.photoLimit')}</span>
-            </label>
-          )}
-        </div>
-      </Section>
+      <Files subjectType="container" subjectId={c.id} t={t} lang={lang} canWrite={canWrite} />
 
       <Section title={t('box.qr')} sub={t('box.qrSub')}>
         <div className="pg-qr-card">
@@ -291,28 +256,6 @@ export default function ContainerDetail({ t, lang, id, tick, bump, onBack, onOpe
   );
 }
 
-/* Downscale a phone photo before it is uploaded: the yard's store holds small
-   values, and a 4 MB picture would never fit. */
-async function shrink(file: File): Promise<File> {
-  if (!file.type.startsWith('image/')) return file;
-  try {
-    const bitmap = await createImageBitmap(file);
-    const max = 1280;
-    const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
-    if (scale === 1 && file.size < 500_000) return file;
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return file;
-    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.72));
-    if (!blob) return file;
-    return new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' });
-  } catch {
-    return file;
-  }
-}
 
 export function MoveForm({ t, staffOptions, initial, busy, onSubmit }: {
   t: T;

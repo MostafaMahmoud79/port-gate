@@ -14,6 +14,17 @@ export type User = { username: string; role: Role; name: Bi; title?: Bi };
 
 export type YardPosition = { block: string; row: number; tier: number };
 
+export type FileRecord = {
+  id: string;
+  kind: string;
+  filename: string;
+  mimeType: string;
+  byteSize: number;
+  at: string;
+  uploadedBy: string;
+  note: string | null;
+};
+
 export type ContainerSummary = {
   id: string;
   number: string;
@@ -364,6 +375,20 @@ export const api = {
   gateOut: (id: string, body: { staffId: string; releasedTo: string; condition: 'good' | 'damaged'; damageNote?: string; signatureName?: string }) =>
     send<{ container: ContainerDetail; invoice: Invoice }>('/api/containers/' + encodeURIComponent(id) + '/gate-out', 'POST', body),
   qrLink: (id: string) => get<{ url: string }>('/api/containers/' + encodeURIComponent(id) + '/qr-link'),
+  files: (subjectType: string, subjectId: string) =>
+    get<{ files: FileRecord[] }>('/api/attachments?subjectType=' + subjectType + '&subjectId=' + encodeURIComponent(subjectId)),
+  uploadFile: async (subjectType: string, subjectId: string, kind: string, file: File) => {
+    const fd = new FormData();
+    fd.set('subjectType', subjectType);
+    fd.set('subjectId', subjectId);
+    fd.set('kind', kind);
+    fd.set('file', file);
+    const res = await fetch('/api/attachments', { method: 'POST', body: fd, credentials: 'include' });
+    const body: unknown = await res.json().catch(() => null);
+    if (!res.ok) throw parseError(res.status, body);
+    return body as { files: FileRecord[] };
+  },
+  deleteFile: (id: string) => send<{ ok: boolean }>('/api/attachments/' + id, 'DELETE', {}),
   uploadPhotos: async (id: string, files: File[]) => {
     const fd = new FormData();
     for (const file of files) fd.append('files', file);

@@ -4,6 +4,7 @@ import { errorText } from '../errors';
 import { ErrorState, Skeleton, useAsync, useMeta, useToast } from '../components/ui';
 import Dialog from '../components/Dialog';
 import { Field, Money, Section, Slot, StatusChip } from '../components/bits';
+import { Files } from '../components/Files';
 import { fmtDate, fmtDateTime, fmtMoney, fmtNum } from '../i18n';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
@@ -168,6 +169,8 @@ export default function VesselDetail({ t, lang, id, tick, onBack, onOpenContaine
           </div>
         )}
       </Section>
+
+      <Files subjectType="vessel" subjectId={v.id} t={t} lang={lang} canWrite={canWrite} />
 
       <Dialog open={adding} onClose={() => setAdding(false)} title={t('vessels.addService')} closeLabel={t('common.close')}
         footer={<button type="button" className="pg-btn" onClick={() => setAdding(false)}>{t('common.cancel')}</button>}>

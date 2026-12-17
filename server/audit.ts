@@ -24,7 +24,14 @@ type Allocator = () => Promise<{ seq: number; prevHash: string }>;
 let allocator: Allocator | null = null;
 export function useAllocator(fn: Allocator | null) { allocator = fn; }
 
-function build({ actor, action, subject, detail = null, at }: AuditInput, seq: number, prevHash: string): AuditEntry {
+// A store that can allocate the number, read the previous hash and insert the
+// record in one transaction takes over the whole append: the chain is then
+// written by the database, not assembled here and sent there.
+type Writer = (input: AuditInput) => Promise<AuditEntry>;
+let writer: Writer | null = null;
+export function useWriter(fn: Writer | null) { writer = fn; }
+
+export function build({ actor, action, subject, detail = null, at }: AuditInput, seq: number, prevHash: string): AuditEntry {
   const entry = {
     seq,
     at: at ?? new Date().toISOString(),
@@ -38,6 +45,11 @@ function build({ actor, action, subject, detail = null, at }: AuditInput, seq: n
 }
 
 export async function append(input: AuditInput): Promise<AuditEntry> {
+  if (writer) {
+    const entry = await writer(input);
+    entries.push(entry);
+    return entry;
+  }
   const from = allocator ? await allocator() : { seq: entries.length + 1, prevHash: entries.at(-1)?.hash ?? GENESIS };
   const record = build(input, from.seq, from.prevHash);
   entries.push(record);

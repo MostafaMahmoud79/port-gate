@@ -203,8 +203,10 @@ export default function YardMap3D({ t, lang, data, onOpenContainer, onOpenVessel
 
       /* ---------- cranes over the working berths ---------- */
       const craneMat = new THREE.MeshStandardMaterial({ color: '#e0b64a', roughness: 0.6 });
+      const trolleyMat = new THREE.MeshStandardMaterial({ color: '#d8dde2', roughness: 0.5, metalness: 0.3 });
+      const trolleys: { mesh: ThreeNS.Mesh; x: number; phase: number }[] = [];
       data.berths.forEach((slot, i) => {
-        if (!slot.vessel || slot.vessel.status !== 'working') return;
+        if (!slot.vessel) return;
         const x = BERTH_X[i] ?? 0;
         const legGeo = new THREE.BoxGeometry(1.8, 34, 1.8);
         for (const dx of [-11, 11]) {
@@ -223,7 +225,63 @@ export default function YardMap3D({ t, lang, data, onOpenContainer, onOpenVessel
         boom.position.set(x, 38, -8);
         boom.castShadow = true;
         scene.add(boom);
+        // the trolley runs the boom; the spreader hangs under it
+        const trolley = new THREE.Mesh(new THREE.BoxGeometry(3, 2, 4), trolleyMat);
+        trolley.position.set(x, 35.4, 9);
+        trolley.castShadow = true;
+        scene.add(trolley);
+        const spreader = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.5, 2.6), trolleyMat);
+        spreader.position.set(x, 30, 9);
+        scene.add(spreader);
+        trolleys.push({ mesh: trolley, x, phase: i * 0.7 });
       });
+
+      /* ---------- gantries over the blocks: the yard's own cranes ---------- */
+      const rtgMat = new THREE.MeshStandardMaterial({ color: '#c9d3dc', roughness: 0.75, metalness: 0.2 });
+      const rtgLeg = new THREE.BoxGeometry(1.2, 16, 1.2);
+      BLOCK_SLOTS.filter((_, i) => i % 2 === 0).forEach((slot) => {
+        const group = new THREE.Group();
+        for (const dx of [-COL_X * 3.2, COL_X * 3.2]) {
+          for (const dz of [-ROW_Z * 1.6, ROW_Z * 1.6]) {
+            const leg = new THREE.Mesh(rtgLeg, rtgMat);
+            leg.position.set(dx, 11.4, dz);
+            leg.castShadow = true;
+            group.add(leg);
+          }
+        }
+        const span = new THREE.Mesh(new THREE.BoxGeometry(COL_X * 6.6, 1.6, 1.6), rtgMat);
+        span.position.set(0, 19.4, -ROW_Z * 1.6);
+        group.add(span);
+        const span2 = span.clone();
+        span2.position.z = ROW_Z * 1.6;
+        group.add(span2);
+        const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.2, ROW_Z * 3.4), rtgMat);
+        bridge.position.set(0, 18.6, 0);
+        group.add(bridge);
+        group.position.set(slot.x, 0, slot.z);
+        scene.add(group);
+      });
+
+      /* ---------- people: the yard is worked by people, not only boxes ---------- */
+      const personGeo = new THREE.CapsuleGeometry(0.5, 1.4, 2, 6);
+      const personMat = new THREE.MeshStandardMaterial({ color: '#f2b544', roughness: 0.95 });
+      const PEOPLE = 18;
+      const people = new THREE.InstancedMesh(personGeo, personMat, PEOPLE);
+      const personM = new THREE.Matrix4();
+      const personState = Array.from({ length: PEOPLE }, (_, i) => ({
+        z: i % 3 === 0 ? 15 + (i % 4) * 2 : (LANE_Z[i % LANE_Z.length] ?? 56) + (i % 2 === 0 ? 5 : -5),
+        phase: (i / PEOPLE) * Math.PI * 2,
+        speed: 0.05 + (i % 6) * 0.008,
+        span: 60 + (i % 5) * 18,
+        base: -140 + (i % 7) * 40
+      }));
+      personState.forEach((p, i) => {
+        personM.makeTranslation(p.base, 3.6, p.z);
+        people.setMatrixAt(i, personM);
+      });
+      people.instanceMatrix.needsUpdate = true;
+      people.castShadow = true;
+      scene.add(people);
 
       /* ---------- the blocks: one instanced mesh per block ---------- */
       const containerGeo = new THREE.BoxGeometry(12.2, 2.6, 2.6);
@@ -286,6 +344,18 @@ export default function YardMap3D({ t, lang, data, onOpenContainer, onOpenVessel
       trucks.castShadow = true;
       trucks.count = Math.max(1, truckState.length);
       scene.add(trucks);
+
+      const cabGeo = new THREE.BoxGeometry(2.6, 2.9, 2.9);
+      const cabMat = new THREE.MeshStandardMaterial({ color: '#e8edf2', roughness: 0.7 });
+      const cabs = new THREE.InstancedMesh(cabGeo, cabMat, Math.max(1, data.lanes.length));
+      truckState.forEach((s2) => {
+        truckM.makeTranslation(-180 + s2.p * 360 + 6, 3.6, LANE_Z[s2.lane] ?? LANE_Z[0] ?? 56);
+        cabs.setMatrixAt(s2.i, truckM);
+      });
+      cabs.instanceMatrix.needsUpdate = true;
+      cabs.castShadow = true;
+      cabs.count = Math.max(1, truckState.length);
+      scene.add(cabs);
 
       /* ---------- labels that stay readable ---------- */
       const labelHost = labels.current;
@@ -411,8 +481,24 @@ export default function YardMap3D({ t, lang, data, onOpenContainer, onOpenVessel
             const p = (s.p + ((t2 * 0.012) % 1)) % 1;
             truckM.makeTranslation(-180 + p * 360, 3.4, LANE_Z[s.lane] ?? 56);
             trucks.setMatrixAt(s.i, truckM);
+            truckM.makeTranslation(-180 + p * 360 + 6, 3.6, LANE_Z[s.lane] ?? 56);
+            cabs.setMatrixAt(s.i, truckM);
           });
           trucks.instanceMatrix.needsUpdate = true;
+          cabs.instanceMatrix.needsUpdate = true;
+
+          // the trolley travels the boom between the ship and the quay
+          trolleys.forEach((tr) => {
+            tr.mesh.position.z = 9 + Math.sin(t2 * 0.5 + tr.phase) * 18;
+          });
+
+          // people walking their stretch of quay or lane
+          personState.forEach((p, i) => {
+            const x = p.base + Math.sin(t2 * p.speed + p.phase) * p.span;
+            personM.makeTranslation(x, 3.6, p.z);
+            people.setMatrixAt(i, personM);
+          });
+          people.instanceMatrix.needsUpdate = true;
         }
         renderer.render(scene, camera);
 

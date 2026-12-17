@@ -6,12 +6,18 @@ import multer from 'multer';
 import crypto from 'node:crypto';
 import QRCode from 'qrcode';
 import * as yard from './yard.ts';
+import * as pgstore from './pg.ts';
+import * as storage from './storage.ts';
 import type { Charge, Container, Invoice, Move, Role, Staff, Tariff, Vessel } from './yard.ts';
 import { auth, permit, actor, currentSession, signedToken, readSignedToken, checkPassword, createSession, publicUser, SESSION_TTL_SECONDS } from './session.ts';
 import * as audit from './audit.ts';
 import { limiter, sniffType, safeFilename, V, bad } from './security.ts';
 
 const MAX_PHOTOS = 6;
+export const FILE_KINDS = ['photo', 'bill_of_lading', 'delivery_order', 'customs_release', 'eir', 'invoice', 'damage_report', 'other'] as const;
+type FileKind = (typeof FILE_KINDS)[number];
+const SUBJECTS = ['container', 'vessel', 'warehouse', 'invoice', 'move'] as const;
+const MAX_FILE_BYTES = storage.MAX_FILE_BYTES;
 const MAX_PHOTO_BYTES = 900 * 1024;
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_PHOTO_BYTES, files: MAX_PHOTOS } });
@@ -444,10 +450,104 @@ export function registerYardApi(app: Express): void {
     res.json({ containers: slice, count: filtered.length, page, pageSize, totalPages, counts });
   });
 
-  app.get('/api/containers/:id', auth('manager', 'supervisor', 'clerk', 'accountant'), api, (req, res) => {
+  app.get('/api/containers/:id', auth('manager', 'supervisor', 'clerk', 'accountant'), api, async (req, res) => {
     const c = yard.findContainer(String(req.params.id ?? ''));
     if (!c) return res.status(404).json({ error: 'not_found', message: 'Container not found' });
-    res.json({ container: detail(c, yard.snapshot().tariff, now()) });
+    const files = pgstore.enabled ? await pgstore.listAttachments('container', c.id).catch(() => []) : [];
+    res.json({ container: detail(c, yard.snapshot().tariff, now()), files });
+  });
+
+  /* ---------------- files: any record, bytes in object storage ---------------- */
+  app.post('/api/attachments', auth('manager', 'supervisor', 'clerk', 'accountant'), write, (req, res) => {
+    upload.single('file')(req, res, async (err: unknown) => {
+      if (err) {
+        const tooBig = err instanceof Error && /limit/i.test(err.message);
+        return res.status(tooBig ? 413 : 400).json({
+          error: tooBig ? 'file_too_large' : 'upload_failed',
+          message: tooBig ? 'The file is larger than 6 MB' : 'Upload rejected',
+          maxBytes: MAX_FILE_BYTES
+        });
+      }
+      if (!pgstore.enabled) {
+        return res.status(503).json({ error: 'storage_unavailable', message: 'No file storage configured' });
+      }
+      const file = req.file;
+      if (!file) return bad(res, 'no_files', 'No file in the request');
+      const subjectType = V.oneOf(prop(req.body, 'subjectType'), SUBJECTS);
+      const subjectId = V.text(prop(req.body, 'subjectId'), { max: 80 });
+      const kind = (V.oneOf(prop(req.body, 'kind'), FILE_KINDS) ?? 'other') as FileKind;
+      const note = V.text(prop(req.body, 'note'), { max: 300 }) ?? null;
+      if (!subjectType || !subjectId) return bad(res, 'subject_required', 'Say which record the file belongs to');
+      if (file.size > MAX_FILE_BYTES) {
+        return res.status(413).json({ error: 'file_too_large', message: 'The file is larger than 6 MB', maxBytes: MAX_FILE_BYTES });
+      }
+      const sniffed = sniffType(file.buffer);
+      const mimeType = sniffed || (String(file.mimetype || '').startsWith('application/pdf') ? 'application/pdf' : '');
+      if (!mimeType) {
+        return res.status(415).json({ error: 'unsupported_content', message: 'Only images and PDFs', filename: safeFilename(file.originalname) });
+      }
+      const exists = subjectType === 'container' ? yard.findContainer(subjectId)
+        : subjectType === 'vessel' ? yard.findVessel(subjectId)
+        : subjectType === 'warehouse' ? yard.findWarehouse(subjectId) : null;
+      if (!exists && (subjectType === 'container' || subjectType === 'vessel' || subjectType === 'warehouse')) {
+        return res.status(404).json({ error: 'not_found', message: 'That record does not exist' });
+      }
+      const id = crypto.randomUUID();
+      const ext = mimeType === 'application/pdf' ? '.pdf' : mimeType === 'image/png' ? '.png' : mimeType === 'image/webp' ? '.webp' : '.jpg';
+      const storagePath = subjectType + '/' + subjectId + '/' + id + ext;
+      const filename = safeFilename(file.originalname) || ('file' + ext);
+      try {
+        await storage.putObject(storagePath, mimeType, file.buffer);
+        await pgstore.insertAttachment({
+          id, subjectType, subjectId, kind, filename, mimeType, byteSize: file.size,
+          storagePath, uploadedBy: actor(req).username, uploadedRole: actor(req).role,
+          note, at: new Date().toISOString()
+        });
+      } catch (e) {
+        console.error('attachment failed', e instanceof Error ? e.message : e);
+        return res.status(502).json({ error: 'storage_failed', message: 'The file could not be stored' });
+      }
+      await recordTrail({
+        actor: actor(req).username, action: 'file_attached', subject: subjectId,
+        detail: { id, kind, filename, bytes: file.size, mimeType, subjectType }
+      });
+      const files = await pgstore.listAttachments(subjectType, subjectId).catch(() => []);
+      return res.status(201).json({ attachment: { id, kind, filename, mimeType, byteSize: file.size, at: new Date().toISOString(), uploadedBy: actor(req).username, note }, files });
+    });
+  });
+
+  app.get('/api/attachments', auth('manager', 'supervisor', 'clerk', 'accountant'), async (req, res) => {
+    const subjectType = V.oneOf(req.query.subjectType, SUBJECTS);
+    const subjectId = V.text(req.query.subjectId, { max: 80 });
+    if (!subjectType || !subjectId) return bad(res, 'subject_required', 'Say which record to read files for');
+    if (!pgstore.enabled) return res.json({ files: [] });
+    res.json({ files: await pgstore.listAttachments(subjectType, subjectId).catch(() => []) });
+  });
+
+  app.get('/api/files/:id', auth('manager', 'supervisor', 'clerk', 'accountant'), (req, res) => {
+    const id = V.text(req.params.id, { max: 60, pattern: /^[0-9a-f-]{36}$/ });
+    if (!id || !pgstore.enabled) return res.status(404).json({ error: 'not_found', message: 'File not found' });
+    void pgstore.getAttachment(id).then(async (row) => {
+      if (!row) return res.status(404).json({ error: 'not_found', message: 'File not found' });
+      const object = await storage.getObject(row.storagePath).catch(() => null);
+      if (!object) return res.status(404).json({ error: 'not_found', message: 'File not found' });
+      res.setHeader('Content-Type', row.mimeType);
+      res.setHeader('Cache-Control', 'private, max-age=3600');
+      res.setHeader('Content-Disposition', 'inline; filename="' + row.filename.replace(/[^\w.\-]/g, '_') + '"');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+      res.send(object.body);
+    });
+  });
+
+  app.delete('/api/attachments/:id', permit('container.inspect'), write, async (req, res) => {
+    const id = V.text(req.params.id, { max: 60, pattern: /^[0-9a-f-]{36}$/ });
+    if (!id || !pgstore.enabled) return res.status(404).json({ error: 'not_found', message: 'File not found' });
+    const row = await pgstore.getAttachment(id);
+    if (!row) return res.status(404).json({ error: 'not_found', message: 'File not found' });
+    await storage.removeObject(row.storagePath).catch(() => undefined);
+    await pgstore.deleteAttachment(id);
+    await recordTrail({ actor: actor(req).username, action: 'file_removed', subject: row.subjectId, detail: { id, filename: row.filename } });
+    res.json({ ok: true });
   });
 
   app.post('/api/containers/:id/move', permit('container.move'), write, async (req, res) => {
@@ -539,27 +639,57 @@ export function registerYardApi(app: Express): void {
       if (c.photos.length + files.length > MAX_PHOTOS) {
         return res.status(400).json({ error: 'too_many_files', message: 'A box holds at most ' + MAX_PHOTOS + ' photos', maxFiles: MAX_PHOTOS });
       }
+      if (!pgstore.enabled) return res.status(503).json({ error: 'storage_unavailable', message: 'No file storage configured' });
       const created: yard.Photo[] = [];
       for (const file of files) {
         const mimeType = sniffType(file.buffer);
         if (!mimeType || !mimeType.startsWith('image/')) {
           return res.status(415).json({ error: 'unsupported_content', message: 'Photos must be JPG, PNG or WebP', filename: safeFilename(file.originalname) });
         }
+        if (file.size > MAX_FILE_BYTES) {
+          return res.status(413).json({ error: 'file_too_large', message: 'The file is larger than 6 MB', maxBytes: MAX_FILE_BYTES });
+        }
         const id = crypto.randomUUID();
-        yard.savePhoto(id, mimeType, file.buffer.toString('base64'));
-        created.push({ id, filename: safeFilename(file.originalname), mimeType, size: file.size, at: new Date().toISOString(), by: actor(req).username });
+        const ext = mimeType === 'image/png' ? '.png' : mimeType === 'image/webp' ? '.webp' : '.jpg';
+        const storagePath = 'container/' + c.id + '/' + id + ext;
+        const filename = safeFilename(file.originalname) || ('photo' + ext);
+        try {
+          await storage.putObject(storagePath, mimeType, file.buffer);
+          await pgstore.insertAttachment({
+            id, subjectType: 'container', subjectId: c.id, kind: 'photo', filename, mimeType,
+            byteSize: file.size, storagePath, uploadedBy: actor(req).username, uploadedRole: actor(req).role,
+            note: null, at: new Date().toISOString()
+          });
+        } catch (e) {
+          console.error('photo failed', e instanceof Error ? e.message : e);
+          return res.status(502).json({ error: 'storage_failed', message: 'The photo could not be stored' });
+        }
+        created.push({ id, filename, mimeType, size: file.size, at: new Date().toISOString(), by: actor(req).username });
       }
       c.photos = [...c.photos, ...created];
       yard.saveContainer(c);
       await recordTrail({ actor: actor(req).username, action: 'photos_added', subject: c.number, detail: { count: created.length } });
       await yard.flushed();
-      res.json({ container: detail(c, yard.snapshot().tariff, now()) });
+      const filesOut = await pgstore.listAttachments('container', c.id).catch(() => []);
+      res.json({ container: detail(c, yard.snapshot().tariff, now()), files: filesOut });
     });
   });
 
   app.get('/api/photos/:id', auth('manager', 'supervisor', 'clerk', 'accountant'), (req, res) => {
     const id = V.text(req.params.id, { max: 60, pattern: /^[0-9a-f-]{36}$/ });
     if (!id) return res.status(404).json({ error: 'not_found', message: 'Photo not found' });
+    if (pgstore.enabled) {
+      void pgstore.getAttachment(id).then(async (row) => {
+        if (!row) return res.status(404).json({ error: 'not_found', message: 'Photo not found' });
+        const object = await storage.getObject(row.storagePath).catch(() => null);
+        if (!object) return res.status(404).json({ error: 'not_found', message: 'Photo not found' });
+        res.setHeader('Content-Type', row.mimeType);
+        res.setHeader('Cache-Control', 'private, max-age=86400');
+        res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+        res.send(object.body);
+      });
+      return;
+    }
     void yard.loadPhoto(id).then((photo) => {
       if (!photo) return res.status(404).json({ error: 'not_found', message: 'Photo not found' });
       res.setHeader('Content-Type', photo.mimeType);

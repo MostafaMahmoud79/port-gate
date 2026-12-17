@@ -7,10 +7,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as yard from './yard.ts';
+import * as pg from './pg.ts';
 import * as audit from './audit.ts';
 import { registerYardApi } from './yard-api.ts';
 import { hashPassword, verifyPassword, limiter, securityHeaders, sameOriginWrites, V, bad } from './security.ts';
-import { USERS, findUser, auth, actor, currentSession, publicUser } from './session.ts';
+import { currentSession, USERS, findUser, auth, actor, publicUser } from './session.ts';
 import type { Bi } from './yard.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -39,6 +40,20 @@ app.use((_req, res, next) => {
 });
 app.use(express.json({ limit: '200kb' }));
 app.use(sameOriginWrites);
+
+/* Every request runs as the position of the person signed in, and the records
+   are read under that position: the database policies decide what comes back. */
+app.use((req, _res, next) => {
+  const session = currentSession(req);
+  const position = session ? pg.POSITION_OF_ROLE[session.role] ?? 'gate_clerk' : 'gate_clerk';
+  pg.asPosition(position, () => next());
+});
+app.use((_req, _res, next) => {
+  yard.hydrate().then(() => next()).catch((e: unknown) => {
+    console.error('hydrate failed', e instanceof Error ? e.message : e);
+    next();
+  });
+});
 app.use('/api', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 
 registerYardApi(app);
@@ -368,6 +383,7 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
 export default app;
 
 if (!process.env.VERCEL) {
+  yard.auditSink();
   void Promise.all([yard.hydrate(true), yard.hydrateAudit()]).then(() =>
     app.listen(PORT, () => console.log('saha yard on http://localhost:' + PORT)));
 }

@@ -1639,3 +1639,65 @@ html .pg-sheet-overlay .pg-sheet-item.is-on { background: color-mix(in srgb, var
   .pg-toast { inset-inline: auto; inset-block-start: auto; inset-block-end: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .pg-toast { animation: none; } }
+
+/* ==========================================================================
+   Reading order: the few numbers that matter, then the detail under them.
+   Every card and every figure carries one small icon, in the app's own weight.
+   ========================================================================== */
+.pg-page-head { margin-block-end: 16px; }
+.pg-page-title { font-size: 21px; }
+.pg-page-sub { color: var(--muted); font-size: 12.5px; margin: 2px 0 0; }
+
+.pg-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-block-end: 16px; }
+.pg-kpis-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block-end: 12px; }
+@media (min-width: 760px) {
+  .pg-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pg-kpis-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.pg-kpi { display: flex; flex-direction: column; gap: 2px; padding: 13px 14px; }
+.pg-kpi-label { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.pg-kpi-icon { display: inline-flex; color: var(--brand); opacity: .85; }
+.pg-kpi-value { font-size: 27px; font-weight: 800; letter-spacing: -.02em; }
+.pg-kpi-unit { margin-inline-start: 3px; }
+
+.pg-card { margin-block-end: 14px; }
+.pg-card-head { align-items: flex-start; }
+.pg-card-heading { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
+.pg-card-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; flex: none; border-radius: 8px;
+  background: var(--brand-tint, rgba(56,189,178,.12)); color: var(--brand);
+}
+.pg-card-title { font-size: 14.5px; }
+.pg-card-head .pg-cell-sub { margin: 2px 0 0; }
+
+/* ---------- files on a record ---------- */
+.pg-files-bar { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; margin-block-end: 12px; }
+.pg-files-kind { min-width: 150px; }
+.pg-files-actions { display: flex; gap: 8px; }
+.pg-files { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pg-file {
+  display: flex; align-items: center; gap: 10px; padding: 9px 10px;
+  border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface-2, transparent);
+}
+.pg-file-icon { display: inline-flex; color: var(--brand); flex: none; }
+.pg-file-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.pg-file-name { font-weight: 600; font-size: 13px; color: var(--ink); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg-file-name:hover { text-decoration: underline; }
+.pg-lightbox {
+  position: fixed; inset: 0; z-index: 90; background: rgba(6,10,14,.92);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px;
+}
+.pg-lightbox img { max-width: 100%; max-height: 78vh; object-fit: contain; border-radius: 8px; }
+.pg-lightbox-bar { display: flex; align-items: center; gap: 10px; color: #eaf2f8; font-size: 12px; flex-wrap: wrap; justify-content: center; }
+
+/* ---------- charts ---------- */
+.pg-chart { position: relative; width: 100%; }
+.pg-chart canvas { width: 100% !important; height: 100% !important; }
+.pg-occ { position: relative; width: 100%; }
+.pg-gauge { display: flex; align-items: center; gap: 14px; }
+.pg-gauge-canvas { position: relative; width: 92px; height: 92px; flex: none; }
+.pg-gauge-text { display: flex; flex-direction: column; }
+.pg-gauge-text strong { font-size: 20px; font-weight: 800; }
+.pg-gauge-text span { font-size: 11.5px; color: var(--muted); }
+.pg-gauge-text em { font-style: normal; font-size: 11px; color: var(--muted); }

@@ -3,6 +3,7 @@
 // seeded on first boot so the demo has something to walk through.
 import crypto from 'node:crypto';
 import { kvFromEnv, type Kv } from './persistence.ts';
+import * as pgstore from './pg.ts';
 import * as audit from './audit.ts';
 
 export type Bi = { ar: string; en: string };
@@ -705,7 +706,10 @@ export function buildSeed(now = Date.now()): YardData {
 // before it answers, so two serverless instances cannot drift apart for long.
 type Collections = YardData;
 
-const kv: Kv | null = kvFromEnv();
+// With a database configured the records live in the `saha` schema, as rows
+// with the foreign keys between them; the key-value store stays as the fallback
+// for a machine with no database, which is how the tests run.
+const kv: Kv | null = pgstore.enabled ? null : kvFromEnv();
 const K = {
   containers: 'yard:containers',
   vessels: 'yard:vessels',
@@ -734,7 +738,25 @@ export async function flushed(): Promise<void> {
   while (pending.size) await Promise.all([...pending].map((p) => p.catch(() => undefined)));
 }
 
+const COLLECTION: Record<string, string> = {
+  [K.containers]: 'containers',
+  [K.vessels]: 'vessels',
+  [K.staff]: 'staff',
+  [K.moves]: 'moves',
+  [K.services]: 'services',
+  [K.tariff]: 'tariff',
+  [K.warehouses]: 'warehouses',
+  [K.warehouseMoves]: 'warehouseMoves'
+};
+
 function save(key: string, value: unknown): void {
+  if (pgstore.enabled) {
+    const name = COLLECTION[key];
+    if (!name) return;
+    track(pgstore.saveCollection(name, value as unknown[]).catch((e: unknown) =>
+      console.error('yard: save ' + name + ' failed', e instanceof Error ? e.message : e)));
+    return;
+  }
   if (!kv) return;
   track(kv.set(key, JSON.stringify(value))
     .then(() => kv.incr(K.version))
@@ -742,7 +764,35 @@ function save(key: string, value: unknown): void {
 }
 
 /** Reload from the shared store when another instance has written since we read. */
+// One load per position, kept for a moment: a burst of calls on one screen is
+// one read, and a position never sees another position's rows.
+const pgCache = new Map<string, { at: number; data: Collections }>();
+const PG_TTL_MS = 800;
+let lastPgLoad = 0;
+
 export async function hydrate(force = false): Promise<void> {
+  if (pgstore.enabled) {
+    const who = pgstore.currentPosition();
+    const hit = pgCache.get(who);
+    if (!force && hit && Date.now() - hit.at < PG_TTL_MS) { data = hit.data; return; }
+    const loaded = await pgstore.loadAll();
+    if (!loaded.tariff) throw new Error('yard: no tariff in the database');
+    const next: Collections = {
+      containers: loaded.containers,
+      vessels: loaded.vessels,
+      staff: loaded.staff,
+      moves: loaded.moves,
+      services: loaded.services,
+      tariff: loaded.tariff,
+      warehouses: loaded.warehouses,
+      warehouseMoves: loaded.warehouseMoves
+    };
+    pgCache.set(who, { at: Date.now(), data: next });
+    data = next;
+    if (loaded.seq > seq) seq = loaded.seq;
+    lastPgLoad = Date.now();
+    return;
+  }
   if (!kv) return;
   const stamp = await kv.get(K.version).catch(() => null);
   if (!force && stamp && stamp === seenVersion) return;
@@ -775,6 +825,8 @@ export function snapshot(): Collections {
 export function reset(now = Date.now()): void {
   data = buildSeed(now);
   seenVersion = null;
+  // A database that already holds the yard is never overwritten by a seed.
+  if (pgstore.enabled) { pgCache.clear(); return; }
   if (!kv) return;
   save(K.containers, data.containers);
   save(K.vessels, data.vessels);
@@ -788,7 +840,8 @@ export function reset(now = Date.now()): void {
 
 export function nextId(prefix: string): string {
   seq += 1;
-  if (kv) track(kv.incr(K.seq).catch(() => undefined));
+  if (pgstore.enabled) track(pgstore.bumpCounter().catch(() => undefined));
+  else if (kv) track(kv.incr(K.seq).catch(() => undefined));
   return prefix + '-' + pad(seq, 5);
 }
 
@@ -902,6 +955,10 @@ export function alerts(now = Date.now()): Alert[] {
 }
 
 export function auditSink(): void {
+  if (pgstore.enabled) {
+    audit.useWriter((input) => pgstore.writeAudit(input));
+    return;
+  }
   audit.onAppend((entry) => {
     if (!kv) return;
     track(kv.set(K.audit + ':' + entry.seq, JSON.stringify(entry)).catch(() => undefined));
@@ -909,6 +966,11 @@ export function auditSink(): void {
 }
 
 export async function hydrateAudit(): Promise<void> {
+  if (pgstore.enabled) {
+    const saved = await pgstore.loadAudit();
+    if (saved.length) audit.restore(saved);
+    return;
+  }
   if (!kv) return;
   const keys = await kv.keys(K.audit + ':*').catch(() => [] as string[]);
   const entries = await Promise.all(keys.map((k) => kv.get(k).catch(() => null)));
@@ -925,8 +987,9 @@ export async function hydrateAudit(): Promise<void> {
 // pictures fit in a single small value and survive a cold start.
 const photoCache = new Map<string, { mimeType: string; base64: string }>();
 
-export function savePhoto(id: string, mimeType: string, base64: string): void {
+export function savePhoto(id: string, mimeType: string, base64: string, meta?: { filename?: string; size?: number; at?: string; by?: string }): void {
   photoCache.set(id, { mimeType, base64 });
+  if (pgstore.enabled) return; // files live in object storage, recorded by the API
   if (!kv) return;
   track(kv.set('yard:photo:' + id, JSON.stringify({ mimeType, base64 }))
     .catch((e: unknown) => console.error('yard: photo save failed', e instanceof Error ? e.message : e)));
@@ -935,6 +998,7 @@ export function savePhoto(id: string, mimeType: string, base64: string): void {
 export async function loadPhoto(id: string): Promise<{ mimeType: string; base64: string } | null> {
   const cached = photoCache.get(id);
   if (cached) return cached;
+  if (pgstore.enabled) return null; // read back through the attachments API
   if (!kv) return null;
   const raw = await kv.get('yard:photo:' + id).catch(() => null);
   if (!raw) return null;

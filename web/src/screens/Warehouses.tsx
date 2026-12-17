@@ -4,6 +4,7 @@ import { errorText } from '../errors';
 import { EmptyState, ErrorState, Skeleton, useAsync, useMeta, useToast } from '../components/ui';
 import Dialog from '../components/Dialog';
 import { Field, Kpi, Section } from '../components/bits';
+import { Files } from '../components/Files';
 import { fmtDate, fmtDateTime, fmtNum } from '../i18n';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
@@ -188,6 +189,8 @@ export function WarehouseFile({ t, lang, id, tick, onBack, canWrite }: {
 
       <Dialog open={moving !== null} onClose={() => setMoving(null)} title={moving === 'in' ? t('wh.moveIn') : t('wh.moveOut')} closeLabel={t('common.close')}
         footer={<button type="button" className="pg-btn" onClick={() => setMoving(null)}>{t('common.cancel')}</button>}>
+        <Files subjectType="warehouse" subjectId={w.id} t={t} lang={lang} canWrite={canWrite} />
+
         {moving && (
           <MoveForm
             t={t}
