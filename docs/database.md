@@ -1,0 +1,71 @@
+# Database: what is applied, and what proves it
+
+The app's tables live in **schema `saha`** inside the shared free Supabase project
+`mostafa-products` (eu-central-1), not in a project of its own: the free plan has no
+spare project, and a schema of its own keeps this app's tables apart from the other
+products' tables.
+
+Migration: **001_saha_schema**, recorded in `saha.schema_migrations`
+(applied 2026-12-17 19:18:59 UTC). The SQL is in `db/migrations/001_saha_schema.sql`.
+
+## Tables and the foreign keys between them
+
+| table | points at |
+| --- | --- |
+| `vessels` | — |
+| `shipping_lines`, `customers` | — |
+| `containers` | `shipping_lines`, `customers`, `vessels` |
+| `moves` | `containers`, `staff` |
+| `vessel_services` | `vessels`, `staff` |
+| `invoices` | `containers`, `vessels`, `customers` |
+| `invoice_lines` | `invoices` |
+| `warehouses` | `staff` (the responsible person) |
+| `warehouse_items` | `warehouses`, `customers` |
+| `warehouse_moves` | `warehouses`, `staff` |
+| `staff` | `positions` |
+| `permissions` | `positions` |
+
+Seventeen tables in the schema, all foreign keys `on delete restrict` where a
+deletion would orphan a record, `cascade` only where the child is meaningless
+without the parent (a move without its container, an invoice line without its
+invoice).
+
+## The constraints that stop bad rows
+
+- `containers.number` must match `^[A-Z]{4}[0-9]{7}$`, and is unique.
+- `size` is 20 or 40; `gross_kg` is between 1 and 60,000.
+- a delivered box must have a `gate_out_at`, and it cannot be before `discharged_at`.
+- a damaged box must carry a `damage_note`.
+- a position is either all three of block/row/tier or none of them.
+- a completed vessel must have an `atd`.
+- a warehouse can never be loaded past its capacity: a trigger on
+  `warehouse_items` refuses the row.
+
+Proved: inserting `size = 45` fails with
+`23514: new row for relation "containers" violates check constraint "containers_size_check"`.
+
+## Permissions and row-level security
+
+`saha.permissions` holds **section × position × read/write/approve** — 180 rows
+(20 positions × 9 sections), 32 of them with a write right. `saha.can(section, level)`
+reads that matrix for the position the app sets on the transaction
+(`set_config('saha.position', …)`).
+
+Every table that carries yard data has row-level security **enabled and forced**,
+so the policy applies to the owner as well; the runtime role is `saha_app`, which
+does not bypass RLS.
+
+Proved against the live database:
+
+| attempt | result |
+| --- | --- |
+| Harbour Pilot (read-only on vessels) inserts a container | `42501: new row violates row-level security policy for table "containers"` |
+| Tally Clerk inserts the same row | accepted |
+| Gate Clerk updates the tariff | no row is visible to that position (`tariff_rows_visible = 0`), so nothing changes |
+| Operations Manager reads the matrix | 180 permission rows, 20 positions |
+
+## Still to do before the app runs on it
+
+The app's data layer still reads the key-value store. Next step: connect the API
+as `saha_app`, seed the demo data into these tables, move the reads and writes onto
+SQL, and prove a change survives a reload in a clean session.
