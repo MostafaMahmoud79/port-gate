@@ -62,9 +62,12 @@ export default function YardMap3D({ t, lang, data, onOpenContainer, onOpenVessel
       const THREE = await import('three');
       if (disposed || !host.current) return;
 
+      const dark = document.documentElement.dataset.theme === 'dark';
+      const SKY = dark ? '#0c1620' : '#dfe8f0';
+      const GROUND = dark ? '#1b2732' : '#a7b2bc';
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color('#dfe8f0');
-      scene.fog = new THREE.Fog('#dfe8f0', 420, 760);
+      scene.background = new THREE.Color(SKY);
+      scene.fog = new THREE.Fog(SKY, dark ? 360 : 420, dark ? 700 : 760);
 
       const width = host.current.clientWidth || 360;
       const height = Math.round(Math.min(460, Math.max(300, width * 1.05)));
@@ -79,8 +82,8 @@ export default function YardMap3D({ t, lang, data, onOpenContainer, onOpenVessel
       const camera = new THREE.PerspectiveCamera(42, width / height, 1, 900);
 
       /* ---------- light: one soft sky, one low sun that throws the shadows ---------- */
-      scene.add(new THREE.HemisphereLight('#cfe3f2', '#7f8b96', 1.15));
-      const sun = new THREE.DirectionalLight('#fff4dc', 1.5);
+      scene.add(new THREE.HemisphereLight(dark ? '#39536b' : '#cfe3f2', dark ? '#1b2732' : '#7f8b96', dark ? 0.85 : 1.15));
+      const sun = new THREE.DirectionalLight(dark ? '#cfe0f0' : '#fff4dc', dark ? 1.0 : 1.5);
       sun.position.set(-120, 190, -60);
       sun.castShadow = true;
       sun.shadow.mapSize.set(1024, 1024);
@@ -95,7 +98,7 @@ export default function YardMap3D({ t, lang, data, onOpenContainer, onOpenVessel
       /* ---------- ground: water, quay, lanes ---------- */
       const water = new THREE.Mesh(
         new THREE.PlaneGeometry(900, 320),
-        new THREE.MeshStandardMaterial({ color: '#11476c', roughness: 0.3, metalness: 0.2 })
+        new THREE.MeshStandardMaterial({ color: dark ? '#0a2b45' : '#11476c', roughness: 0.3, metalness: 0.2 })
       );
       water.rotation.x = -Math.PI / 2;
       water.position.set(0, 0, -180);
@@ -104,7 +107,7 @@ export default function YardMap3D({ t, lang, data, onOpenContainer, onOpenVessel
 
       const apron = new THREE.Mesh(
         new THREE.BoxGeometry(520, 2.2, 54),
-        new THREE.MeshStandardMaterial({ color: '#c9d2da', roughness: 0.95 })
+        new THREE.MeshStandardMaterial({ color: dark ? '#26333f' : '#c9d2da', roughness: 0.95 })
       );
       apron.position.set(0, 1.1, 21);
       apron.receiveShadow = true;
@@ -112,7 +115,7 @@ export default function YardMap3D({ t, lang, data, onOpenContainer, onOpenVessel
 
       const yardFloor = new THREE.Mesh(
         new THREE.BoxGeometry(520, 2, 130),
-        new THREE.MeshStandardMaterial({ color: '#b9c3cc', roughness: 0.98 })
+        new THREE.MeshStandardMaterial({ color: dark ? '#212d38' : '#b9c3cc', roughness: 0.98 })
       );
       yardFloor.position.set(0, 1, 114);
       yardFloor.receiveShadow = true;
@@ -121,7 +124,7 @@ export default function YardMap3D({ t, lang, data, onOpenContainer, onOpenVessel
       // the quay edge, so the water line reads as an edge and not a seam
       const edge = new THREE.Mesh(
         new THREE.BoxGeometry(420, 3.4, 2.4),
-        new THREE.MeshStandardMaterial({ color: '#9aa6b1', roughness: 0.9 })
+        new THREE.MeshStandardMaterial({ color: dark ? '#3a4a58' : '#9aa6b1', roughness: 0.9 })
       );
       edge.position.set(0, 1.7, -2);
       scene.add(edge);
@@ -255,9 +258,9 @@ export default function YardMap3D({ t, lang, data, onOpenContainer, onOpenVessel
       // The big ones: legs that straddle the ship, a boom that reaches out over
       // the deck, a trolley that runs the boom, a spreader that lowers, grabs a
       // box and lifts it. One of them works a loop so the quay looks alive.
-      const craneMat = new THREE.MeshStandardMaterial({ color: '#e0b64a', roughness: 0.6, metalness: 0.15 });
+      const craneMat = new THREE.MeshStandardMaterial({ color: dark ? '#c39a34' : '#e0b64a', roughness: 0.6, metalness: 0.15 });
       const trolleyMat = new THREE.MeshStandardMaterial({ color: '#d8dde2', roughness: 0.5, metalness: 0.3 });
-      const railMat = new THREE.MeshStandardMaterial({ color: '#8b98a6', roughness: 0.9, metalness: 0.4 });
+      const railMat = new THREE.MeshStandardMaterial({ color: dark ? '#5c6b78' : '#8b98a6', roughness: 0.9, metalness: 0.4 });
       const RAIL_Z = [-30, 14];
       RAIL_Z.forEach((rz) => {
         const rail = new THREE.Mesh(new THREE.BoxGeometry(330, 0.6, 1.2), railMat);
@@ -340,7 +343,7 @@ export default function YardMap3D({ t, lang, data, onOpenContainer, onOpenVessel
       });
 
       /* ---------- gantries over the blocks: the yard's own cranes ---------- */
-      const rtgMat = new THREE.MeshStandardMaterial({ color: '#c9d3dc', roughness: 0.75, metalness: 0.2 });
+      const rtgMat = new THREE.MeshStandardMaterial({ color: dark ? '#7f8d99' : '#c9d3dc', roughness: 0.75, metalness: 0.2 });
       const rtgLeg = new THREE.BoxGeometry(1.2, 16, 1.2);
       BLOCK_SLOTS.filter((_, i) => i % 2 === 0).forEach((slot) => {
         const group = new THREE.Group();
@@ -426,7 +429,7 @@ export default function YardMap3D({ t, lang, data, onOpenContainer, onOpenVessel
         // the block's slab, so an empty block still reads as a place
         const slab = new THREE.Mesh(
           new THREE.BoxGeometry(COL_X * 8 + 4, 0.6, ROW_Z * 3 + 6),
-          new THREE.MeshStandardMaterial({ color: '#a7b2bc', roughness: 1 })
+          new THREE.MeshStandardMaterial({ color: GROUND, roughness: 1 })
         );
         slab.position.set(slot.x, 2.4, slot.z);
         slab.receiveShadow = true;
