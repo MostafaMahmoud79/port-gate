@@ -206,7 +206,9 @@ export function storageCharge(c: Container, t: Tariff, now = Date.now()): Charge
   // the charged lines are the ones from the first day past the free window.
   for (let day = 0; day < days; day += 1) {
     const free = day < t.freeDays;
-    const date = new Date(start + day * DAY_MS).toISOString().slice(0, 10);
+    // The line carries the day the charge is for: the first day after
+    // discharge, so a box still in the yard has today on its invoice.
+    const date = new Date(start + (day + 1) * DAY_MS).toISOString().slice(0, 10);
     lines.push({ day, date, free, rate: free ? 0 : rate, amount: free ? 0 : rate });
   }
   return {

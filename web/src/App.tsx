@@ -83,6 +83,30 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
+  // Stacked card rows on phones read their labels from the table head, so a
+  // wide table never hides a column behind a horizontal scroll.
+  useEffect(() => {
+    let timer: number | undefined;
+    const label = () => {
+      document.querySelectorAll('table.pg-table').forEach((tbl) => {
+        const heads = Array.from(tbl.querySelectorAll('thead th')).map((th) => (th.textContent || '').trim());
+        if (!heads.length) return;
+        tbl.querySelectorAll('tbody tr').forEach((tr) => {
+          Array.from(tr.querySelectorAll('td')).forEach((td, i) => {
+            if (heads[i] && td.getAttribute('data-label') !== heads[i]) td.setAttribute('data-label', heads[i]);
+          });
+        });
+      });
+    };
+    label();
+    const obs = new MutationObserver(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(label, 60);
+    });
+    obs.observe(document.body, { childList: true, subtree: true });
+    return () => { obs.disconnect(); window.clearTimeout(timer); };
+  }, []);
+
   useEffect(() => {
     const onPop = () => setPath(window.location.pathname);
     window.addEventListener('popstate', onPop);
