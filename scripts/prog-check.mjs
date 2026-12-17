@@ -1,0 +1,17 @@
+import puppeteer from 'puppeteer-core';
+const base='http://127.0.0.1:3100';
+const b=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+const p=await b.newPage();
+await p.setViewport({width:390,height:844,isMobile:true,hasTouch:true,deviceScaleFactor:2});
+await p.goto(base+'/',{waitUntil:'networkidle2'});
+await p.evaluate(async()=>{await fetch('/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},credentials:'include',body:JSON.stringify({email:'manager@yard.demo',password:'yard2026'})});});
+await p.goto(base+'/money',{waitUntil:'networkidle2'});
+await new Promise(r=>setTimeout(r,1500));
+console.log('MONEY PROG', await p.evaluate(()=>[...document.querySelectorAll('.pg-prog')].map(x=>({head:x.querySelector('.pg-prog-head').textContent,hint:(x.querySelector('.pg-prog-hint')||{}).textContent,fill:x.querySelector('.pg-prog-fill').style.width}))));
+const boxId = await p.evaluate(async()=>{const r=await fetch('/api/containers?limit=1',{credentials:'include'});const j=await r.json();return (j.containers||j.items||[])[0]?.id;});
+console.log('box', boxId);
+await p.goto(base+'/containers/'+boxId,{waitUntil:'networkidle2'});
+await new Promise(r=>setTimeout(r,1800));
+console.log('BOX PROG', await p.evaluate(()=>[...document.querySelectorAll('.pg-prog')].map(x=>({head:x.querySelector('.pg-prog-head').textContent,hint:(x.querySelector('.pg-prog-hint')||{}).textContent,fill:x.querySelector('.pg-prog-fill').style.width}))));
+await p.screenshot({path:'/tmp/money2/box-light.png'});
+await b.close();

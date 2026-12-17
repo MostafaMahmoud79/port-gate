@@ -195,9 +195,13 @@ export function MiniRing({ value, max, label }: { value: number; max: number; la
 }
 
 /** A number that is a share of something, as a bar with the value beside it. */
-export function Progress({ value, max, label, icon, tone, unit, hint }: {
+export function Progress({ value, max, label, icon, tone, unit, hint, valueLabel }: {
   value: number; max: number; label: string; icon?: React.ReactNode;
   tone?: 'ok' | 'warn' | 'over'; unit?: string; hint?: string;
+  /** What the reader should see for the pair, when the bar's scale is not the
+   *  thing being counted (money, for one): the bar keeps its 0-100 geometry,
+   *  the line above it shows the real quantities and the share. */
+  valueLabel?: string;
 }) {
   const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
   // red is a state, not a full bar: only an explicit overdue or over-limit case.
@@ -207,7 +211,9 @@ export function Progress({ value, max, label, icon, tone, unit, hint }: {
       <div className="pg-prog-head">
         <span className="pg-prog-label">{icon ? <span className="pg-kpi-icon" aria-hidden>{icon}</span> : null}{label}</span>
         <span className="pg-prog-value" dir="ltr">
-          <bdi className="pg-num">{fmtNum(Math.round(value * 10) / 10)} / {fmtNum(Math.round(max * 10) / 10)}</bdi>
+          <bdi className="pg-num">
+            {valueLabel ?? (fmtNum(Math.round(value * 10) / 10) + ' / ' + fmtNum(Math.round(max * 10) / 10))}
+          </bdi>
           {unit ? <bdi className="pg-prog-unit">{unit}</bdi> : null}
           <bdi className="pg-num pg-prog-pct">· {Math.round(pct)}%</bdi>
         </span>

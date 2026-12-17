@@ -42,11 +42,11 @@ export default function Money({ t, lang, tick, onOpenContainer }: {
           <Kpi label={t('money.outstanding')} value={fmtMoney(totals.outstanding, 'USD')} tone={totals.outstanding > 0 ? 'warn' : undefined} />
         </div>
         <Progress
-          value={collected}
-          max={100}
+          value={totals.collected}
+          max={Math.max(1, totals.billed)}
+          valueLabel={fmtMoney(totals.collected, 'USD') + ' / ' + fmtMoney(totals.billed, 'USD')}
           label={t('money.collectedOf')}
-          unit=""
-          hint={fmtMoney(totals.collected, 'USD') + ' / ' + fmtMoney(totals.billed, 'USD')}
+          hint={t('money.toCollect', { n: fmtMoney(totals.outstanding, 'USD') })}
         />
       </Section>
 

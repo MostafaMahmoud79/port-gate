@@ -99,9 +99,9 @@ export default function ContainerDetail({ t, lang, id, tick, bump, onBack, onOpe
           <Progress
             value={c.charge.amount}
             max={Math.max(1, c.invoice.total)}
+            valueLabel={fmtMoney(c.charge.amount, c.charge.currency) + ' / ' + fmtMoney(c.invoice.total, c.invoice.currency)}
             label={t('box.due')}
-            unit={c.charge.currency}
-            hint={fmtMoney(c.charge.amount, c.charge.currency) + ' / ' + fmtMoney(c.invoice.total, c.invoice.currency)}
+            hint={t('box.rateHint', { rate: fmtMoney(c.charge.rate, c.charge.currency), n: c.charge.freeDays })}
           />
         </div>
         <div className="pg-chart-block">
