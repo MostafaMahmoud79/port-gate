@@ -10,6 +10,8 @@ const VIEW = { w: 360, h: 636 };
 // below it, without either landing on the other ship
 const SEA_H = 168;
 const SHIFT = 36;
+// the quay strip, where the ships at berth are drawn: cards stay above it
+const BERTH_TOP = 126;
 const BERTH_X = [64, 180, 296];
 const LANE_Y = [186, 214, 242];
 const BLOCK_Y = [286, 356, 426, 496];
@@ -43,7 +45,7 @@ const placeInbound = (list: Inbound[], t: T, lang: Lang) => {
     const maxNm = Math.max(320, v.distanceNm || 320);
     const f = Math.max(0, Math.min(1, (v.distanceNm || 0) / maxNm));
     const px = sx + (tx - sx) * (1 - f);
-    const py = sy + (108 + SHIFT - sy) * (1 - f);
+    const py = sy + (BERTH_TOP + 18 - sy) * (1 - f);
     const hours = v.speedKn > 0 ? v.distanceNm / v.speedKn : 0;
     // a ship days out is counted in days, not in hundreds of hours
     const group = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -63,10 +65,10 @@ const placeInbound = (list: Inbound[], t: T, lang: Lang) => {
     const w = Math.max(cardW, chipW);
     // above the ship when the sea has room for the pair, below it when it does not
     let top = py - 18 - stackH >= 2 ? py - 18 - stackH : py + 18;
-    top = Math.max(2, Math.min(SEA_H - 6 - stackH, top));
+    top = Math.max(2, Math.min(BERTH_TOP - stackH, top));
     // search outwards from where the ship would like its labels: down first,
     // then up, so a second ship's card never lands on the first one's
-    const fits = (cand: number) => cand >= 2 && cand + stackH <= SEA_H - 6
+    const fits = (cand: number) => cand >= 2 && cand + stackH <= BERTH_TOP
       && !placed.some((p) => !(p.y + p.h + 2 <= cand || cand + stackH + 2 <= p.y) && !(p.x + p.w + 2 <= x || x + w + 2 <= p.x));
     const home = top;
     for (let step = 1; step <= 26; step += 1) {
@@ -77,7 +79,7 @@ const placeInbound = (list: Inbound[], t: T, lang: Lang) => {
       if (fits(up)) { top = up; break; }
       top = down;
     }
-    top = Math.max(2, Math.min(SEA_H - 6 - stackH, top));
+    top = Math.max(2, Math.min(BERTH_TOP - stackH, top));
     placed.push({ x, y: top, w, h: stackH });
     return { v, tx, sx, sy, px, py, distText, flagText, cardW, cardX, chipW, chipX, cardY: top, chipY: top + CARD_H + 4 };
   });
@@ -325,6 +327,7 @@ export default function DrawnYard({ t, lang, tick = 0, seed, hideHead, onOpenCon
               <path d="M0 -11 L4 2 L0 -1 L-4 2 Z" fill="#f0d27a" />
               <text x="0" y="12" textAnchor="middle" fontSize="7" fill="#eaf3fa">N</text>
             </g>
+            </g>
             {/* ships still at sea: where each one is, which way it is coming, and
                 how much is left. The feed is simulated and the drawing says so. */}
             {inbound.map((d) => (
@@ -332,9 +335,9 @@ export default function DrawnYard({ t, lang, tick = 0, seed, hideHead, onOpenCon
                 onClick={() => onOpenVessel(d.v.id)}
                 onKeyDown={(e) => { if (e.key === 'Enter') onOpenVessel(d.v.id); }}>
                 {/* the track it is following, and the ring it will arrive at */}
-                <path d={'M' + d.sx + ' ' + d.sy + ' Q ' + (d.sx + (d.tx - d.sx) * 0.35) + ' ' + (d.sy + 44) + ' ' + d.tx + ' ' + (108 + SHIFT)}
+                <path d={'M' + d.sx + ' ' + d.sy + ' Q ' + (d.sx + (d.tx - d.sx) * 0.35) + ' ' + (d.sy + 44) + ' ' + d.tx + ' ' + (BERTH_TOP + 18)}
                   fill="none" stroke="#8fd0ef" strokeOpacity="0.55" strokeWidth="1.3" strokeDasharray="4 4" />
-                <circle cx={d.tx} cy={108 + SHIFT} r="13" fill="none" stroke="#8fd0ef" strokeOpacity="0.5" strokeDasharray="2 3" />
+                <circle cx={d.tx} cy={BERTH_TOP + 18} r="13" fill="none" stroke="#8fd0ef" strokeOpacity="0.5" strokeDasharray="2 3" />
                 {/* the ship, turned to the bearing it is steering */}
                 <g transform={'translate(' + d.px.toFixed(1) + ' ' + d.py.toFixed(1) + ') rotate(' + (d.v.headingDeg - 90) + ')'}>
                   <path d="M-9 0 L-4 -4 L7 -4 L11 0 L7 4 L-4 4 Z" fill="#eaf4fb" stroke="#2f6f9e" strokeWidth="1" />
@@ -358,7 +361,6 @@ export default function DrawnYard({ t, lang, tick = 0, seed, hideHead, onOpenCon
               </g>
             ))}
 
-            </g>
           </svg>
         </div>
         <p className="pg-hint">{t('map.picked', { n: String(active) })}</p>
