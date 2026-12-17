@@ -1,0 +1,20 @@
+import puppeteer from 'puppeteer-core';
+const base='http://127.0.0.1:3100';
+const b=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+const p=await b.newPage(); await p.setViewport({width:390,height:844,isMobile:true,hasTouch:true,deviceScaleFactor:2});
+await p.goto(base+'/',{waitUntil:'networkidle2'});
+await p.evaluate(async()=>{await fetch('/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},credentials:'include',body:JSON.stringify({email:'manager@yard.demo',password:'yard2026'})});});
+await p.evaluate(()=>localStorage.setItem('pg_theme','light'));
+await p.goto(base+'/',{waitUntil:'networkidle2'}); await new Promise(r=>setTimeout(r,1800));
+await p.click('.pg-bell button'); await new Promise(r=>setTimeout(r,600));
+console.log(JSON.stringify(await p.evaluate(()=>{
+  const list=document.querySelector('.pg-notif-list'); const sheet=document.querySelector('.pg-notif');
+  const fade=document.querySelector('.pg-notif-fade');
+  list.scrollTop=list.scrollHeight;
+  const items=[...list.querySelectorAll('.pg-notif-item')];
+  const R=e=>{const r=e.getBoundingClientRect();return [Math.round(r.top),Math.round(r.bottom)];};
+  const last=items[items.length-1];
+  const sub=last.querySelector('.pg-notif-sub');
+  return {sheet:R(sheet), list:R(list), fade:R(fade), last:R(last), sub:R(sub), rowH: Math.round(items[1].getBoundingClientRect().height), scrollTop: Math.round(list.scrollTop), scrollH: list.scrollHeight, clientH: list.clientHeight, padB: getComputedStyle(list).paddingBottom};
+}),null,1));
+await b.close();

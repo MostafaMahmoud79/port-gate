@@ -1969,3 +1969,21 @@ html .pg-sheet-overlay .pg-sheet-item.is-on { background: color-mix(in srgb, var
 /* the demo notice stays neutral in both themes */
 .pg-demo-note { background: var(--surface-2); border-block-end: 1px solid var(--line); }
 .pg-prog-value[dir="ltr"] { direction: ltr; unicode-bidi: isolate; }
+
+/* the sheet scrolls inside itself: header fixed, list scrolls, a short fade says "more below" */
+.pg-notif { display: flex; flex-direction: column; overflow: hidden; }
+.pg-notif-head { flex: 0 0 auto; }
+.pg-notif-list { flex: 1 1 auto; overflow: auto; overscroll-behavior: contain; max-height: none; padding-block-end: 26px; scroll-padding-block-end: 26px; scroll-snap-type: y proximity; }
+.pg-notif-item { scroll-snap-align: start; }
+.pg-notif-empty { flex: 1 1 auto; overflow: auto; }
+.pg-notif-fade {
+  position: absolute; inset-inline: 6px; inset-block-end: 0; height: 14px; pointer-events: none;
+  border-end-start-radius: 10px; border-end-end-radius: 10px;
+  background: linear-gradient(to top, var(--surface) 55%, color-mix(in srgb, var(--surface) 0%, transparent));
+}
+
+/* no ellipsis inside a word: the sentence wraps and stays whole, the detail sits under it */
+.pg-notif-sub { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; font-size: 11px; }
+.pg-notif-meta { font-size: 10px; line-height: 1.35; color: var(--muted); white-space: normal; overflow: visible; text-overflow: clip; }
+.pg-notif-lead { font-size: 12.5px; }
+.pg-notif-list { scroll-snap-type: y mandatory; }

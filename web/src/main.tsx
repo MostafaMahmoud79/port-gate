@@ -8,6 +8,11 @@ import { applyTheme, initialTheme } from './theme';
 
 applyTheme(initialTheme());
 
+// The entry splash is pure CSS and hides itself at 960 ms. Once React owns the
+// screen, drop the node so nothing sits over the app.
+const splash = document.getElementById('pg-splash');
+if (splash) window.setTimeout(() => { splash.remove(); }, 1000);
+
 const boot = parseBoot('__BOOT__' in window ? window.__BOOT__ : null);
 
 // The worker caches only static assets and the offline notice. Session pages and

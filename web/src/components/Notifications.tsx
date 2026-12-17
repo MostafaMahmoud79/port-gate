@@ -3,17 +3,19 @@
 // the container number leading the line, and the actions quiet.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, Boxes, CheckCheck, FileText, Ship, Timer, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, Bell, Banknote, Boxes, CheckCheck, FileText, Ship, Timer, X } from 'lucide-react';
 import { api, type Lang, type NotificationItem } from '../api';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 
 const ICONS: Record<string, typeof Boxes> = {
-  container_in: Boxes,
-  container_out: Boxes,
+  container_in: ArrowDownToLine,
+  container_out: ArrowUpFromLine,
   storage: Timer,
   vessel: Ship,
-  document: FileText
+  document: FileText,
+  overdue: Banknote,
+  money: Banknote
 };
 
 const SEEN_KEY = 'pg.notifications.seen';
@@ -139,6 +141,7 @@ export default function Notifications({ t, lang, onNavigate }: {
                       <span className="pg-notif-text">
                         <span className="pg-notif-lead">{n.lead}</span>
                         <span className="pg-notif-sub">{n.title[lang]}</span>
+                        {n.body ? <span className="pg-notif-meta">{n.body}</span> : null}
                       </span>
                     </button>
                     <button type="button" className="pg-notif-x" aria-label={t('notif.dismiss')} onClick={() => dismiss(n.id)}>
@@ -149,6 +152,7 @@ export default function Notifications({ t, lang, onNavigate }: {
               })}
             </ul>
           )}
+          <div className="pg-notif-fade" aria-hidden="true" />
         </div>,
         document.body
       )}

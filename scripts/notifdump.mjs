@@ -1,0 +1,12 @@
+import puppeteer from 'puppeteer-core';
+const base = process.argv[2];
+const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox','--disable-dev-shm-usage'] });
+const p = await b.newPage(); await p.setViewport({ width: 390, height: 844, isMobile: true, deviceScaleFactor: 2 });
+await p.goto(base + '/', { waitUntil: 'networkidle2' });
+await p.evaluate(async () => { await fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'include', body: JSON.stringify({ email: 'manager@yard.demo', password: 'yard2026' }) }); });
+await p.goto(base + '/', { waitUntil: 'networkidle2' }); await new Promise(r => setTimeout(r, 1500));
+const api = await p.evaluate(async () => (await (await fetch('/api/notifications')).json()));
+console.log(JSON.stringify(api.notifications.slice(0, 10).map(n => ({ kind: n.kind, lead: n.lead, title: n.title, body: n.body })), null, 0));
+await p.click('.pg-bell button'); await new Promise(r => setTimeout(r, 600));
+console.log(await p.evaluate(() => [...document.querySelectorAll('.pg-notif-item')].map(li => li.className + ' :: ' + li.innerText.replace(/\n/g, ' | ')).join('\n')));
+await b.close();

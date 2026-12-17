@@ -1,0 +1,38 @@
+import puppeteer from 'puppeteer-core';
+import { mkdirSync } from 'node:fs';
+const base = process.argv[2], OUT = process.argv[3]; mkdirSync(OUT, { recursive: true });
+const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
+const p = await b.newPage(); await p.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 120)));
+await p.goto(base + '/', { waitUntil: 'networkidle2', timeout: 45000 });
+await p.evaluate(async () => { await fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'include', body: JSON.stringify({ email: 'manager@yard.demo', password: 'yard2026' }) }); });
+const theme = async (t) => { await p.evaluate((v) => localStorage.setItem('pg_theme', v), t); await p.goto(base + '/', { waitUntil: 'networkidle2' }); await wait(1800); };
+const openAndScroll = async (name) => {
+  await p.click('.pg-bell button'); await wait(700);
+  await p.screenshot({ path: OUT + '/' + name + '-top.png' });
+  const m = await p.evaluate(() => {
+    const list = document.querySelector('.pg-notif-list');
+    const sheet = document.querySelector('.pg-notif');
+    if (!list) return null;
+    list.scrollTop = list.scrollHeight;
+    const items = [...list.querySelectorAll('.pg-notif-item')];
+    const last = items[items.length - 1].getBoundingClientRect();
+    const lr = list.getBoundingClientRect(); const sr = sheet.getBoundingClientRect();
+    return { rows: items.length, lastBottom: Math.round(last.bottom), listBottom: Math.round(lr.bottom), sheetBottom: Math.round(sr.bottom), scrolled: list.scrollTop > 0 };
+  });
+  await wait(400);
+  await p.screenshot({ path: OUT + '/' + name + '-bottom.png' });
+  await p.keyboard.press('Escape'); await wait(300);
+  return m;
+};
+await theme('light');
+const light = await openAndScroll('sheet-light');
+await theme('dark');
+const dark = await openAndScroll('sheet-dark');
+await theme('light');
+await p.goto(base + '/containers/CMAU1229651', { waitUntil: 'networkidle2' }); await wait(2600);
+await p.screenshot({ path: OUT + '/container-light.png' });
+await p.screenshot({ path: OUT + '/container-light-full.png', fullPage: true });
+console.log('light', JSON.stringify(light), '| dark', JSON.stringify(dark), '| errors', errs.slice(0, 2));
+await b.close();

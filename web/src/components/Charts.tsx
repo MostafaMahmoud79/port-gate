@@ -200,7 +200,8 @@ export function Progress({ value, max, label, icon, tone, unit, hint }: {
   tone?: 'ok' | 'warn' | 'over'; unit?: string; hint?: string;
 }) {
   const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
-  const colour = tone === 'over' || pct >= 100 ? 'is-over' : tone === 'warn' || pct >= 85 ? 'is-warn' : '';
+  // red is a state, not a full bar: only an explicit overdue or over-limit case.
+  const colour = tone === 'over' ? 'is-over' : tone === 'warn' || pct >= 85 ? 'is-warn' : '';
   return (
     <div className="pg-prog">
       <div className="pg-prog-head">

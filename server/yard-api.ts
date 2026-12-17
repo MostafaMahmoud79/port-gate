@@ -537,6 +537,7 @@ export function registerYardApi(app: Express): void {
   });
 
   /* ---------------- files: any record, bytes in object storage ---------------- */
+const fixName = (n: string) => { try { return Buffer.from(n, 'latin1').toString('utf8'); } catch { return n; } };
   app.post('/api/attachments', auth('manager', 'supervisor', 'clerk', 'accountant'), write, (req, res) => {
     upload.single('file')(req, res, async (err: unknown) => {
       if (err) {
@@ -563,7 +564,7 @@ export function registerYardApi(app: Express): void {
       const sniffed = sniffType(file.buffer);
       const mimeType = sniffed || (String(file.mimetype || '').startsWith('application/pdf') ? 'application/pdf' : '');
       if (!mimeType) {
-        return res.status(415).json({ error: 'unsupported_content', message: 'Only images and PDFs', filename: safeFilename(file.originalname) });
+        return res.status(415).json({ error: 'unsupported_content', message: 'Only images and PDFs', filename: safeFilename(fixName(file.originalname)) });
       }
       const exists = subjectType === 'container' ? yard.findContainer(subjectId)
         : subjectType === 'vessel' ? yard.findVessel(subjectId)
@@ -574,7 +575,7 @@ export function registerYardApi(app: Express): void {
       const id = crypto.randomUUID();
       const ext = mimeType === 'application/pdf' ? '.pdf' : mimeType === 'image/png' ? '.png' : mimeType === 'image/webp' ? '.webp' : '.jpg';
       const storagePath = subjectType + '/' + subjectId + '/' + id + ext;
-      const filename = safeFilename(file.originalname) || ('file' + ext);
+      const filename = safeFilename(fixName(file.originalname)) || ('file' + ext);
       try {
         await storage.putObject(storagePath, mimeType, file.buffer);
         await pgstore.insertAttachment({
@@ -723,7 +724,7 @@ export function registerYardApi(app: Express): void {
       for (const file of files) {
         const mimeType = sniffType(file.buffer);
         if (!mimeType || !mimeType.startsWith('image/')) {
-          return res.status(415).json({ error: 'unsupported_content', message: 'Photos must be JPG, PNG or WebP', filename: safeFilename(file.originalname) });
+          return res.status(415).json({ error: 'unsupported_content', message: 'Photos must be JPG, PNG or WebP', filename: safeFilename(fixName(file.originalname)) });
         }
         if (file.size > MAX_FILE_BYTES) {
           return res.status(413).json({ error: 'file_too_large', message: 'The file is larger than 6 MB', maxBytes: MAX_FILE_BYTES });
@@ -731,7 +732,7 @@ export function registerYardApi(app: Express): void {
         const id = crypto.randomUUID();
         const ext = mimeType === 'image/png' ? '.png' : mimeType === 'image/webp' ? '.webp' : '.jpg';
         const storagePath = 'container/' + c.id + '/' + id + ext;
-        const filename = safeFilename(file.originalname) || ('photo' + ext);
+        const filename = safeFilename(fixName(file.originalname)) || ('photo' + ext);
         try {
           await storage.putObject(storagePath, mimeType, file.buffer);
           await pgstore.insertAttachment({
@@ -1301,7 +1302,6 @@ export function registerYardApi(app: Express): void {
   /* ----- notifications: what happened, each with the record it is about ----- */
   app.get('/api/notifications', auth('manager', 'supervisor', 'clerk', 'accountant'), api, async (req, res) => {
     const at = now();
-    const t2 = (_unit: string, n: number) => (n === 0 ? 'آخر يوم' : n + ' يوم');
     const s2 = yard.snapshot();
     const tariff = s2.tariff;
     const items: Array<Record<string, unknown>> = [];
@@ -1314,9 +1314,9 @@ export function registerYardApi(app: Express): void {
       const out = m.kind === 'gate_out';
       items.push({
         id: 'mv-' + m.id, kind: out ? 'container_out' : 'container_in', at: m.at,
-        title: out ? { ar: 'خرجت من البوابة', en: 'Left the gate' } : { ar: 'حركة في الساحة', en: 'Moved in the yard' },
+        title: out ? { ar: 'خرجت من البوابة', en: 'Left the gate' } : { ar: 'دخلت الساحة', en: 'Entered the yard' },
         lead: c.number,
-        body: (m.staffName?.ar ?? '') + ' · ' + (m.kind === 'gate_out' ? 'بوابة' : 'ساحة'),
+        body: (m.staffName?.ar ?? '') + ' · ' + (m.kind === 'gate_out' ? 'البوابة' : 'الساحة'),
         href: '/containers/' + c.id
       });
     }
@@ -1331,22 +1331,22 @@ export function registerYardApi(app: Express): void {
           id: 'st-' + c.id + '-' + left, kind: 'storage', at: new Date(at).toISOString(),
           title: left > 0 ? { ar: 'فاضل يوم مجاني', en: 'One free day left' }
             : left === 0 ? { ar: 'آخر يوم مجاني', en: 'Last free day' }
-            : { ar: 'عليها فلوس', en: 'Storage charged' },
+            : { ar: 'عليها فلوس تخزين', en: 'Storage charged' },
           lead: c.number,
-          body: left > 0 ? t2('يوم', left) : left === 0 ? t2('يوم', 0) : Math.abs(left) + ' يوم بعد المجاني',
+          body: left < 0 ? 'عدّى المجاني بـ ' + Math.abs(left) + ' يوم' : '',
           href: '/containers/' + c.id
         });
       }
     }
 
     // a ship on its way in
-    for (const v of s2.vessels.filter((x) => x.status === 'expected')) {
+    for (const v of s2.vessels.map((x) => vesselOut(x, at)).filter((x) => x.status === 'expected')) {
       const hours = Math.max(0, Math.round((new Date(v.eta).getTime() - at) / 3600_000));
       items.push({
         id: 'vs-' + v.id, kind: 'vessel', at: new Date(at).toISOString(),
-        title: { ar: 'مركب جاية', en: 'Vessel arriving' },
+        title: { ar: 'مركب متوقعة', en: 'Vessel expected' },
         lead: v.name,
-        body: (v.flag?.ar ?? '') + ' · ' + hours + ' ساعة',
+        body: (v.flag?.ar ? 'علم ' + v.flag.ar + ' · ' : '') + 'توصل بعد ' + hours + ' ساعة',
         href: '/vessels/' + v.id
       });
     }
@@ -1357,9 +1357,9 @@ export function registerYardApi(app: Express): void {
       for (const f of files) {
         items.push({
           id: 'fl-' + f.id, kind: 'document', at: f.at,
-          title: { ar: 'مستند اترفع', en: 'Document uploaded' },
+          title: { ar: 'مستند جديد', en: 'New document' },
           lead: f.filename,
-          body: f.uploadedBy,
+          body: f.uploadedBy ? 'رفعه ' + f.uploadedBy : '',
           href: f.subjectType === 'container' ? '/containers/' + f.subjectId
             : f.subjectType === 'vessel' ? '/vessels/' + f.subjectId
             : f.subjectType === 'warehouse' ? '/warehouses/' + f.subjectId : '/api/files/' + f.id
@@ -1368,7 +1368,19 @@ export function registerYardApi(app: Express): void {
     }
 
     items.sort((a, b) => String(b.at).localeCompare(String(a.at)));
-    res.json({ notifications: items.slice(0, 24), generatedAt: new Date(at).toISOString() });
+    // keep the feed mixed: the newest of every kind, then the rest by time
+    const byKind = new Map<string, Array<Record<string, unknown>>>();
+    for (const it of items) {
+      const k = String(it.kind);
+      if (!byKind.has(k)) byKind.set(k, []);
+      byKind.get(k)!.push(it);
+    }
+    const head: Array<Record<string, unknown>> = [];
+    for (const list of byKind.values()) head.push(...list.slice(0, 4));
+    const headIds = new Set(head.map((x) => String(x.id)));
+    const rest = items.filter((x) => !headIds.has(String(x.id)));
+    const mixed = [...head, ...rest].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 18);
+    res.json({ notifications: mixed, generatedAt: new Date(at).toISOString() });
   });
 
   /* ----- demo reset ----- */

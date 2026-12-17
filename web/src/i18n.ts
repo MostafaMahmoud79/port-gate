@@ -85,9 +85,9 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'pager.info': { ar: 'صفحة {page} من {pages} · {total} صف', en: 'Page {page} of {pages} · {total} rows' },
 
   'pwa.offline': { ar: 'مفيش نت — بتشوف آخر بيانات محفوظة', en: 'Offline — showing the last saved data' },
-  'pwa.install': { ar: 'ثبّت التطبيق', en: 'Install the app' },
+  'pwa.install': { ar: 'ثبّت أبليكيشن', en: 'Install the app' },
   'pwa.installInline': { ar: 'تقدر تثبته من قائمة المتصفح', en: 'Install it from the browser menu' },
-  'pwa.update': { ar: 'فيه نسخة جديدة من التطبيق', en: 'A new version is ready' },
+  'pwa.update': { ar: 'فيه نسخة جديدة من الأبليكيشن', en: 'A new version is ready' },
   'pwa.reload': { ar: 'حدّث', en: 'Reload' },
   'demo.firstRun': { ar: 'دي نسخة تجريبية ببيانات ساحة محاكية — كل الأرقام محسوبة من السجلات، وتقدر تصفّرها من الإعدادات.', en: 'This is a demo with a seeded yard — every figure is computed from the records, and you can reset it from settings.' },
 
@@ -592,7 +592,7 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'audit.action.password_changed': { ar: 'تغيير كلمة المرور', en: 'Password changed' },
 
   'settings.title': { ar: 'الإعدادات', en: 'Settings' },
-  'settings.sub': { ar: 'التعريفة والحساب ولغة التطبيق', en: 'The tariff, your account and the app language' },
+  'settings.sub': { ar: 'التعريفة والحساب ولغة الأبليكيشن', en: 'The tariff, your account and the app language' },
   'settings.tariff': { ar: 'تعريفة التخزين', en: 'Storage tariff' },
   'settings.account': { ar: 'حسابك', en: 'Your account' },
   'settings.demo': { ar: 'الديمو', en: 'Demo' },

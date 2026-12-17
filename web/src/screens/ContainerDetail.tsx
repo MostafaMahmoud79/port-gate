@@ -94,7 +94,7 @@ export default function ContainerDetail({ t, lang, id, tick, bump, onBack, onOpe
             hint={c.charge.days > c.charge.freeDays
               ? t('box.overFree', { n: c.charge.days - c.charge.freeDays })
               : t('box.freeLeft', { n: Math.max(0, c.charge.freeDays - c.charge.days) })}
-            tone={c.charge.days > c.charge.freeDays ? 'over' : undefined}
+            tone={c.charge.days > c.charge.freeDays ? 'warn' : undefined}
           />
           <Progress
             value={c.charge.amount}
