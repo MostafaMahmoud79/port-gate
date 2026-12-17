@@ -793,6 +793,191 @@ export function nextAudit(): Promise<{ seq: number; prevHash: string }> {
   });
 }
 
+/* ---------------- the money: invoices, their lines, payments ---------------- */
+
+export type MoneyInvoice = {
+  id: string;
+  no: string;
+  kind: 'container' | 'vessel';
+  containerId: string | null;
+  customerId: string | null;
+  currency: 'USD' | 'EGP';
+  total: number;
+  issuedAt: string;
+  issuedBy: string;
+  status: 'draft' | 'issued' | 'part_paid' | 'paid' | 'void';
+  dueAt: string | null;
+  note: string | null;
+  paid: number;
+  balance: number;
+  lines: Array<{ labelAr: string; labelEn: string; date: string; qty: number; rate: number; amount: number }>;
+};
+
+export type MoneyPayment = {
+  id: string;
+  receiptNo: string;
+  invoiceId: string;
+  amount: number;
+  currency: 'USD' | 'EGP';
+  method: 'cash' | 'bank' | 'cheque';
+  reference: string | null;
+  receivedBy: string;
+  receivedByName: string;
+  at: string;
+  note: string | null;
+};
+
+const MONEY_SELECT = `
+  select i.id, i.no, i.kind, i.container_id, i.customer_id, i.currency, i.total, i.issued_at, i.issued_by,
+         i.status, i.due_at, i.note,
+         coalesce((select sum(p.amount) from saha.payments p where p.invoice_id = i.id), 0) as paid
+    from saha.invoices i`;
+
+const moneyRow = (r: Row): MoneyInvoice => {
+  const total = Number(r.total);
+  const paid = Number(r.paid);
+  return {
+    id: String(r.id), no: String(r.no), kind: String(r.kind) as 'container' | 'vessel',
+    containerId: r.container_id === null ? null : String(r.container_id),
+    customerId: r.customer_id === null ? null : String(r.customer_id),
+    currency: String(r.currency) as 'USD' | 'EGP',
+    total, issuedAt: iso(r.issued_at), issuedBy: String(r.issued_by),
+    status: String(r.status) as MoneyInvoice['status'],
+    dueAt: r.due_at === null ? null : iso(r.due_at),
+    note: r.note === null ? null : String(r.note),
+    paid, balance: Math.round((total - paid) * 100) / 100,
+    lines: []
+  };
+};
+
+/** Issue an invoice for a container: one row, its lines, and the number the
+ *  container's record already carries. Issuing twice returns the same invoice. */
+export function issueContainerInvoice(input: {
+  id: string; no: string; containerId: string; customerId: string | null;
+  currency: 'USD' | 'EGP'; total: number; issuedBy: string; dueAt: string | null;
+  lines: Array<{ labelAr: string; labelEn: string; date: string; qty: number; rate: number; amount: number }>;
+}): Promise<MoneyInvoice> {
+  return tx(async (c) => {
+    await c.query('select pg_advisory_xact_lock(918273646)');
+    const exists = await c.query('select id from saha.invoices where id = $1 or no = $2 limit 1', [input.id, input.no]);
+    if (exists.rowCount === 0) {
+      await c.query(
+        `insert into saha.invoices (id, no, kind, container_id, customer_id, currency, total, issued_at, issued_by, status, due_at)
+         values ($1, $2, 'container', $3, $4, $5, $6, now(), $7, 'issued', $8)`,
+        [input.id, input.no, input.containerId, input.customerId, input.currency, input.total, input.issuedBy, input.dueAt]
+      );
+      let n = 0;
+      for (const line of input.lines) {
+        n += 1;
+        await c.query(
+          `insert into saha.invoice_lines (id, invoice_id, label_ar, label_en, day, qty, rate, amount)
+           values ($1, $2, $3, $4, $5::date, $6, $7, $8)`,
+          [input.id + '-' + n, input.id, line.labelAr, line.labelEn, line.date.slice(0, 10), line.qty, line.rate, line.amount]
+        );
+      }
+    }
+    const row = await c.query(MONEY_SELECT + ' where i.id = $1', [input.id]);
+    const invoice = moneyRow(row.rows[0] as Row);
+    invoice.lines = input.lines;
+    return invoice;
+  });
+}
+
+/** Every invoice with what has been paid against it and what is left. */
+export function listInvoices(limit = 200): Promise<MoneyInvoice[]> {
+  return tx(async (c) => {
+    const res = await c.query(MONEY_SELECT + ' order by i.issued_at desc limit ' + Math.max(1, Math.min(500, limit)));
+    const out = (res.rows as Row[]).map(moneyRow);
+    if (out.length === 0) return out;
+    const ids = out.map((i) => i.id);
+    const lines = await c.query(
+      `select invoice_id, label_ar, label_en, day, qty, rate, amount
+         from saha.invoice_lines where invoice_id = any($1::text[]) order by invoice_id, day`,
+      [ids]
+    );
+    const byInvoice = new Map<string, MoneyInvoice['lines']>();
+    for (const r of lines.rows as Row[]) {
+      const list = byInvoice.get(String(r.invoice_id)) ?? [];
+      list.push({
+        labelAr: String(r.label_ar), labelEn: String(r.label_en), date: iso(r.day),
+        qty: Number(r.qty), rate: Number(r.rate), amount: Number(r.amount)
+      });
+      byInvoice.set(String(r.invoice_id), list);
+    }
+    for (const invoice of out) invoice.lines = byInvoice.get(invoice.id) ?? [];
+    return out;
+  });
+}
+
+/** Take a payment: the receipt number comes from the counter, and the invoice's
+ *  status follows the arithmetic rather than being set by hand. */
+export function takePayment(input: {
+  invoiceId: string; amount: number; currency: 'USD' | 'EGP'; method: 'cash' | 'bank' | 'cheque';
+  reference: string | null; receivedBy: string; note: string | null;
+}): Promise<{ payment: MoneyPayment; invoice: MoneyInvoice }> {
+  return tx(async (c) => {
+    await c.query('select pg_advisory_xact_lock(918273647)');
+    const inv = await c.query('select id, currency, total from saha.invoices where id = $1', [input.invoiceId]);
+    if (inv.rowCount === 0) throw Object.assign(new Error('no such invoice'), { code: 'NO_INVOICE' });
+    const row = inv.rows[0] as Row;
+    if (String(row.currency) !== input.currency) throw Object.assign(new Error('currency does not match the invoice'), { code: 'CURRENCY' });
+    const paid = await c.query('select coalesce(sum(amount), 0) as paid from saha.payments where invoice_id = $1', [input.invoiceId]);
+    const already = Number((paid.rows[0] as Row).paid);
+    const total = Number(row.total);
+    if (input.amount > total - already + 0.001) throw Object.assign(new Error('more than the balance'), { code: 'OVERPAY' });
+
+    const counter = await c.query("select value from saha.counters where name = 'receipt'");
+    const next = counter.rowCount === 0 ? 1 : int((counter.rows[0] as Row).value) + 1;
+    await c.query(
+      "insert into saha.counters (name, value) values ('receipt', $1) on conflict (name) do update set value = excluded.value",
+      [next]
+    );
+    const receiptNo = 'RCP-' + String(next).padStart(5, '0');
+    const id = 'pay-' + Date.now().toString(36) + '-' + next;
+    await c.query(
+      `insert into saha.payments (id, receipt_no, invoice_id, amount, currency, method, reference, received_by, note)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [id, receiptNo, input.invoiceId, input.amount, input.currency, input.method, input.reference, input.receivedBy, input.note]
+    );
+    const newPaid = already + input.amount;
+    const status = newPaid >= total - 0.001 ? 'paid' : 'part_paid';
+    await c.query('update saha.invoices set status = $1 where id = $2', [status, input.invoiceId]);
+
+    const who = await c.query('select name_ar, name_en from saha.staff where id = $1', [input.receivedBy]);
+    const staffRow = who.rows[0] as Row | undefined;
+    const payment: MoneyPayment = {
+      id, receiptNo, invoiceId: input.invoiceId, amount: input.amount, currency: input.currency,
+      method: input.method, reference: input.reference, receivedBy: input.receivedBy,
+      receivedByName: staffRow ? String(staffRow.name_ar) : input.receivedBy,
+      at: new Date().toISOString(), note: input.note
+    };
+    const after = await c.query(MONEY_SELECT + ' where i.id = $1', [input.invoiceId]);
+    return { payment, invoice: moneyRow(after.rows[0] as Row) };
+  });
+}
+
+/** The receipts on one invoice, newest first. */
+export function listPayments(invoiceId: string): Promise<MoneyPayment[]> {
+  return tx(async (c) => {
+    const res = await c.query(
+      `select p.id, p.receipt_no, p.invoice_id, p.amount, p.currency, p.method, p.reference, p.received_by, p.at, p.note,
+              s.name_ar, s.name_en
+         from saha.payments p left join saha.staff s on s.id = p.received_by
+        where p.invoice_id = $1 order by p.at desc`,
+      [invoiceId]
+    );
+    return (res.rows as Row[]).map((r) => ({
+      id: String(r.id), receiptNo: String(r.receipt_no), invoiceId: String(r.invoice_id),
+      amount: Number(r.amount), currency: String(r.currency) as 'USD' | 'EGP',
+      method: String(r.method) as 'cash' | 'bank' | 'cheque',
+      reference: r.reference === null ? null : String(r.reference),
+      receivedBy: String(r.received_by),
+      receivedByName: r.name_ar === null ? String(r.received_by) : String(r.name_ar),
+      at: iso(r.at), note: r.note === null ? null : String(r.note)
+    }));
+  });
+}
+
 export async function ping(): Promise<{ ok: boolean; detail: string }> {
   if (!pool) return { ok: false, detail: 'no database configured' };
   try {

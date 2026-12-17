@@ -1,0 +1,12 @@
+import pg from 'pg';
+import { readFileSync } from 'node:fs';
+const url = readFileSync('/tmp/pgurl', 'utf8').trim();
+const c = new pg.Client({ connectionString: url, ssl: { rejectUnauthorized: false } });
+await c.connect();
+const r = await c.query("select column_name, data_type, is_nullable from information_schema.columns where table_schema='saha' and table_name in ('invoice_lines','counters') order by table_name, ordinal_position");
+for (const row of r.rows) console.log(row.column_name, row.data_type, row.is_nullable);
+const t = await c.query("select table_name from information_schema.tables where table_schema='saha' and table_name='counters'");
+console.log('counters table?', t.rowCount);
+const cn = await c.query("select column_name from information_schema.columns where table_schema='saha' and table_name='counters'");
+console.log('counters cols', cn.rows.map((x) => x.column_name));
+await c.end();

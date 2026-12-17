@@ -1304,6 +1304,80 @@ const fixName = (n: string) => { try { return Buffer.from(n, 'latin1').toString(
     res.json({ entries, chain: audit.verify() });
   });
 
+  /* ----- the money: issue an invoice, take a payment, read the balance ----- */
+
+  // Issuing is idempotent: a container has one invoice, and issuing it again
+  // returns the same row rather than a second one.
+  app.post('/api/containers/:id/invoice', auth('manager', 'supervisor', 'accountant'), api, async (req, res) => {
+    const c = yard.findContainer(String(req.params.id));
+    if (!c) return res.status(404).json({ error: 'not_found', message: 'Container not found' });
+    if (!pgstore.enabled) return res.status(503).json({ error: 'no_store', message: 'The money needs the database' });
+    const at = now();
+    const invoice = yard.containerInvoice(c, yard.snapshot().tariff, at);
+    const issuedBy = actor(req).name.ar;
+    const id = 'inv-' + c.id;
+    const due = new Date(at + 7 * 24 * 3600_000).toISOString();
+    const saved = await pgstore.issueContainerInvoice({
+      id, no: c.invoiceNo || invoice.no, containerId: c.id,
+      customerId: null, currency: invoice.currency, total: invoice.total, issuedBy, dueAt: due,
+      lines: invoice.lines.map((l) => ({ labelAr: l.label.ar, labelEn: l.label.en, date: l.date, qty: l.qty, rate: l.rate, amount: l.amount }))
+    });
+    await recordTrail({
+      actor: actor(req).username, action: 'invoice_issued', subject: c.number,
+      detail: { invoiceNo: saved.no, total: saved.total, currency: saved.currency }
+    });
+    await yard.flushed();
+    res.json({ invoice: saved });
+  });
+
+  app.get('/api/invoices', auth('manager', 'supervisor', 'accountant'), api, async (req, res) => {
+    if (!pgstore.enabled) return res.json({ invoices: [], totals: { billed: 0, collected: 0, outstanding: 0 } });
+    const invoices = await pgstore.listInvoices(200);
+    const totals = invoices.reduce((acc, i) => {
+      acc.billed = Math.round((acc.billed + i.total) * 100) / 100;
+      acc.collected = Math.round((acc.collected + i.paid) * 100) / 100;
+      acc.outstanding = Math.round((acc.outstanding + i.balance) * 100) / 100;
+      return acc;
+    }, { billed: 0, collected: 0, outstanding: 0 });
+    res.json({ invoices, totals });
+  });
+
+  app.post('/api/invoices/:id/payments', auth('manager', 'supervisor', 'accountant'), api, async (req, res) => {
+    if (!pgstore.enabled) return res.status(503).json({ error: 'no_store', message: 'The money needs the database' });
+    const amount = V.num(prop(req.body, 'amount'), { min: 0.01, max: 10_000_000 });
+    const method = V.oneOf(prop(req.body, 'method'), ['cash', 'bank', 'cheque'] as const);
+    const currency = V.oneOf(prop(req.body, 'currency'), ['USD', 'EGP'] as const);
+    const receivedBy = String(prop(req.body, 'receivedBy') ?? '');
+    const staff = yard.findStaff(receivedBy);
+    if (amount === null || !method || !currency) return res.status(400).json({ error: 'bad_request', message: 'amount, method and currency are required' });
+    if (!staff) return res.status(400).json({ error: 'bad_staff', message: 'Pick who took the money' });
+    try {
+      const out = await pgstore.takePayment({
+        invoiceId: String(req.params.id), amount, currency, method,
+        reference: prop(req.body, 'reference') ? String(prop(req.body, 'reference')).slice(0, 80) : null,
+        receivedBy: staff.id,
+        note: prop(req.body, 'note') ? String(prop(req.body, 'note')).slice(0, 200) : null
+      });
+      await recordTrail({
+        actor: actor(req).username, action: 'payment_taken', subject: out.invoice.no,
+        detail: { receiptNo: out.payment.receiptNo, amount, currency, method, staff: staff.name.en }
+      });
+      await yard.flushed();
+      res.json({ payment: out.payment, invoice: out.invoice });
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code === 'OVERPAY') return res.status(400).json({ error: 'overpay', message: 'More than what is left on the invoice' });
+      if (code === 'CURRENCY') return res.status(400).json({ error: 'currency', message: 'The payment must be in the invoice currency' });
+      if (code === 'NO_INVOICE') return res.status(404).json({ error: 'not_found', message: 'No such invoice' });
+      throw e;
+    }
+  });
+
+  app.get('/api/invoices/:id/payments', auth('manager', 'supervisor', 'accountant'), api, async (req, res) => {
+    if (!pgstore.enabled) return res.json({ payments: [] });
+    res.json({ payments: await pgstore.listPayments(String(req.params.id)) });
+  });
+
   /* ----- notifications: what happened, each with the record it is about ----- */
   app.get('/api/notifications', auth('manager', 'supervisor', 'clerk', 'accountant'), api, async (req, res) => {
     const at = now();
