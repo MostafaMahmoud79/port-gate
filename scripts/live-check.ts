@@ -6,9 +6,8 @@ import puppeteer from 'puppeteer-core';
 const base = process.argv[2] || 'https://port-gate-five.vercel.app';
 const WIDTH = Number(process.argv[3] || 375);
 const ROUTES = [
-  '/login', '/bookings', '/checkin', '/dashboard', '/reports', '/supervisor',
-  '/queue', '/appointments', '/customs', '/import', '/map', '/profile',
-  '/audit', '/registry', '/weighbridge', '/users', '/docs'
+  '/login', '/dashboard', '/containers', '/yard', '/gate', '/vessels',
+  '/people', '/reports', '/import', '/audit', '/settings'
 ];
 
 const results: { route: string; ok: boolean; why: string }[] = [];
@@ -26,8 +25,8 @@ const page = await browser.newPage();
 await page.setViewport({ width: WIDTH, height: 812, isMobile: WIDTH < 700, hasTouch: true });
 await page.goto(base + '/login', { waitUntil: 'networkidle2', timeout: 60000 });
 await page.waitForFunction(() => !!document.querySelector('input[type="email"]'), { timeout: 40000 });
-await page.type('input[type="email"]', 'manager@portgate.demo');
-await page.type('input[type="password"]', 'gate2026');
+await page.type('input[type="email"]', 'manager@yard.demo');
+await page.type('input[type="password"]', 'yard2026');
 await page.click('button[type=submit]');
 await page.waitForFunction(() => location.pathname !== '/login', { timeout: 40000 });
 await page.close();

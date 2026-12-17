@@ -1,7 +1,7 @@
 {
-  "name": "بوابة الميناء — Port Gate",
-  "short_name": "بوابة الميناء",
-  "description": "تسجيل دخول العربيات في البوابة، مطابقة الحجز والحاوية والوزن، وتصريح دخول. Truck check-in, gate checks, permits and waiting charges.",
+  "name": "ساحة — Saha yard",
+  "short_name": "ساحة",
+  "description": "إدارة ساحة حاويات: المراكب وبياناتها، ملف الحاوية، ساعة التخزين والتعريفة، البوابة والإفراج، والفواتير. Container yard: vessel calls, box files, storage clock, gate release and invoices.",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "/",

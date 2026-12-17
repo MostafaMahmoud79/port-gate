@@ -5,6 +5,13 @@ import { useMeta } from '../components/ui';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 
+const ACCOUNTS: { email: string; role: 'manager' | 'supervisor' | 'clerk' | 'accountant' }[] = [
+  { email: 'manager@yard.demo', role: 'manager' },
+  { email: 'supervisor@yard.demo', role: 'supervisor' },
+  { email: 'clerk@yard.demo', role: 'clerk' },
+  { email: 'accountant@yard.demo', role: 'accountant' }
+];
+
 export default function Login({ t, lang, setLang, onLogin }: {
   t: T; lang: Lang; setLang: (l: Lang) => void; onLogin: (u: User) => void;
 }) {
@@ -20,8 +27,7 @@ export default function Login({ t, lang, setLang, onLogin }: {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || !password) { setError(t('login.required')); return; }
-    if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email.trim())) { setError(t('login.emailInvalid')); return; }
+    if (!email || !password) { setError(t('login.failed')); return; }
     setBusy(true);
     setError('');
     try {
@@ -29,20 +35,13 @@ export default function Login({ t, lang, setLang, onLogin }: {
       onLogin(r.user);
     } catch (err) {
       const apiErr = err as ApiError;
-      if (apiErr?.status === 429) {
-        const minutes = Math.max(1, Math.ceil((apiErr.retryAfter || 300) / 60));
-        setError(t('login.rateLimited', { n: minutes }));
-      } else if (apiErr?.code === 'invalid_email') {
-        setError(t('login.emailInvalid'));
-      } else {
-        setError(t('login.error'));
-      }
+      setError(apiErr?.status === 429 ? t('common.failed') : t('login.failed'));
     } finally {
       setBusy(false);
     }
   };
 
-  const use = (mail: string) => { setEmail(mail); setPassword('gate2026'); setError(''); };
+  const use = (mail: string) => { setEmail(mail); setPassword('yard2026'); setError(''); };
 
   return (
     <main className="pg-login" id="main" tabIndex={-1}>
@@ -54,81 +53,63 @@ export default function Login({ t, lang, setLang, onLogin }: {
             <span className="pg-brand-sub">{t('app.sub')}</span>
           </div>
           <span style={{ flex: 1 }} />
-          <div className="pg-lang" role="group" aria-label={t('lang.label')}>
+          <div className="pg-lang" role="group" aria-label={t('settings.language')}>
             <button type="button" aria-pressed={lang === 'ar'} onClick={() => setLang('ar')}>العربية</button>
             <button type="button" aria-pressed={lang === 'en'} onClick={() => setLang('en')}>EN</button>
           </div>
         </div>
-        <form className="pg-login-body" onSubmit={submit} noValidate>
-          <div>
-            <h1 className="pg-page-title">{t('login.title')}</h1>
-            <p className="pg-page-sub">{t('login.sub')}</p>
-          </div>
 
-          <div className="pg-field">
-            <label className="pg-label" htmlFor="u">{t('login.user')}</label>
-            <input
-              id="u"
-              className="pg-input"
-              type="email"
-              inputMode="email"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              dir="ltr"
-              value={email}
-              autoComplete="email"
-              placeholder="guard@portgate.demo"
-              autoFocus
-              required
-              aria-required="true"
-              aria-invalid={error ? 'true' : undefined}
-              aria-describedby={error ? 'login-error' : undefined}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </div>
-          <div className="pg-field">
-            <label className="pg-label" htmlFor="p">{t('login.pass')}</label>
-            <div className="pg-pw">
-            <input
-              id="p"
-              className="pg-input pg-input-mono"
-              type={showPw ? 'text' : 'password'}
-              value={password}
-              autoComplete="current-password"
-              required
-              aria-required="true"
-              aria-invalid={error ? 'true' : undefined}
-              aria-describedby={error ? 'login-error' : undefined}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            <RevealButton shown={showPw} onToggle={() => setShowPw((v) => !v)} labelShow={t('pw.show')} labelHide={t('pw.hide')} />
-            </div>
-          </div>
+        <div className="pg-login-body">
+          <h1 className="pg-page-title">{t('login.title')}</h1>
+          <p className="pg-page-sub">{t('login.sub')}</p>
 
-          <div id="login-error" role="alert" aria-live="assertive">
-            {error && <div className="pg-error">{error}</div>}
-          </div>
-
-          <button className="pg-btn pg-btn-primary pg-btn-block" type="submit" disabled={busy}>
-            {busy ? t('common.loading') : t('login.submit')}
-          </button>
+          <form className="pg-form" onSubmit={submit}>
+            <label className="pg-field">
+              <span className="pg-label">{t('login.email')}</span>
+              <input
+                className="pg-input pg-input-mono"
+                type="email"
+                dir="ltr"
+                autoComplete="username"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </label>
+            <label className="pg-field">
+              <span className="pg-label">{t('login.password')}</span>
+              <span className="pg-pw">
+                <RevealButton
+                  shown={showPw}
+                  onToggle={() => setShowPw((v) => !v)}
+                  labelShow={t('login.show')}
+                  labelHide={t('login.hide')}
+                />
+                <input
+                  className="pg-input"
+                  type={showPw ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </span>
+            </label>
+            {error && <p className="pg-error" role="alert">{error}</p>}
+            <button className="pg-btn pg-btn-primary pg-btn-block" type="submit" disabled={busy}>
+              {busy ? t('common.saving') : t('login.submit')}
+            </button>
+          </form>
 
           <div className="pg-demo">
-            <div className="pg-demo-title">{t('login.demo')}</div>
-            {(['guard', 'supervisor', 'manager', 'carrier'] as const).map((role) => (
-              <div className="pg-demo-row" key={role}>
-                <span className="pg-demo-who">
-                  <span>{t('role.' + role)}</span>
-                  <span className="pg-demo-creds"><code>{role}@portgate.demo</code><code>gate2026</code></span>
-                </span>
-                <button type="button" className="pg-demo-use" onClick={() => use(role + '@portgate.demo')} disabled={busy}>
-                  {t('login.submit')}
-                </button>
-              </div>
+            <div className="pg-demo-title">{t('login.accounts')}</div>
+            {ACCOUNTS.map((a) => (
+              <button key={a.email} type="button" className="pg-demo-row" onClick={() => use(a.email)}>
+                <span className="pg-demo-who">{t('role.' + a.role)}</span>
+                <span className="pg-mono">{a.email}</span>
+              </button>
             ))}
+            <div className="pg-demo-creds pg-mono">yard2026</div>
           </div>
-        </form>
+        </div>
       </div>
     </main>
   );

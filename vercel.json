@@ -12,231 +12,43 @@
     }
   },
   "rewrites": [
-    {
-      "source": "/statement/(.*)",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/pass/(.*)",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/status/(.*)",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/now/(.*)",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/api/(.*)",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/login",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/analytics",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/book",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/bookings",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/checkin",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/dashboard",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/reports",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/supervisor",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/queue",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/appointments",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/docs",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/statement",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/customs",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/import",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/map",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/profile",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/audit",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/registry",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/weighbridge",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/users",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/robots.txt",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/sitemap.xml",
-      "destination": "/api/index"
-    },
-    {
-      "source": "/lighthouse.json",
-      "destination": "/api/index"
-    }
+    { "source": "/api/(.*)", "destination": "/api/index" },
+    { "source": "/invoice/(.*)", "destination": "/api/index" },
+    { "source": "/c/(.*)", "destination": "/api/index" },
+    { "source": "/containers/(.*)", "destination": "/api/index" },
+    { "source": "/vessels/(.*)", "destination": "/api/index" },
+    { "source": "/", "destination": "/api/index" },
+    { "source": "/login", "destination": "/api/index" },
+    { "source": "/dashboard", "destination": "/api/index" },
+    { "source": "/containers", "destination": "/api/index" },
+    { "source": "/yard", "destination": "/api/index" },
+    { "source": "/gate", "destination": "/api/index" },
+    { "source": "/vessels", "destination": "/api/index" },
+    { "source": "/people", "destination": "/api/index" },
+    { "source": "/reports", "destination": "/api/index" },
+    { "source": "/import", "destination": "/api/index" },
+    { "source": "/audit", "destination": "/api/index" },
+    { "source": "/settings", "destination": "/api/index" },
+    { "source": "/robots.txt", "destination": "/api/index" },
+    { "source": "/sitemap.xml", "destination": "/api/index" },
+    { "source": "/lighthouse.json", "destination": "/api/index" }
   ],
   "headers": [
     {
       "source": "/assets/(.*)",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=31536000, immutable"
-        }
-      ]
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     },
     {
       "source": "/fonts/(.*)",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=31536000, immutable"
-        }
-      ]
-    },
-    {
-      "source": "/icon-192.png",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=604800"
-        }
-      ]
-    },
-    {
-      "source": "/icon-512.png",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=604800"
-        }
-      ]
-    },
-    {
-      "source": "/icon-maskable-512.png",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=604800"
-        }
-      ]
-    },
-    {
-      "source": "/apple-touch-icon.png",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=604800"
-        }
-      ]
-    },
-    {
-      "source": "/favicon.ico",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=604800"
-        }
-      ]
-    },
-    {
-      "source": "/favicon.svg",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=604800"
-        }
-      ]
-    },
-    {
-      "source": "/icon.svg",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=604800"
-        }
-      ]
-    },
-    {
-      "source": "/og.png",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=604800"
-        }
-      ]
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     },
     {
       "source": "/sw.js",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "no-cache"
-        }
-      ]
+      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
     },
     {
       "source": "/manifest.webmanifest",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "no-cache"
-        }
-      ]
+      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
     }
   ]
 }

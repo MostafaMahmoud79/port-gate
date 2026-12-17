@@ -1,153 +1,203 @@
-import { parseNotifications, parseRegistry, parseUsers, parseWeighbridge } from './api-directory';
-import { type Decoder } from './parse';
-import { schema } from './api-contracts';
+// What the screens read and the calls they make. One place owns the shapes, so
+// a field renamed on the server breaks the build here instead of a screen later.
 
 export type Lang = 'ar' | 'en';
 export type Bi = { ar: string; en: string };
+export type Role = 'manager' | 'supervisor' | 'clerk' | 'accountant';
+export type ContainerStatus = 'on_quay' | 'in_yard' | 'pending' | 'delivered';
+export type MoveKind = 'discharge' | 'gate_in' | 'yard_move' | 'gate_out';
+export type PayBasis = 'day' | 'move' | 'salary';
+export type ServiceKind = 'pilotage' | 'towage' | 'mooring' | 'lashing' | 'other';
+export type VesselStatus = 'expected' | 'alongside' | 'working' | 'completed';
 
-export type Check = {
-  key: 'plate' | 'container' | 'seal' | 'weight' | 'window' | 'driverId';
-  ok: boolean;
-  expected: string | number;
-  actual?: string | number | null;
-  diffKg?: number | null;
-  diffPct?: number | null;
-  lateMin?: number;
+export type User = { username: string; role: Role; name: Bi; title?: Bi };
+
+export type YardPosition = { block: string; row: number; tier: number };
+
+export type ContainerSummary = {
+  id: string;
+  number: string;
+  size: 20 | 40;
+  isoType: string;
+  line: Bi;
+  customer: Bi;
+  status: ContainerStatus;
+  position: YardPosition | null;
+  dg: boolean;
+  oog: boolean;
+  condition: 'good' | 'damaged';
+  vessel: { id: string; name: string } | null;
+  dischargedAt: string;
+  gateOutAt: string | null;
+  days: number;
+  freeDays: number;
+  daysLeft: number;
+  billableDays: number;
+  amount: number;
+  currency: 'USD' | 'EGP';
 };
 
-export type Checkin = {
+export type MoveOut = {
   id: string;
-  bookingId: string;
-  plate: string;
-  container: string;
-  driverId?: string;
-  weightKg: number | null;
+  kind: MoveKind;
   at: string;
-  checks: Check[];
-  raisedBy?: string;
-  raisedAt?: string;
-  verdict: 'ok' | 'mismatch';
-  reason: string | null;
-  permitNo: string | null;
-  permitAt: string | null;
-  decision: 'auto' | 'approved' | 'rejected' | null;
-  decisionNote: string | null;
-  decidedAt: string | null;
-  decidedBy?: string | null;
+  staffId: string;
+  staffName: Bi;
+  position: string;
+  docNo: string | null;
+  note: string | null;
+  signatureName: string | null;
 };
 
-export type Attachment = {
-  id: string;
-  bookingId: string;
-  stage: 'document' | 'evidence';
-  filename: string;
-  mimeType: string;
-  size: number;
-  uploadedBy: string;
-  uploadedAt: string;
+export type PhotoOut = { id: string; filename: string; mimeType: string; size: number; at: string; by: string };
+
+export type ChargeLine = { day: number; date: string; free: boolean; rate: number; amount: number };
+
+export type Charge = {
+  days: number;
+  freeDays: number;
+  billableDays: number;
+  baseRate: number;
+  multiplier: number;
+  rate: number;
+  amount: number;
+  currency: 'USD' | 'EGP';
+  from: string;
+  to: string;
+  running: boolean;
+  lines: ChargeLine[];
 };
 
-export type Waiting = { minutes: number; billableMinutes: number; hours: number; rate: number; amount: number };
+export type InvoiceLine = { label: Bi; date: string; qty: number; rate: number; amount: number };
 
-export type Trip = {
-  ref: string; plate: string; container: string; company: Bi; cargo: Bi; driver: Bi;
-  gate: string; dock?: string; status: string; appointmentWindow: { from: string; to: string };
-  expectedArrival: string; cargoReleased: boolean; permitNo: string | null; reason: string | null;
-  waiting: Waiting;
-  timeline: { at: string; key: string; reason?: string; by?: string | null; note?: string | null; permitNo?: string }[];
-};
-
-export type Statement = Pick<Waiting, 'minutes' | 'billableMinutes' | 'rate' | 'amount'> & {
-  graceMinutes: number; arrivalAt: string; permitAt: string; permitNo: string;
+export type Invoice = {
+  no: string;
+  kind: 'container' | 'vessel';
+  subject: Bi;
+  reference: string;
   issuedAt: string;
+  currency: 'USD' | 'EGP';
+  lines: InvoiceLine[];
+  subtotal: number;
+  total: number;
+  charge: Charge | null;
 };
 
-export type StatementTrip = Pick<Trip, 'ref' | 'company' | 'plate' | 'container' | 'gate'>;
-
-export type Appointment = {
-  id: string; ref: string; plate: string; company: Bi; cargo: Bi; gate: string; dock?: string; status: string;
-  cargoReleased: boolean; appointmentWindow: { from: string; to: string }; expectedArrival: string;
+export type Tariff = {
+  yardId: string;
+  yardName: Bi;
+  currency: 'USD' | 'EGP';
+  freeDays: number;
+  rate20: number;
+  rate40: number;
+  dgMultiplier: number;
+  oogMultiplier: number;
+  source: Bi;
+  updatedAt: string;
+  updatedBy: string;
 };
 
-export type QueueGate = {
-  gate: string;
-  waiting: number;
-  avgWaitMin: number;
-  current: { ref: string; plate: string; company: Bi; driver: Bi; reason: string | null; standingMin: number } | null;
-  trucks: { ref: string; plate: string; company: Bi; status: string; waitMin: number }[];
+export type ContainerDetail = ContainerSummary & {
+  blNo: string;
+  acid: string | null;
+  sealNo: string;
+  grossKg: number;
+  damageNote: string | null;
+  releasedTo: string | null;
+  invoiceNo: string | null;
+  photos: PhotoOut[];
+  moves: MoveOut[];
+  charge: Charge;
+  invoice: Invoice;
+  tariff: Tariff;
 };
 
-export type Dashboard = {
-  expectedToday: number;
-  enteredToday: number;
-  waiting: number;
-  exceptionsPending: number;
-  rejectedToday: number;
-  exceptionsTotal: number;
-  avgPermitMinutes: number;
-  avgArrivalToPermitMinutes: number;
-  topReason: string | null;
-  reasonRows: { reason: string; count: number; share: number }[];
-  companies: { name: Bi; bookings: number; late: number; avgDelayMin: number }[];
-  hourly: { hour: number; expected: number; entered: number }[];
-  generatedAt: string;
-};
-
-export type Profile = {
-  username: string;
-  email?: string;
-  role: string;
-  name: { ar: string; en: string };
-  phone: string;
-  lang: 'ar' | 'en';
-  avatar: string | null;
-  shift: string | null;
-  gate: string | null;
-  graceMinutes: number | null;
-  hourlyRate: number | null;
-  notify: Record<string, boolean>;
-};
-
-export type Booking = {
-  id: string;
-  ref: string;
-  plate: string;
-  driver: Bi;
-  phone: string;
-  company: Bi;
-  container: string;
-  cargo: Bi;
-  expectedWeightKg: number;
-  expectedArrival: string;
-  gate: string;
-  status: 'expected' | 'checked_in' | 'permitted' | 'exception' | 'rejected';
-  checkin: Checkin | null;
-  attachments: Attachment[];
-  waiting: Waiting;
-  appointmentWindow: { from: string; to: string };
-  driverId: string;
-  cargoReleased: boolean;
-  hourlyRate: number;
-  shippingLine?: Bi;
-  sealNo?: string;
-  blNo?: string;
-  dock?: string;
-  truckType?: Bi;
-  priority?: 'normal' | 'priority';
-  passUrl: string;
-  statusUrl: string;
-  statementUrl?: string;
-  customs?: BookingCustoms | null;
-  timeline?: { at: string; key: string; reason?: string; by?: string | null; note?: string | null; permitNo?: string }[];
-};
-
-export type BookingsPage = {
-  bookings: Booking[];
+export type ContainersPage = {
+  containers: ContainerSummary[];
   count: number;
   page: number;
   pageSize: number;
   totalPages: number;
   counts: Record<string, number>;
+};
+
+export type VesselServiceOut = {
+  id: string;
+  kind: ServiceKind;
+  provider: Bi;
+  staffId: string | null;
+  qty: number;
+  unitPrice: number;
+  currency: 'USD' | 'EGP';
+  at: string;
+  note: string | null;
+};
+
+export type Vessel = {
+  id: string;
+  name: string;
+  voyage: string;
+  callNo: string;
+  agent: Bi;
+  berth: string;
+  eta: string;
+  ata: string | null;
+  atd: string | null;
+  status: VesselStatus;
+  containers: number;
+  inYard: number;
+  services: VesselServiceOut[];
+  invoice: Invoice;
+  generatedAt: string;
+};
+
+export type StaffOut = {
+  id: string;
+  name: Bi;
+  position: string;
+  shift: 'morning' | 'evening' | 'night';
+  payBasis: PayBasis;
+  rate: number;
+  phone: string;
+  active: boolean;
+  movesToday: number;
+  lastMoveAt: string | null;
+  payToday: number;
+};
+
+export type PositionOut = { key: string; ar: string; en: string; group: 'vessel' | 'yard' | 'office'; caps: string[] };
+
+export type Dashboard = {
+  containers: { total: number; onQuay: number; inYard: number; pending: number; delivered: number };
+  yard: { capacityTeu: number; usedTeu: number; blocks: { block: string; slots: number; used: number; teu: number; capacityTeu: number; percent: number }[] };
+  money: { currency: 'USD' | 'EGP'; accruingToday: number; accruedTotal: number; invoiced: number; averagePerBox: number };
+  alerts: { freeEnding: number; overdue: number };
+  vessels: { alongside: number; expected: number; completed: number };
+  today: { moves: number; gateOuts: number; byPosition: { position: string; moves: number }[] };
+  expiring: ContainerSummary[];
+  topCustomers: { name: Bi; containers: number; amount: number }[];
+  month: { revenue: number; boxes: number; delivered: number };
+  trend: { date: string; moves: number; gateOuts: number; revenue: number }[];
+  generatedAt: string;
+};
+
+export type Reports = {
+  idle: ContainerSummary[];
+  overdue: ContainerSummary[];
+  occupancy: { block: string; slots: number; used: number; teu: number; capacityTeu: number; percent: number }[];
+  productivity: { staffId: string; name: Bi; position: string; payBasis: PayBasis; rate: number; moves: number; pay: number }[];
+  totals: { moves: number; gateOuts: number; accrued: number; currency: 'USD' | 'EGP' };
+  generatedAt: string;
+};
+
+export type Alert = {
+  id: string;
+  kind: 'free_days_ending' | 'overdue' | 'damaged' | 'dg';
+  containerId: string;
+  number: string;
+  daysLeft: number;
+  amount: number;
+  currency: 'USD' | 'EGP';
 };
 
 export type AuditEntry = {
@@ -163,77 +213,66 @@ export type AuditEntry = {
 
 export type AuditChain = { ok: boolean; count: number; brokenAt: number | null; head: string };
 
-
-export type CustomsStep = { key: string; state: 'done' | 'active' | 'blocked' | 'pending'; at: string | null; note?: string | null; by?: string };
-export type CustomsDoc = { key: string; received: boolean; receivedAt: string | null; receivedBy?: string };
-export type CustomsAmendment = { at: string; by: string; field: string; from: string; to: string; reason: string };
-export type CustomsRejection = { at: string; by: string; reason: string; note: string; resolvedAt: string | null };
-
-export type CustomsFile = {
-  declarationNo: string;
-  ucr: string;
-  importer: Bi;
-  broker: Bi;
-  hs: { code: string; ar: string; en: string };
-  releaseStatus: 'released' | 'pending' | 'held';
-  releasedAt: string | null;
-  steps: CustomsStep[];
-  documents: CustomsDoc[];
-  amendments: CustomsAmendment[];
-  rejections: CustomsRejection[];
+export type Profile = {
+  username: string;
+  role: Role;
+  name: Bi;
+  title: Bi;
+  phone: string;
+  lang: Lang;
+  notify: boolean;
 };
 
-export type CustomsStanding = { current: string; blocked: string | null; missingDocs: string[]; canRelease: boolean; released: boolean };
-
-export type CustomsSummary = {
-  id: string; ref: string; plate: string; company: Bi; importer: Bi; broker: Bi;
-  hs: { code: string; ar: string; en: string };
-  declarationNo: string; ucr: string;
-  releaseStatus: 'released' | 'pending' | 'held'; releasedAt: string | null;
-  cargoReleased: boolean; gate: string; status: string; standing: CustomsStanding;
+export type PublicCard = {
+  number: string;
+  size: 20 | 40;
+  isoType: string;
+  line: Bi;
+  customer: Bi;
+  status: ContainerStatus;
+  position: YardPosition | null;
+  dg: boolean;
+  oog: boolean;
+  condition: 'good' | 'damaged';
+  dischargedAt: string;
+  gateOutAt: string | null;
+  vessel: { id: string; name: string } | null;
+  days: number;
+  freeDays: number;
+  daysLeft: number;
+  amount: number;
+  currency: 'USD' | 'EGP';
 };
 
-export type CustomsDetail = { file: CustomsFile; summary: CustomsSummary; standing: CustomsStanding };
-
-export type BookingCustoms = {
-  status: 'released' | 'pending' | 'held';
-  declarationNo: string;
-  current: string;
-  blocked: string | null;
-  missingDocs: string[];
-  canRelease: boolean;
-  releasedAt: string | null;
-  importer: Bi;
-  broker: Bi;
-  rejection: { reason: string; note: string; at: string } | null;
-  steps: { key: string; state: 'done' | 'active' | 'blocked' | 'pending' }[];
+export type ManifestPreview = {
+  columns: Record<string, number>;
+  rows: { rowNo: number; status: 'ok' | 'error'; errors: string[]; data: { number: string; size: 20 | 40; isoType: string; line: string; blNo: string; customer: string; dg: boolean; oog: boolean; grossKg: number; sealNo: string } }[];
+  unknownColumns: string[];
+  summary: { ok: number; error: number };
 };
 
-export type User = { username: string; email?: string; role: 'guard' | 'supervisor' | 'manager' | 'carrier'; name: Bi; company?: Bi | null };
+export type ImportFile = { headers: string[]; rows: string[][] };
 
-type ErrorDetail = { retryAfter?: number; field?: string; filename?: string; missing?: string[] };
+type ErrorDetail = { retryAfter?: number; field?: string; cap?: string; maxFiles?: number };
 
 export class ApiError extends Error {
   constructor(public readonly status: number, public readonly code: string, message: string, public readonly detail: ErrorDetail = {}) {
     super(message);
   }
-  get retryAfter() { return this.detail.retryAfter; }
   get field() { return this.detail.field; }
-  get filename() { return this.detail.filename; }
-  get missing() { return this.detail.missing; }
+  get retryAfter() { return this.detail.retryAfter; }
 }
 
-export function parseApiError(status: number, value: unknown, fallbackCode = 'request_failed', fallbackMessage = 'Request failed'): ApiError {
-  const body = typeof value === 'object' && value !== null ? value : {};
-  const code = 'error' in body && typeof body.error === 'string' && body.error ? body.error : fallbackCode;
-  const msg = 'message' in body && typeof body.message === 'string' && body.message ? body.message : fallbackMessage;
-  const retryAfter = 'retryAfter' in body && typeof body.retryAfter === 'number' && Number.isFinite(body.retryAfter) && body.retryAfter >= 0
-    ? body.retryAfter : undefined;
-  const field = 'field' in body && typeof body.field === 'string' ? body.field : undefined;
-  const filename = 'filename' in body && typeof body.filename === 'string' ? body.filename : undefined;
-  const missing = 'missing' in body && Array.isArray(body.missing) && body.missing.every((item: unknown): item is string => typeof item === 'string')
-    ? body.missing.filter((item: unknown): item is string => typeof item === 'string') : undefined;
-  return new ApiError(status, code, msg, { retryAfter, field, filename, missing });
+function parseError(status: number, value: unknown): ApiError {
+  const body = typeof value === 'object' && value !== null ? value as Record<string, unknown> : {};
+  const code = typeof body.error === 'string' ? body.error : 'request_failed';
+  const message = typeof body.message === 'string' ? body.message : 'Request failed';
+  const detail: ErrorDetail = {};
+  if (typeof body.retryAfter === 'number') detail.retryAfter = body.retryAfter;
+  if (typeof body.field === 'string') detail.field = body.field;
+  if (typeof body.cap === 'string') detail.cap = body.cap;
+  if (typeof body.maxFiles === 'number') detail.maxFiles = body.maxFiles;
+  return new ApiError(status, code, message, detail);
 }
 
 async function req(path: string, init?: RequestInit): Promise<unknown> {
@@ -244,20 +283,14 @@ async function req(path: string, init?: RequestInit): Promise<unknown> {
   });
   if (!res.ok) {
     const body: unknown = await res.json().catch(() => null);
-    throw parseApiError(res.status, body);
+    throw parseError(res.status, body);
   }
-  return res.json().catch(() => undefined);
+  return res.json().catch(() => null);
 }
 
-function decodeResponse<T>(decode: Decoder<T>, body: unknown): T {
-  try { return decode(body); }
-  catch { throw new ApiError(502, 'invalid_response', 'The server returned a response this screen could not read.'); }
-}
-
-async function checked<T>(path: string, decode: Decoder<T>, init?: RequestInit): Promise<T> {
-  const body: unknown = await req(path, init);
-  return decodeResponse(decode, body);
-}
+const get = <T>(path: string): Promise<T> => req(path).then((body) => body as T);
+const send = <T>(path: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', body?: unknown): Promise<T> =>
+  req(path, { method, body: body === undefined ? undefined : JSON.stringify(body) }).then((value) => value as T);
 
 const qs = (params: Record<string, string | number | undefined>) => {
   const search = new URLSearchParams();
@@ -266,165 +299,62 @@ const qs = (params: Record<string, string | number | undefined>) => {
   return s ? '?' + s : '';
 };
 
-
-/* ---------- spreadsheet import ---------- */
-export type ImportVerdict = 'ok' | 'warn' | 'error';
-
-export type ImportIssue = { code: string; value?: string | number };
-
-export type ImportRow = {
-  rowNo: number;
-  status: ImportVerdict;
-  errors: ImportIssue[];
-  notes: ImportIssue[];
-  data: {
-    ref: string; plate: string; container: string; company: string; driver: string;
-    driverPhone: string; weightKg: number | null; arrival: string | null; gate: string; cargo: string;
-  };
-};
-
-export type ImportPreview = {
-  ok: boolean;
-  unknown: { index: number; header: string }[];
-  columns: Record<string, number>;
-  summary: { ok: number; warn: number; error: number };
-  rows: ImportRow[];
-};
-
-export type ImportFile = { headers: string[]; rows: string[][] };
-
-
-export type PublicQueue = {
-  company: Bi;
-  gates: { gate: string; waiting: number; trucks: { ref: string; plate: string; status: string; waitMin: number; windowTo: string; late: boolean; position: number }[] }[];
-  total: number;
-  generatedAt: string;
-};
-
-export type Analytics = {
-  date: string; currency: string; gateFee: number; capacity: number;
-  expected: number; entered: number; utilisation: number;
-  revenue: { total: number; waiting: number; fees: number; perTruck: number };
-  hours: { hour: number; entered: number; expected: number; waiting: number; fees: number; revenue: number; capacity: number }[];
-  gates: { gate: string; capacity: number; booked: number; entered: number; utilisation: number; avgWaitMin: number; turnaroundMin: number; waiting: number; fees: number; revenue: number }[];
-  companies: { name: Bi; trucks: number; entered: number; revenue: number }[];
-  generatedAt: string;
-};
-
-export type Escalation = {
-  id: string; bookingId: string; ref: string; plate: string; company: Bi; gate: string;
-  windowTo: string; lateMin: number; level: number; firstAt: string; at: string;
-};
-
-export type ServiceState = { booked: number; capacity: number; available: number; state: 'open' | 'full' | 'past' };
-
-export type GateSlot = {
-  gate: string; from: string; to: string; hour: number; minute: number;
-  capacity: number; booked: number; available: number; state: 'open' | 'full' | 'past';
-  services: Record<string, ServiceState>;
-};
-
-export type SlotsDay = {
-  date: string; dates: string[];
-  gates: { gate: string; slots: GateSlot[]; open: number; capacity: number; services: { key: string; capacity: number; open: number }[] }[];
-  slotMinutes: number; capacity: number; openFrom: number; openTo: number;
-  services: { key: string; ar: string; en: string }[];
-  cargo: { key: string; ar: string; en: string }[];
-  generatedAt: string;
-};
-
-export type CarrierBookingInput = {
-  date: string; gate: string; from: string;
-  plate: string; container: string; driverName: string; driverId: string; driverPhone: string;
-  weightKg: number; cargo: string; service: string; company?: string;
-};
-
 export const api = {
-  me: () => checked('/api/auth/me', schema.me),
-  notifications: () => checked('/api/notifications', parseNotifications),
-  notificationRead: (id: string) => checked('/api/notifications/' + encodeURIComponent(id) + '/read', schema.notificationRead, { method: 'POST' }),
-  notificationsReadAll: () => checked('/api/notifications/read-all', schema.notificationsReadAll, { method: 'POST' }),
-  profile: () => checked('/api/profile', schema.profile),
-  saveProfile: (patch: Record<string, unknown>) =>
-    checked('/api/profile', schema.saveProfile, { method: 'PUT', body: JSON.stringify(patch) }),
-  changePassword: (current: string, next: string) =>
-    checked('/api/profile/password', schema.changePassword, { method: 'POST', body: JSON.stringify({ current, next }) }),
+  me: () => get<{ user: User | null }>('/api/auth/me'),
   login: (email: string, password: string) =>
-    checked('/api/auth/login', schema.login, { method: 'POST', body: JSON.stringify({ email, password }) }),
-  logout: () => checked('/api/auth/logout', schema.logout, { method: 'POST' }),
-  importPreview: (file: ImportFile) =>
-    checked('/api/bookings/import/preview', schema.importPreview, { method: 'POST', body: JSON.stringify(file) }),
-  importCommit: (file: ImportFile) =>
-    checked('/api/bookings/import/commit', schema.importCommit, { method: 'POST', body: JSON.stringify(file) }),
-  suggest: () => checked('/api/bookings/suggest', schema.suggest),
-  bookings: (params: { q?: string; status?: string; page?: number; pageSize?: number } = {}) =>
-    checked('/api/bookings' + qs(params), schema.bookings),
-  booking: (id: string) => checked('/api/bookings/' + id, schema.booking),
-  preview: (id: string, body: { plate: string; container: string; driverId: string; weightKg: string; sealNo?: string }) =>
-    checked('/api/bookings/' + id + '/preview', schema.preview, { method: 'POST', body: JSON.stringify(body) }),
-  checkin: (id: string, body: { plate: string; container: string; driverId: string; weightKg: string; sealNo?: string }) =>
-    checked('/api/bookings/' + id + '/checkin', schema.checkin, { method: 'POST', body: JSON.stringify(body) }),
-  permit: (checkinId: string) =>
-    checked('/api/checkins/' + checkinId + '/permit', schema.permit, { method: 'POST' }),
-  escalate: (checkinId: string, reason: string) =>
-    checked('/api/checkins/' + checkinId + '/escalate', schema.escalate, { method: 'POST', body: JSON.stringify({ reason }) }),
-  exceptions: () => checked('/api/exceptions', schema.exceptions),
-  decide: (bookingId: string, decision: 'approve' | 'reject', note: string) =>
-    checked('/api/exceptions/' + bookingId + '/decision', schema.decide, { method: 'POST', body: JSON.stringify({ decision, note }) }),
-  audit: (limit = 40) => checked('/api/audit' + qs({ limit }), schema.audit),
-  registry: () => checked('/api/registry', parseRegistry),
-  weighbridge: () => checked('/api/weighbridge', parseWeighbridge),
-  users: () => checked('/api/users', parseUsers),
-  dashboard: () => checked('/api/dashboard', schema.dashboard),
-  queue: () => checked('/api/queue', schema.queue),
-  publicTrip: (token: string) => checked('/api/public/trip/' + encodeURIComponent(token), schema.publicTrip),
-  statement: (ref: string) => checked('/api/trips/' + ref + '/statement', schema.statement),
-  publicStatement: (token: string) => checked('/api/public/statement/' + encodeURIComponent(token), schema.publicStatement),
-  appointments: () => checked('/api/appointments', schema.appointments),
-  reserveWindow: (id: string, from: string) =>
-    checked('/api/appointments/' + id + '/window', schema.reserveWindow, { method: 'POST', body: JSON.stringify({ from }) }),
-  docsConfig: () => checked('/api/docs/config', schema.docsConfig),
-  customs: (params: { status?: string; q?: string } = {}) =>
-    checked('/api/customs' + qs(params), schema.customs),
-  customsFile: (ref: string) => checked('/api/customs/' + ref, schema.customsFile),
-  receiveDoc: (ref: string, key: string) =>
-    checked('/api/customs/' + ref + '/doc', schema.receiveDoc, { method: 'POST', body: JSON.stringify({ key }) }),
-  releaseCustoms: (ref: string) =>
-    checked('/api/customs/' + ref + '/release', schema.releaseCustoms, { method: 'POST' }),
-  amendCustoms: (ref: string, body: { field: string; value: string; reason: string; from?: string }) =>
-    checked('/api/customs/' + ref + '/amend', schema.amendCustoms, { method: 'POST', body: JSON.stringify(body) }),
-  uploadAvatar: async (file: File) => {
+    send<{ user: User; sessionTtlMinutes: number }>('/api/auth/login', 'POST', { email, password }),
+  logout: () => send<{ ok: boolean }>('/api/auth/logout', 'POST'),
+
+  dashboard: () => get<Dashboard>('/api/dashboard'),
+  containers: (params: { q?: string; status?: string; page?: number; pageSize?: number } = {}) =>
+    get<ContainersPage>('/api/containers' + qs(params)),
+  container: (id: string) => get<{ container: ContainerDetail }>('/api/containers/' + encodeURIComponent(id)),
+  move: (id: string, body: { staffId: string; block: string; row: number; tier: number; note?: string }) =>
+    send<{ container: ContainerDetail }>('/api/containers/' + encodeURIComponent(id) + '/move', 'POST', body),
+  gateOut: (id: string, body: { staffId: string; releasedTo: string; condition: 'good' | 'damaged'; damageNote?: string; signatureName?: string }) =>
+    send<{ container: ContainerDetail; invoice: Invoice }>('/api/containers/' + encodeURIComponent(id) + '/gate-out', 'POST', body),
+  qrLink: (id: string) => get<{ url: string }>('/api/containers/' + encodeURIComponent(id) + '/qr-link'),
+  uploadPhotos: async (id: string, files: File[]) => {
     const fd = new FormData();
-    fd.append('file', file);
-    const res = await fetch('/api/profile/avatar', { method: 'POST', body: fd, credentials: 'include' });
+    for (const file of files) fd.append('files', file);
+    const res = await fetch('/api/containers/' + encodeURIComponent(id) + '/photos', { method: 'POST', body: fd, credentials: 'include' });
     const body: unknown = await res.json().catch(() => null);
-    if (!res.ok) throw parseApiError(res.status, body, 'upload_failed', 'Upload failed');
-    return decodeResponse(schema.profile, body);
+    if (!res.ok) throw parseError(res.status, body);
+    return body as { container: ContainerDetail };
   },
-  upload: async (bookingId: string, files: File[], stage: 'document' | 'evidence') => {
-    const fd = new FormData();
-    for (const f of files) fd.append('files', f);
-    fd.append('stage', stage);
-    const res = await fetch('/api/bookings/' + bookingId + '/attachments', {
-      method: 'POST', body: fd, credentials: 'include'
-    });
-    const body: unknown = await res.json().catch(() => null);
-    if (!res.ok) {
-      throw parseApiError(res.status, body, 'upload_failed', 'Upload failed');
-    }
-    return decodeResponse(schema.upload, body);
-  },
-  removeAttachment: (id: string) => checked('/api/attachments/' + id, schema.removeAttachment, { method: 'DELETE' }),
-  resetDemo: () => checked('/api/demo/reset', schema.resetDemo, { method: 'POST' }),
-  queueLink: () => checked('/api/queue/link', schema.queueLink),
-  publicQueue: (token: string) => checked('/api/public/queue/' + encodeURIComponent(token), schema.publicQueue),
-  escalations: () => checked('/api/escalations', schema.escalations),
-  ackEscalation: (ref: string, note = '') =>
-    checked('/api/escalations/' + encodeURIComponent(ref) + '/ack', schema.ackEscalation, { method: 'POST', body: JSON.stringify({ note }) }),
-  analytics: (date?: string) => checked('/api/analytics' + qs({ date }), schema.analytics),
-  carrierSlots: (date?: string) => checked('/api/carrier/slots' + qs({ date }), schema.carrierSlots),
-  carrierBookings: () => checked('/api/carrier/bookings', schema.carrierBookings),
-  carrierBook: (body: CarrierBookingInput) =>
-    checked('/api/carrier/book', schema.carrierBook, { method: 'POST', body: JSON.stringify(body) }),
-  reports: () => checked('/api/reports', schema.reports)
+
+  vessels: () => get<{ vessels: Vessel[] }>('/api/vessels'),
+  vessel: (id: string) => get<{ vessel: Vessel; containers: ContainerSummary[] }>('/api/vessels/' + encodeURIComponent(id)),
+  createVessel: (body: { name: string; voyage: string; agent: string; berth: string; eta: string }) =>
+    send<{ vessel: Vessel }>('/api/vessels', 'POST', body),
+  setVesselStatus: (id: string, status: VesselStatus) =>
+    send<{ vessel: Vessel }>('/api/vessels/' + encodeURIComponent(id) + '/status', 'POST', { status }),
+  addService: (id: string, body: { kind: ServiceKind; qty: number; unitPrice: number; staffId?: string; note?: string }) =>
+    send<{ vessel: Vessel }>('/api/vessels/' + encodeURIComponent(id) + '/services', 'POST', body),
+
+  previewManifest: (body: ImportFile) => send<ManifestPreview>('/api/manifest/preview', 'POST', body),
+  commitManifest: (body: ImportFile & { vesselId: string }) =>
+    send<{ ok: boolean; created: string[]; skipped: number; vessel: Vessel }>('/api/manifest/commit', 'POST', body),
+
+  tariff: () => get<{ tariff: Tariff }>('/api/tariff'),
+  saveTariff: (body: Partial<Tariff>) => send<{ tariff: Tariff }>('/api/tariff', 'PUT', body),
+
+  staff: () => get<{ staff: StaffOut[]; positions: PositionOut[]; today: { moves: number } }>('/api/staff'),
+  addStaff: (body: { nameAr: string; nameEn: string; position: string; shift: string; payBasis: PayBasis; rate: number; phone?: string }) =>
+    send<{ staff: StaffOut }>('/api/staff', 'POST', body),
+  patchStaff: (id: string, body: { payBasis?: PayBasis; rate?: number; shift?: string; active?: boolean }) =>
+    send<{ staff: StaffOut }>('/api/staff/' + encodeURIComponent(id), 'PATCH', body),
+
+  reports: () => get<Reports>('/api/reports'),
+  alerts: () => get<{ alerts: Alert[]; counts: { freeEnding: number; overdue: number } }>('/api/alerts'),
+  audit: (limit = 60) => get<{ entries: AuditEntry[]; chain: AuditChain }>('/api/audit' + qs({ limit })),
+  resetDemo: () => send<{ ok: boolean }>('/api/demo/reset', 'POST'),
+
+  profile: () => get<{ profile: Profile }>('/api/profile'),
+  saveProfile: (body: { nameAr: string; nameEn: string; phone: string; lang: Lang; notify: boolean }) =>
+    send<{ profile: Profile }>('/api/profile', 'PUT', body),
+  changePassword: (current: string, next: string) =>
+    send<{ ok: boolean }>('/api/profile/password', 'POST', { current, next }),
+
+  publicCard: (token: string) => get<{ card: PublicCard }>('/api/public/container/' + encodeURIComponent(token))
 };

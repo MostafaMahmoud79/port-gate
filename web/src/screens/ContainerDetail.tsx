@@ -1,0 +1,409 @@
+import { useEffect, useMemo, useState } from 'react';
+import { api, ApiError, type ContainerDetail as Detail, type Lang, type StaffOut } from '../api';
+import { ErrorState, Skeleton, useAsync, useMeta, useToast } from '../components/ui';
+import Dialog from '../components/Dialog';
+import { Field, Section, Slot, StatusChip } from '../components/bits';
+import { MOVE_ICONS } from '../components/icons';
+import { fmtDate, fmtDateTime, fmtMoney, fmtNum, fmtTime } from '../i18n';
+
+type T = (k: string, v?: Record<string, string | number>) => string;
+
+const POSITION_LABEL = (key: string) => 'position.' + key;
+
+export default function ContainerDetail({ t, lang, id, tick, bump, onBack, onOpenInvoice, canWrite }: {
+  t: T; lang: Lang; id: string; tick: number; bump: () => void; onBack: () => void; onOpenInvoice: (id: string) => void; canWrite: boolean;
+}) {
+  const { data, error, loading, reload } = useAsync<{ container: Detail }>(() => api.container(id), [id, tick]);
+  const [staff, setStaff] = useState<StaffOut[]>([]);
+  const [moving, setMoving] = useState(false);
+  const [gating, setGating] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [qr, setQr] = useState<string>('');
+  const toast = useToast();
+
+  useMeta({ title: t('box.title') + ' — ' + t('app.name'), description: t('box.clockSub') });
+
+  useEffect(() => {
+    api.staff().then((r) => setStaff(r.staff.filter((s) => s.active))).catch(() => setStaff([]));
+  }, []);
+
+  useEffect(() => {
+    if (!id) return;
+    api.qrLink(id).then((r) => setQr(r.url)).catch(() => setQr(''));
+  }, [id]);
+
+  const container = data?.container ?? null;
+
+  const staffPicker = useMemo(
+    () => staff.map((s) => ({ id: s.id, label: s.name[lang] + ' — ' + t(POSITION_LABEL(s.position)) })),
+    [staff, lang, t]
+  );
+
+  if (loading && !container) return <Skeleton rows={5} variant="detail" />;
+  if (error || !container) return <ErrorState message={t('box.notFound')} onRetry={reload} retryLabel={t('common.retry')} />;
+
+  const c = container;
+  const pct = c.charge.freeDays + Math.max(1, c.charge.billableDays) > 0
+    ? Math.min(100, Math.round((c.charge.days / (c.charge.freeDays + Math.max(1, c.charge.billableDays))) * 100))
+    : 0;
+
+  return (
+    <>
+      <div className="pg-page-head">
+        <div>
+          <button type="button" className="pg-link-btn" onClick={onBack}>← {t('common.back')}</button>
+          <h1 className="pg-page-title pg-mono">{c.number}</h1>
+          <p className="pg-page-sub">
+            {c.size}ft · {c.isoType} · {c.line[lang]} · {c.customer[lang]}
+          </p>
+        </div>
+        <div className="pg-actions">
+          <StatusChip status={c.status} t={t} />
+          {canWrite && c.status !== 'delivered' && (
+            <>
+              <button type="button" className="pg-btn pg-btn-sm" onClick={() => setMoving(true)}>{t('box.move')}</button>
+              <button type="button" className="pg-btn pg-btn-sm pg-btn-primary" onClick={() => setGating(true)}>{t('box.release')}</button>
+            </>
+          )}
+          <button type="button" className="pg-btn pg-btn-sm" onClick={() => onOpenInvoice(c.id)}>{t('box.invoice')}</button>
+        </div>
+      </div>
+
+      <Section title={t('box.clock')} sub={t('box.clockSub')}>
+        <div className="pg-clock">
+          <div className="pg-clock-main">
+            <span className="pg-clock-days pg-num">{c.charge.days}</span>
+            <span className="pg-clock-label">{t('common.days')}</span>
+          </div>
+          <div className="pg-clock-facts">
+            <div><span className="pg-muted">{t('box.freeDays')}</span><strong className="pg-num">{c.charge.freeDays}</strong></div>
+            <div><span className="pg-muted">{t('box.billable')}</span><strong className="pg-num">{c.charge.billableDays}</strong></div>
+            <div><span className="pg-muted">{t('box.rate')}</span><strong className="pg-num">{fmtMoney(c.charge.rate, c.charge.currency)}</strong></div>
+            <div><span className="pg-muted">{t('box.due')}</span><strong className="pg-num pg-strong">{fmtMoney(c.charge.amount, c.charge.currency)}</strong></div>
+          </div>
+        </div>
+        <div className="pg-inline-bar" aria-hidden="true">
+          <span className="pg-inline-bar-fill" style={{ width: pct + '%' }} />
+        </div>
+        <p className="pg-hint">
+          {c.charge.running ? t('box.running') : t('box.stopped')} · {fmtDate(c.dischargedAt, lang)}
+          {c.gateOutAt ? ' → ' + fmtDate(c.gateOutAt, lang) : ''}
+          {c.charge.multiplier !== 1 ? ' · ×' + c.charge.multiplier : ''}
+        </p>
+      </Section>
+
+      <Section title={t('box.identity')}>
+        <dl className="pg-facts">
+          <div className="pg-fact"><dt className="pg-fact-label">{t('containers.line')}</dt><dd className="pg-fact-value">{c.line[lang]}</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('containers.customer')}</dt><dd className="pg-fact-value">{c.customer[lang]}</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('containers.vessel')}</dt><dd className="pg-fact-value">{c.vessel ? c.vessel.name : t('common.nothing')}</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('box.bl')}</dt><dd className="pg-fact-value pg-mono">{c.blNo || '—'}</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('box.acid')}</dt><dd className="pg-fact-value pg-mono">{c.acid || '—'}</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('box.seal')}</dt><dd className="pg-fact-value pg-mono">{c.sealNo || '—'}</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('box.weight')}</dt><dd className="pg-fact-value pg-num">{fmtNum(c.grossKg)} kg</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('containers.position')}</dt><dd className="pg-fact-value"><Slot position={c.position} t={t} /></dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('box.condition')}</dt><dd className="pg-fact-value">{c.condition === 'damaged' ? t('box.damaged') + (c.damageNote ? ' — ' + c.damageNote : '') : t('box.good')}</dd></div>
+          <div className="pg-fact"><dt className="pg-fact-label">{t('box.releasedTo')}</dt><dd className="pg-fact-value">{c.releasedTo || '—'}</dd></div>
+        </dl>
+      </Section>
+
+      <Section
+        title={t('box.invoice')}
+        sub={t('box.invoiceSub')}
+        action={<button type="button" className="pg-btn pg-btn-sm" onClick={() => onOpenInvoice(c.id)}>{t('common.print')}</button>}
+      >
+        {c.invoice.lines.length === 0 ? (
+          <p className="pg-hint">{t('invoice.freeNote', { n: c.charge.freeDays })}</p>
+        ) : (
+          <div className="pg-table-wrap">
+            <table className="pg-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t('invoice.line')}</th>
+                  <th scope="col">{t('invoice.date')}</th>
+                  <th scope="col">{t('invoice.rate')}</th>
+                  <th scope="col">{t('invoice.sum')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {c.invoice.lines.map((line) => (
+                  <tr key={line.date + line.label.ar}>
+                    <td>{line.label[lang]}</td>
+                    <td className="pg-num">{line.date}</td>
+                    <td className="pg-num">{fmtMoney(line.rate, c.invoice.currency)}</td>
+                    <td className="pg-num">{fmtMoney(line.amount, c.invoice.currency)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th scope="row" colSpan={3}>{t('invoice.subtotal')}</th>
+                  <td className="pg-num pg-strong">{fmtMoney(c.invoice.total, c.invoice.currency)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+      </Section>
+
+      <Section title={t('box.moves')} sub={t('box.movesSub')}>
+        {c.moves.length === 0 ? <p className="pg-hint">{t('common.empty')}</p> : (
+          <ol className="pg-timeline">
+            {c.moves.map((m) => {
+              const Icon = MOVE_ICONS[m.kind];
+              return (
+                <li key={m.id} className="pg-timeline-item">
+                  <span className="pg-timeline-dot" aria-hidden>{Icon ? <Icon size={13} strokeWidth={2} /> : null}</span>
+                  <div>
+                    <div className="pg-timeline-title">
+                      {t('move.' + m.kind)} · <span className="pg-mono">{m.docNo ?? '—'}</span>
+                    </div>
+                    <div className="pg-timeline-meta">
+                      {m.staffName[lang]} · {t(POSITION_LABEL(m.position))} · {fmtDateTime(m.at, lang)}
+                    </div>
+                    {m.note ? <div className="pg-cell-sub">{m.note}</div> : null}
+                    {m.signatureName ? <div className="pg-cell-sub">{t('gate.signature')}: {m.signatureName}</div> : null}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </Section>
+
+      <Section title={t('box.photos')} sub={t('box.photosSub')}>
+        <div className="pg-photos">
+          {c.photos.map((p) => (
+            <a key={p.id} className="pg-photo" href={'/api/photos/' + p.id} target="_blank" rel="noreferrer">
+              <img src={'/api/photos/' + p.id} alt={p.filename} loading="lazy" />
+              <span className="pg-photo-meta">{fmtTime(p.at, lang)}</span>
+            </a>
+          ))}
+          {canWrite && c.photos.length < 6 && (
+            <label className="pg-photo pg-photo-add">
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                onChange={async (e) => {
+                  const files = Array.from(e.target.files ?? []);
+                  if (!files.length) return;
+                  setBusy(true);
+                  try {
+                    const resized = await Promise.all(files.map((f) => shrink(f)));
+                    await api.uploadPhotos(c.id, resized);
+                    toast.push(t('common.saved'));
+                    reload();
+                  } catch (err) {
+                    const apiErr = err as ApiError;
+                    toast.push(apiErr?.message || t('common.failed'), 'error');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              />
+              <span>{busy ? t('common.saving') : t('box.addPhoto')}</span>
+              <span className="pg-photo-hint">{t('box.photoLimit')}</span>
+            </label>
+          )}
+        </div>
+      </Section>
+
+      <Section title={t('box.qr')} sub={t('box.qrSub')}>
+        <div className="pg-qr-card">
+          <img src={'/api/containers/' + c.id + '/qr.svg'} alt={t('box.qr')} width={132} height={132} />
+          <div className="pg-qr-card-text">
+            <p className="pg-hint pg-mono pg-break">{qr || '—'}</p>
+            {qr && (
+              <button
+                type="button"
+                className="pg-btn pg-btn-sm"
+                onClick={() => { void navigator.clipboard?.writeText(qr); toast.push(t('common.copied')); }}
+              >
+                {t('common.copy')}
+              </button>
+            )}
+          </div>
+        </div>
+      </Section>
+
+      <Dialog
+        open={moving}
+        onClose={() => setMoving(false)}
+        title={t('box.move')}
+        closeLabel={t('common.close')}
+        footer={<button type="button" className="pg-btn" onClick={() => setMoving(false)}>{t('common.cancel')}</button>}
+      >
+        <MoveForm
+          t={t}
+          staffOptions={staffPicker}
+          initial={c.position}
+          busy={busy}
+          onSubmit={async (body) => {
+            setBusy(true);
+            try {
+              await api.move(c.id, body);
+              toast.push(t('box.moved'));
+              setMoving(false);
+              reload();
+              bump();
+            } catch (err) {
+              toast.push((err as ApiError)?.message || t('common.failed'), 'error');
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+      </Dialog>
+
+      <Dialog
+        open={gating}
+        onClose={() => setGating(false)}
+        title={t('box.release')}
+        description={t('gate.sub')}
+        closeLabel={t('common.close')}
+        footer={<button type="button" className="pg-btn" onClick={() => setGating(false)}>{t('common.cancel')}</button>}
+      >
+        <GateForm
+          t={t}
+          staffOptions={staffPicker}
+          due={c.charge.amount}
+          currency={c.charge.currency}
+          busy={busy}
+          onSubmit={async (body) => {
+            setBusy(true);
+            try {
+              const res = await api.gateOut(c.id, body);
+              toast.push(t('gate.done') + ' · ' + fmtMoney(res.invoice.total, res.invoice.currency));
+              setGating(false);
+              reload();
+              bump();
+            } catch (err) {
+              toast.push((err as ApiError)?.message || t('common.failed'), 'error');
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+      </Dialog>
+    </>
+  );
+}
+
+/* Downscale a phone photo before it is uploaded: the yard's store holds small
+   values, and a 4 MB picture would never fit. */
+async function shrink(file: File): Promise<File> {
+  if (!file.type.startsWith('image/')) return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const max = 1280;
+    const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+    if (scale === 1 && file.size < 500_000) return file;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.72));
+    if (!blob) return file;
+    return new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' });
+  } catch {
+    return file;
+  }
+}
+
+export function MoveForm({ t, staffOptions, initial, busy, onSubmit }: {
+  t: T;
+  staffOptions: { id: string; label: string }[];
+  initial: { block: string; row: number; tier: number } | null;
+  busy: boolean;
+  onSubmit: (body: { staffId: string; block: string; row: number; tier: number; note?: string }) => void;
+}) {
+  const [staffId, setStaffId] = useState(staffOptions[0]?.id ?? '');
+  const [block, setBlock] = useState(initial?.block ?? 'A');
+  const [row, setRow] = useState(String(initial?.row ?? 1));
+  const [tier, setTier] = useState(String(initial?.tier ?? 1));
+  const [note, setNote] = useState('');
+
+  return (
+    <form
+      className="pg-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit({ staffId, block, row: Number(row) || 1, tier: Number(tier) || 1, note: note || undefined });
+      }}
+    >
+      <Field label={t('box.pickStaff')}>
+        <select className="pg-input" value={staffId} onChange={(e) => setStaffId(e.target.value)} required>
+          {staffOptions.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+        </select>
+      </Field>
+      <div className="pg-form-2">
+        <Field label={t('box.block')}>
+          <input className="pg-input pg-input-mono" value={block} maxLength={1} onChange={(e) => setBlock(e.target.value.toUpperCase())} required />
+        </Field>
+        <Field label={t('box.row')}>
+          <input className="pg-input pg-input-num" inputMode="numeric" value={row} onChange={(e) => setRow(e.target.value)} required />
+        </Field>
+        <Field label={t('box.tier')}>
+          <input className="pg-input pg-input-num" inputMode="numeric" value={tier} onChange={(e) => setTier(e.target.value)} required />
+        </Field>
+      </div>
+      <Field label={t('box.note')}>
+        <input className="pg-input" value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+      <button className="pg-btn pg-btn-primary" type="submit" disabled={busy}>{busy ? t('common.saving') : t('common.save')}</button>
+    </form>
+  );
+}
+
+export function GateForm({ t, staffOptions, due, currency, busy, onSubmit }: {
+  t: T;
+  staffOptions: { id: string; label: string }[];
+  due: number;
+  currency: 'USD' | 'EGP';
+  busy: boolean;
+  onSubmit: (body: { staffId: string; releasedTo: string; condition: 'good' | 'damaged'; damageNote?: string; signatureName?: string }) => void;
+}) {
+  const [staffId, setStaffId] = useState(staffOptions[0]?.id ?? '');
+  const [releasedTo, setReleasedTo] = useState('');
+  const [condition, setCondition] = useState<'good' | 'damaged'>('good');
+  const [damageNote, setDamageNote] = useState('');
+  const [signatureName, setSignatureName] = useState('');
+
+  return (
+    <form
+      className="pg-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit({ staffId, releasedTo, condition, damageNote: damageNote || undefined, signatureName: signatureName || undefined });
+      }}
+    >
+      <p className="pg-callout">{t('gate.dueAtGate')}: <strong className="pg-num">{fmtMoney(due, currency)}</strong></p>
+      <Field label={t('gate.receivedBy')}>
+        <select className="pg-input" value={staffId} onChange={(e) => setStaffId(e.target.value)} required>
+          {staffOptions.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+        </select>
+      </Field>
+      <Field label={t('gate.releasedTo')}>
+        <input className="pg-input" value={releasedTo} onChange={(e) => setReleasedTo(e.target.value)} required placeholder={t('containers.customer')} />
+      </Field>
+      <Field label={t('gate.condition')}>
+        <select className="pg-input" value={condition} onChange={(e) => setCondition(e.target.value === 'damaged' ? 'damaged' : 'good')}>
+          <option value="good">{t('box.good')}</option>
+          <option value="damaged">{t('box.damaged')}</option>
+        </select>
+      </Field>
+      {condition === 'damaged' && (
+        <Field label={t('gate.damageNote')}>
+          <input className="pg-input" value={damageNote} onChange={(e) => setDamageNote(e.target.value)} required />
+        </Field>
+      )}
+      <Field label={t('gate.signature')} hint={t('common.optional')}>
+        <input className="pg-input" value={signatureName} onChange={(e) => setSignatureName(e.target.value)} />
+      </Field>
+      <button className="pg-btn pg-btn-primary" type="submit" disabled={busy}>{busy ? t('common.saving') : t('gate.submit')}</button>
+    </form>
+  );
+}

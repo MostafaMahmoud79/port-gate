@@ -117,8 +117,8 @@ export default function NavMenu({ t, open, onOpenChange, items, more, current, o
               {group(more, t('nav.group.other'))}
             </div>
             <div className="pg-sheet-settings">
-              <button type="button" className={'pg-sheet-item pg-settings-link' + (current === 'profile' ? ' is-on' : '')} data-route="profile" aria-current={current === 'profile' ? 'page' : undefined} onClick={() => { close(); onSelect('profile'); }}>
-                {(() => { const Icon = NAV_ICONS.profile; return Icon ? <Icon size={19} strokeWidth={current === 'profile' ? 2.2 : 1.7} aria-hidden="true" /> : null; })()}
+              <button type="button" className={'pg-sheet-item pg-settings-link' + (current === 'settings' ? ' is-on' : '')} data-route="settings" aria-current={current === 'settings' ? 'page' : undefined} onClick={() => { close(); onSelect('settings'); }}>
+                {(() => { const Icon = NAV_ICONS.settings; return Icon ? <Icon size={19} strokeWidth={current === 'settings' ? 2.2 : 1.7} aria-hidden="true" /> : null; })()}
                 <span className="pg-sheet-label"><span>{t('nav.settings')}</span><span className="pg-sheet-hint">{t('nav.hint.settings')}</span></span>
               </button>
               <div className="pg-sheet-user">

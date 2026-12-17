@@ -1,0 +1,931 @@
+// The yard's HTTP surface. Every figure the screens show is computed here from
+// the records, never stored twice: the storage clock, the invoices, the alerts
+// and the productivity board all read the same moves and the same tariff.
+import type { Express, Request, Response } from 'express';
+import multer from 'multer';
+import crypto from 'node:crypto';
+import QRCode from 'qrcode';
+import * as yard from './yard.ts';
+import type { Charge, Container, Invoice, Move, Role, Staff, Tariff, Vessel } from './yard.ts';
+import { auth, permit, actor, currentSession, signedToken, readSignedToken, checkPassword, createSession, publicUser, SESSION_TTL_SECONDS } from './session.ts';
+import * as audit from './audit.ts';
+import { limiter, sniffType, safeFilename, V, bad } from './security.ts';
+
+const MAX_PHOTOS = 6;
+const MAX_PHOTO_BYTES = 900 * 1024;
+
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_PHOTO_BYTES, files: MAX_PHOTOS } });
+
+const prop = (value: unknown, key: string): unknown =>
+  value && typeof value === 'object' ? Object.getOwnPropertyDescriptor(value, key)?.value : undefined;
+
+const now = () => Date.now();
+
+function recordTrail(input: Parameters<typeof audit.append>[0]) {
+  return audit.append(input).catch((e: unknown) => console.error('audit append failed', e instanceof Error ? e.message : e));
+}
+
+/* ---------------- serializers ---------------- */
+const bi = (v: yard.Bi) => ({ ar: v.ar, en: v.en });
+
+export type ContainerSummary = {
+  id: string;
+  number: string;
+  size: 20 | 40;
+  isoType: string;
+  line: yard.Bi;
+  customer: yard.Bi;
+  status: yard.ContainerStatus;
+  position: yard.YardPosition | null;
+  dg: boolean;
+  oog: boolean;
+  condition: 'good' | 'damaged';
+  vessel: { id: string; name: string } | null;
+  dischargedAt: string;
+  gateOutAt: string | null;
+  days: number;
+  freeDays: number;
+  daysLeft: number;
+  billableDays: number;
+  amount: number;
+  currency: 'USD' | 'EGP';
+};
+
+function vesselRef(id: string | null): { id: string; name: string } | null {
+  if (!id) return null;
+  const v = yard.findVessel(id);
+  return v ? { id: v.id, name: v.name } : null;
+}
+
+function summarize(c: Container, t: Tariff, at: number): ContainerSummary {
+  const charge = yard.storageCharge(c, t, at);
+  return {
+    id: c.id,
+    number: c.number,
+    size: c.size,
+    isoType: c.isoType,
+    line: bi(c.line),
+    customer: bi(c.customer),
+    status: c.status,
+    position: c.position,
+    dg: c.dg,
+    oog: c.oog,
+    condition: c.condition,
+    vessel: vesselRef(c.vesselId),
+    dischargedAt: c.dischargedAt,
+    gateOutAt: c.gateOutAt,
+    days: charge.days,
+    freeDays: charge.freeDays,
+    daysLeft: charge.freeDays - charge.days,
+    billableDays: charge.billableDays,
+    amount: charge.amount,
+    currency: charge.currency
+  };
+}
+
+function moveOut(m: Move) {
+  return { id: m.id, kind: m.kind, at: m.at, staffId: m.staffId, staffName: m.staffName, position: m.position, docNo: m.docNo, note: m.note, signatureName: m.signatureName };
+}
+
+function detail(c: Container, t: Tariff, at: number) {
+  const charge = yard.storageCharge(c, t, at);
+  return {
+    ...summarize(c, t, at),
+    blNo: c.blNo,
+    acid: c.acid,
+    sealNo: c.sealNo,
+    grossKg: c.grossKg,
+    damageNote: c.damageNote,
+    releasedTo: c.releasedTo,
+    invoiceNo: c.invoiceNo,
+    photos: c.photos.map((p) => ({ id: p.id, filename: p.filename, mimeType: p.mimeType, size: p.size, at: p.at, by: p.by })),
+    moves: yard.movesOf(c.id).map(moveOut),
+    charge,
+    invoice: yard.containerInvoice(c, t, at),
+    tariff: t
+  };
+}
+
+function vesselOut(v: Vessel, at: number) {
+  const containers = yard.snapshot().containers.filter((c) => c.vesselId === v.id);
+  const invoice = yard.vesselInvoice(v, yard.snapshot().services);
+  return {
+    id: v.id,
+    name: v.name,
+    voyage: v.voyage,
+    callNo: v.callNo,
+    agent: v.agent,
+    berth: v.berth,
+    eta: v.eta,
+    ata: v.ata,
+    atd: v.atd,
+    status: v.status,
+    containers: containers.length,
+    inYard: containers.filter((c) => c.status === 'in_yard' || c.status === 'pending').length,
+    services: yard.snapshot().services.filter((s) => s.vesselId === v.id).map((s) => ({
+      id: s.id, kind: s.kind, provider: s.provider, staffId: s.staffId, qty: s.qty, unitPrice: s.unitPrice, currency: s.currency, at: s.at, note: s.note
+    })),
+    invoice,
+    generatedAt: new Date(at).toISOString()
+  };
+}
+
+const staffOut = (s: Staff, moves: Move[]) => {
+  const today = moves.filter((m) => m.staffId === s.id);
+  const paid = s.payBasis === 'move' ? today.length * s.rate : s.payBasis === 'day' ? s.rate : s.rate;
+  return {
+    id: s.id,
+    name: s.name,
+    position: s.position,
+    shift: s.shift,
+    payBasis: s.payBasis,
+    rate: s.rate,
+    phone: s.phone,
+    active: s.active,
+    movesToday: today.length,
+    lastMoveAt: today.length ? today[today.length - 1]?.at ?? null : null,
+    payToday: paid
+  };
+};
+
+const capacityTeu = (): number => {
+  const blocks = 4;
+  const rows = 24;
+  const tiers = 4;
+  return blocks * rows * tiers * 2; // a slot holds one 40ft box (2 TEU) at most
+};
+
+function occupancy(t: Tariff) {
+  const blocks = ['A', 'B', 'C', 'D'];
+  const used = yard.snapshot().containers.filter((c) => c.position && (c.status === 'in_yard' || c.status === 'pending'));
+  return blocks.map((block) => {
+    const inBlock = used.filter((c) => c.position?.block === block);
+    const slots = 24 * 4;
+    const teu = inBlock.reduce((sum, c) => sum + (c.size === 40 ? 2 : 1), 0);
+    return {
+      block,
+      slots,
+      used: inBlock.length,
+      teu,
+      capacityTeu: slots * 2,
+      percent: Math.round((inBlock.length / slots) * 100)
+    };
+  });
+}
+
+/* ---------------- manifest import: columns from a spreadsheet ---------------- */
+const COLUMN_ALIASES: Record<string, string[]> = {
+  number: ['container', 'container no', 'container number', 'cntr', 'حاوية', 'رقم الحاوية', 'رقم الكنتر', 'الكنتر'],
+  size: ['size', 'ft', 'feet', 'المقاس', 'قدم', 'الطول'],
+  isoType: ['type', 'iso', 'iso type', 'النوع', 'نوع الحاوية'],
+  line: ['line', 'carrier', 'shipping line', 'الخط', 'الخط الملاحي', 'الخط الملاحى'],
+  blNo: ['bl', 'b/l', 'bl no', 'bill of lading', 'بوليصة', 'رقم البوليصة'],
+  customer: ['customer', 'consignee', 'importer', 'العميل', 'المرسل اليه', 'المستورد'],
+  dg: ['dg', 'dangerous', 'hazard', 'خطر', 'مواد خطرة'],
+  oog: ['oog', 'out of gauge', 'خارج المقاس'],
+  grossKg: ['weight', 'kg', 'gross', 'gross weight', 'الوزن'],
+  sealNo: ['seal', 'seal no', 'الرصاص', 'رقم الرصاص']
+};
+
+const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+
+function mapColumns(headers: string[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  headers.forEach((header, index) => {
+    const key = norm(header);
+    for (const [field, aliases] of Object.entries(COLUMN_ALIASES)) {
+      if (out[field] !== undefined) continue;
+      if (aliases.some((a) => norm(a) === key)) out[field] = index;
+    }
+  });
+  return out;
+}
+
+type ParsedRow = {
+  rowNo: number;
+  status: 'ok' | 'error';
+  errors: string[];
+  data: {
+    number: string;
+    size: 20 | 40;
+    isoType: string;
+    line: string;
+    blNo: string;
+    customer: string;
+    dg: boolean;
+    oog: boolean;
+    grossKg: number;
+    sealNo: string;
+  };
+};
+
+const yes = (value: string) => /^(1|y|yes|true|dg|خطر|نعم|أيوة|ايوه)$/i.test(value.trim());
+
+function parseRows(headers: string[], rows: string[][], known: Set<string>): { rows: ParsedRow[]; unknownColumns: string[]; summary: { ok: number; error: number } } {
+  const columns = mapColumns(headers);
+  const mapped = new Set(Object.values(columns));
+  const unknownColumns = headers.filter((h, i) => !mapped.has(i) && h.trim() !== '');
+  const cell = (row: string[], field: string): string => {
+    const index = columns[field];
+    if (index === undefined) return '';
+    return (row[index] ?? '').trim();
+  };
+  const out: ParsedRow[] = [];
+  rows.forEach((row, i) => {
+    if (row.every((c) => !c || !c.trim())) return;
+    const number = cell(row, 'number').toUpperCase().replace(/[\s-]/g, '');
+    const errors: string[] = [];
+    if (!/^[A-Z]{4}\d{7}$/.test(number)) errors.push('container_number');
+    if (known.has(number)) errors.push('duplicate');
+    const sizeRaw = cell(row, 'size').replace(/[^0-9]/g, '');
+    const size: 20 | 40 = sizeRaw === '40' ? 40 : 20;
+    const gross = Number(cell(row, 'grossKg').replace(/[^0-9.]/g, ''));
+    out.push({
+      rowNo: i + 2,
+      status: errors.length ? 'error' : 'ok',
+      errors,
+      data: {
+        number,
+        size,
+        isoType: cell(row, 'isoType') || (size === 40 ? '42G1' : '22G1'),
+        line: cell(row, 'line') || '—',
+        blNo: cell(row, 'blNo'),
+        customer: cell(row, 'customer') || '—',
+        dg: yes(cell(row, 'dg')),
+        oog: yes(cell(row, 'oog')),
+        grossKg: Number.isFinite(gross) && gross > 0 ? Math.round(gross) : size === 40 ? 22000 : 14000,
+        sealNo: cell(row, 'sealNo')
+      }
+    });
+  });
+  return {
+    rows: out,
+    unknownColumns: [...new Set(unknownColumns)].slice(0, 8),
+    summary: { ok: out.filter((r) => r.status === 'ok').length, error: out.filter((r) => r.status === 'error').length }
+  };
+}
+
+/* ---------------- registration ---------------- */
+export function registerYardApi(app: Express): void {
+  const api = limiter({ windowMs: 60_000, max: 900, name: 'yard' });
+  const write = limiter({ windowMs: 60_000, max: 240, name: 'yard-write' });
+
+  /* ----- auth ----- */
+  const loginLimit = limiter({ windowMs: 10 * 60_000, max: 20, name: 'login' });
+
+  app.post('/api/auth/login', loginLimit, (req, res) => {
+    const email = V.text(prop(req.body, 'email'), { max: 120 });
+    const password = V.text(prop(req.body, 'password'), { max: 200 });
+    if (!email || !password) return bad(res, 'invalid_credentials', 'Enter your email and password');
+    const user = checkPassword(email, password);
+    if (!user) {
+      void recordTrail({ actor: String(email).slice(0, 60), action: 'login_failed', subject: 'auth', detail: null });
+      return res.status(401).json({ error: 'invalid_credentials', message: 'Email or password is wrong' });
+    }
+    const token = createSession(user);
+    const secure = req.secure || String(req.headers['x-forwarded-proto'] || '').split(',')[0] === 'https';
+    res.setHeader('Set-Cookie', 'pg_session=' + token + '; HttpOnly; Path=/; SameSite=Strict; Max-Age=' + SESSION_TTL_SECONDS + (secure ? '; Secure' : ''));
+    void recordTrail({ actor: user.username, action: 'login_ok', subject: 'auth', detail: { role: user.role } });
+    return res.json({ user: publicUser(user), sessionTtlMinutes: Math.round(SESSION_TTL_SECONDS / 60) });
+  });
+
+  app.post('/api/auth/logout', (req, res) => {
+    res.setHeader('Set-Cookie', 'pg_session=; HttpOnly; Path=/; SameSite=Strict; Max-Age=0');
+    res.json({ ok: true });
+  });
+
+  app.get('/api/auth/me', (req, res) => {
+    const session = currentSession(req);
+    if (!session) return res.json({ user: null });
+    const user = { username: session.username, role: session.role, name: session.name };
+    return res.json({ user });
+  });
+
+  /* ----- dashboard ----- */
+  app.get('/api/dashboard', auth('manager', 'supervisor', 'clerk', 'accountant'), api, (req, res) => {
+    const at = now();
+    const t = yard.snapshot().tariff;
+    const all = yard.snapshot().containers;
+    const inYard = all.filter((c) => c.status === 'in_yard' || c.status === 'pending');
+    const chargeOf = (c: Container) => yard.storageCharge(c, t, at);
+    const accruingToday = inYard.reduce((sum, c) => sum + chargeOf(c).rate, 0);
+    const accruedTotal = all.reduce((sum, c) => sum + chargeOf(c).amount, 0);
+    const expiring = inYard
+      .map((c) => summarize(c, t, at))
+      .filter((c) => c.daysLeft <= 2)
+      .sort((a, b) => a.daysLeft - b.daysLeft)
+      .slice(0, 6);
+    const todayMoves = yard.movesToday(at);
+    const byPosition = new Map<string, number>();
+    for (const m of todayMoves) byPosition.set(m.position, (byPosition.get(m.position) ?? 0) + 1);
+    const customers = new Map<string, { name: yard.Bi; containers: number; amount: number }>();
+    for (const c of inYard) {
+      const key = c.customer.ar;
+      const row = customers.get(key) ?? { name: c.customer, containers: 0, amount: 0 };
+      row.containers += 1;
+      row.amount += chargeOf(c).amount;
+      customers.set(key, row);
+    }
+    // A day-by-day series for the charts: moves made, boxes out, and the money
+    // the storage clock added that day.
+    const dayKey = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+    const today = yard.cairoDayStart(at);
+    const trend = Array.from({ length: 14 }, (_, i) => {
+      const ms = today - (13 - i) * yard.DAY_MS;
+      return { date: dayKey(ms), moves: 0, gateOuts: 0, revenue: 0 };
+    });
+    const byDate = new Map(trend.map((d) => [d.date, d]));
+    for (const m of yard.snapshot().moves) {
+      const row = byDate.get(dayKey(yard.cairoDayStart(m.at)));
+      if (!row) continue;
+      row.moves += 1;
+      if (m.kind === 'gate_out') row.gateOuts += 1;
+    }
+    for (const c of all) {
+      for (const line of chargeOf(c).lines) {
+        if (line.free) continue;
+        const row = byDate.get(line.date);
+        if (row) row.revenue += line.amount;
+      }
+    }
+    const monthStart = new Date(Date.UTC(new Date(at).getUTCFullYear(), new Date(at).getUTCMonth(), 1)).getTime();
+    const monthRevenue = trend.filter((d) => new Date(d.date + 'T00:00:00Z').getTime() >= monthStart).reduce((sum, d) => sum + d.revenue, 0);
+    const vessels = yard.snapshot().vessels;
+    res.json({
+      containers: {
+        total: all.length,
+        onQuay: all.filter((c) => c.status === 'on_quay').length,
+        inYard: all.filter((c) => c.status === 'in_yard').length,
+        pending: all.filter((c) => c.status === 'pending').length,
+        delivered: all.filter((c) => c.status === 'delivered').length
+      },
+      yard: {
+        capacityTeu: capacityTeu(),
+        usedTeu: inYard.reduce((sum, c) => sum + (c.size === 40 ? 2 : 1), 0),
+        blocks: occupancy(t)
+      },
+      money: {
+        currency: t.currency,
+        accruingToday,
+        accruedTotal,
+        invoiced: all.filter((c) => c.gateOutAt).reduce((sum, c) => sum + chargeOf(c).amount, 0),
+        averagePerBox: inYard.length ? Math.round((accruedTotal / inYard.length) * 100) / 100 : 0
+      },
+      alerts: {
+        freeEnding: inYard.filter((c) => {
+          const left = t.freeDays - chargeOf(c).days;
+          return left >= 0 && left <= 2;
+        }).length,
+        overdue: inYard.filter((c) => chargeOf(c).days > t.freeDays).length
+      },
+      vessels: {
+        alongside: vessels.filter((v) => v.status === 'alongside' || v.status === 'working').length,
+        expected: vessels.filter((v) => v.status === 'expected').length,
+        completed: vessels.filter((v) => v.status === 'completed').length
+      },
+      today: {
+        moves: todayMoves.length,
+        gateOuts: todayMoves.filter((m) => m.kind === 'gate_out').length,
+        byPosition: [...byPosition.entries()].map(([position, moves]) => ({ position, moves })).sort((a, b) => b.moves - a.moves)
+      },
+      expiring,
+      topCustomers: [...customers.values()].sort((a, b) => b.amount - a.amount).slice(0, 5),
+      month: { revenue: Math.round(monthRevenue * 100) / 100, boxes: inYard.length, delivered: all.filter((c) => c.gateOutAt).length },
+      trend,
+      generatedAt: new Date(at).toISOString()
+    });
+  });
+
+  /* ----- containers ----- */
+  app.get('/api/containers', auth('manager', 'supervisor', 'clerk', 'accountant'), api, (req, res) => {
+    const at = now();
+    const t = yard.snapshot().tariff;
+    const q = String(req.query.q ?? '').trim().toLowerCase();
+    const status = String(req.query.status ?? '');
+    const page = Math.max(1, Number(req.query.page ?? 1) || 1);
+    const pageSize = Math.min(50, Math.max(5, Number(req.query.pageSize ?? 12) || 12));
+    const counts: Record<string, number> = { all: 0, on_quay: 0, in_yard: 0, pending: 0, delivered: 0 };
+    const all = yard.snapshot().containers.map((c) => summarize(c, t, at));
+    for (const c of all) {
+      counts.all = (counts.all ?? 0) + 1;
+      counts[c.status] = (counts[c.status] ?? 0) + 1;
+    }
+    const filtered = all.filter((c) => {
+      if (status && status !== 'all' && c.status !== status) return false;
+      if (!q) return true;
+      return (
+        c.number.toLowerCase().includes(q) ||
+        c.customer.ar.toLowerCase().includes(q) ||
+        c.customer.en.toLowerCase().includes(q) ||
+        c.line.ar.toLowerCase().includes(q) ||
+        c.line.en.toLowerCase().includes(q) ||
+        (c.position ? (c.position.block + '-' + c.position.row + '-' + c.position.tier).toLowerCase().includes(q) : false)
+      );
+    }).sort((a, b) => {
+      // The boxes costing money today come first: that is what the yard is for.
+      if (a.status === 'delivered' && b.status !== 'delivered') return 1;
+      if (b.status === 'delivered' && a.status !== 'delivered') return -1;
+      return b.days - a.days;
+    });
+    const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+    const slice = filtered.slice((page - 1) * pageSize, page * pageSize);
+    res.json({ containers: slice, count: filtered.length, page, pageSize, totalPages, counts });
+  });
+
+  app.get('/api/containers/:id', auth('manager', 'supervisor', 'clerk', 'accountant'), api, (req, res) => {
+    const c = yard.findContainer(String(req.params.id ?? ''));
+    if (!c) return res.status(404).json({ error: 'not_found', message: 'Container not found' });
+    res.json({ container: detail(c, yard.snapshot().tariff, now()) });
+  });
+
+  app.post('/api/containers/:id/move', permit('container.move'), write, async (req, res) => {
+    const c = yard.findContainer(String(req.params.id ?? ''));
+    if (!c) return res.status(404).json({ error: 'not_found', message: 'Container not found' });
+    if (c.status === 'delivered') return res.status(409).json({ error: 'container_gone', message: 'This box has left the yard' });
+    const staff = yard.findStaff(String(prop(req.body, 'staffId') ?? ''));
+    if (!staff) return bad(res, 'staff_required', 'Pick the person who made the move');
+    const block = V.text(prop(req.body, 'block'), { max: 2, pattern: /^[A-Za-z]$/ });
+    const row = V.int(prop(req.body, 'row'), { min: 1, max: 99 });
+    const tier = V.int(prop(req.body, 'tier'), { min: 1, max: 6 });
+    if (!block || row === null || tier === null) return bad(res, 'position_required', 'Enter block, row and tier');
+    const note = V.text(prop(req.body, 'note'), { max: 200 });
+    c.position = { block: block.toUpperCase(), row, tier };
+    if (c.status === 'pending') c.status = 'in_yard';
+    if (c.status === 'on_quay') c.status = 'in_yard';
+    yard.saveContainer(c);
+    const move: Move = {
+      id: yard.nextId('MV'),
+      containerId: c.id,
+      kind: 'yard_move',
+      at: new Date().toISOString(),
+      staffId: staff.id,
+      staffName: staff.name,
+      position: staff.position,
+      docNo: 'EIR-' + yard.nextId('E').slice(2),
+      note: note || 'إلى ' + block.toUpperCase() + '-' + row + '-' + tier,
+      signatureName: null
+    };
+    yard.addMove(move);
+    await recordTrail({ actor: actor(req).username, action: 'container_moved', subject: c.number, detail: { staff: staff.name.en, to: block.toUpperCase() + '-' + row + '-' + tier } });
+    await yard.flushed();
+    res.json({ container: detail(c, yard.snapshot().tariff, now()) });
+  });
+
+  app.post('/api/containers/:id/gate-out', permit('container.gate_out'), write, async (req, res) => {
+    const c = yard.findContainer(String(req.params.id ?? ''));
+    if (!c) return res.status(404).json({ error: 'not_found', message: 'Container not found' });
+    if (c.status === 'delivered') return res.status(409).json({ error: 'already_out', message: 'This box already left the yard' });
+    const staff = yard.findStaff(String(prop(req.body, 'staffId') ?? ''));
+    if (!staff) return bad(res, 'staff_required', 'Pick the person releasing the box');
+    const releasedTo = V.text(prop(req.body, 'releasedTo'), { min: 2, max: 120 });
+    if (!releasedTo) return bad(res, 'released_to_required', 'Enter who is taking the box');
+    const condition = V.oneOf(prop(req.body, 'condition'), ['good', 'damaged'] as const);
+    if (!condition) return bad(res, 'condition_required', 'Record the condition at the gate');
+    const damageNote = V.text(prop(req.body, 'damageNote'), { max: 200 });
+    const signature = V.text(prop(req.body, 'signatureName'), { max: 80 });
+    if (condition === 'damaged' && !damageNote) return bad(res, 'damage_note_required', 'Describe the damage');
+
+    c.status = 'delivered';
+    c.gateOutAt = new Date().toISOString();
+    c.releasedTo = releasedTo;
+    c.condition = condition;
+    c.damageNote = condition === 'damaged' ? damageNote : null;
+    if (!c.invoiceNo) c.invoiceNo = 'INV-' + c.number.slice(-7);
+    yard.saveContainer(c);
+    const invoice = yard.containerInvoice(c, yard.snapshot().tariff, now());
+    yard.addMove({
+      id: yard.nextId('MV'),
+      containerId: c.id,
+      kind: 'gate_out',
+      at: c.gateOutAt,
+      staffId: staff.id,
+      staffName: staff.name,
+      position: staff.position,
+      docNo: 'EIR-' + c.number.slice(-7),
+      note: 'تسليم إلى ' + releasedTo,
+      signatureName: signature || releasedTo
+    });
+    await recordTrail({
+      actor: actor(req).username,
+      action: 'container_released',
+      subject: c.number,
+      detail: { releasedTo, staff: staff.name.en, amount: invoice.total, currency: invoice.currency, invoiceNo: invoice.no }
+    });
+    await yard.flushed();
+    res.json({ container: detail(c, yard.snapshot().tariff, now()), invoice });
+  });
+
+  app.post('/api/containers/:id/photos', permit('container.inspect'), write, (req, res) => {
+    upload.array('files', MAX_PHOTOS)(req, res, async (err: unknown) => {
+      if (err) {
+        return res.status(400).json({ error: 'upload_failed', message: 'Upload rejected', maxBytes: MAX_PHOTO_BYTES });
+      }
+      const c = yard.findContainer(String(req.params.id ?? ''));
+      if (!c) return res.status(404).json({ error: 'not_found', message: 'Container not found' });
+      const files = Array.isArray(req.files) ? req.files : [];
+      if (!files.length) return bad(res, 'no_files', 'No photos in the request');
+      if (c.photos.length + files.length > MAX_PHOTOS) {
+        return res.status(400).json({ error: 'too_many_files', message: 'A box holds at most ' + MAX_PHOTOS + ' photos', maxFiles: MAX_PHOTOS });
+      }
+      const created: yard.Photo[] = [];
+      for (const file of files) {
+        const mimeType = sniffType(file.buffer);
+        if (!mimeType || !mimeType.startsWith('image/')) {
+          return res.status(415).json({ error: 'unsupported_content', message: 'Photos must be JPG, PNG or WebP', filename: safeFilename(file.originalname) });
+        }
+        const id = crypto.randomUUID();
+        yard.savePhoto(id, mimeType, file.buffer.toString('base64'));
+        created.push({ id, filename: safeFilename(file.originalname), mimeType, size: file.size, at: new Date().toISOString(), by: actor(req).username });
+      }
+      c.photos = [...c.photos, ...created];
+      yard.saveContainer(c);
+      await recordTrail({ actor: actor(req).username, action: 'photos_added', subject: c.number, detail: { count: created.length } });
+      await yard.flushed();
+      res.json({ container: detail(c, yard.snapshot().tariff, now()) });
+    });
+  });
+
+  app.get('/api/photos/:id', auth('manager', 'supervisor', 'clerk', 'accountant'), (req, res) => {
+    const id = V.text(req.params.id, { max: 60, pattern: /^[0-9a-f-]{36}$/ });
+    if (!id) return res.status(404).json({ error: 'not_found', message: 'Photo not found' });
+    void yard.loadPhoto(id).then((photo) => {
+      if (!photo) return res.status(404).json({ error: 'not_found', message: 'Photo not found' });
+      res.setHeader('Content-Type', photo.mimeType);
+      res.setHeader('Cache-Control', 'private, max-age=86400');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+      res.send(Buffer.from(photo.base64, 'base64'));
+    });
+  });
+
+  app.get('/api/containers/:id/qr.svg', auth('manager', 'supervisor', 'clerk', 'accountant'), (req, res) => {
+    const c = yard.findContainer(String(req.params.id ?? ''));
+    if (!c) return res.status(404).json({ error: 'not_found', message: 'Container not found' });
+    const token = signedToken({ k: 'container', c: c.id }, 180 * 24 * 3600);
+    return sendQr(res, publicBase(req) + '/c/' + token);
+  });
+
+  app.get('/api/containers/:id/qr-link', auth('manager', 'supervisor', 'clerk', 'accountant'), (req, res) => {
+    const c = yard.findContainer(String(req.params.id ?? ''));
+    if (!c) return res.status(404).json({ error: 'not_found', message: 'Container not found' });
+    const token = signedToken({ k: 'container', c: c.id }, 180 * 24 * 3600);
+    res.json({ url: publicBase(req) + '/c/' + token });
+  });
+
+  /* ----- vessels ----- */
+  app.get('/api/vessels', auth('manager', 'supervisor', 'clerk', 'accountant'), api, (req, res) => {
+    const at = now();
+    res.json({ vessels: yard.snapshot().vessels.map((v) => vesselOut(v, at)) });
+  });
+
+  app.get('/api/vessels/:id', auth('manager', 'supervisor', 'clerk', 'accountant'), api, (req, res) => {
+    const v = yard.findVessel(String(req.params.id ?? ''));
+    if (!v) return res.status(404).json({ error: 'not_found', message: 'Vessel not found' });
+    const t = yard.snapshot().tariff;
+    const containers = yard.snapshot().containers.filter((c) => c.vesselId === v.id).map((c) => summarize(c, t, now()));
+    res.json({ vessel: vesselOut(v, now()), containers });
+  });
+
+  app.post('/api/vessels', permit('vessel.register'), write, async (req, res) => {
+    const name = V.text(prop(req.body, 'name'), { min: 2, max: 60 });
+    const voyage = V.text(prop(req.body, 'voyage'), { max: 20 });
+    const agent = V.text(prop(req.body, 'agent'), { max: 80 });
+    const berth = V.text(prop(req.body, 'berth'), { max: 4 });
+    const eta = V.text(prop(req.body, 'eta'), { max: 40 });
+    if (!name || !voyage || !agent || !eta) return bad(res, 'missing_fields', 'Name, voyage, agent and arrival are required');
+    const when = new Date(eta);
+    if (Number.isNaN(when.getTime())) return bad(res, 'invalid_eta', 'Arrival must be a date');
+    const vessel: Vessel = {
+      id: yard.nextId('VS'),
+      name: name.toUpperCase(),
+      voyage,
+      callNo: 'CALL-' + new Date().getFullYear() + '-' + String(Math.floor(Math.random() * 900) + 100),
+      agent: { ar: agent, en: agent },
+      berth: berth ?? '',
+      eta: when.toISOString(),
+      ata: null,
+      atd: null,
+      status: 'expected',
+      updatedAt: new Date().toISOString()
+    };
+    yard.saveVessel(vessel);
+    await recordTrail({ actor: actor(req).username, action: 'vessel_registered', subject: vessel.name, detail: { voyage, agent } });
+    await yard.flushed();
+    res.json({ vessel: vesselOut(vessel, now()) });
+  });
+
+  app.post('/api/vessels/:id/status', permit('vessel.register'), write, async (req, res) => {
+    const v = yard.findVessel(String(req.params.id ?? ''));
+    if (!v) return res.status(404).json({ error: 'not_found', message: 'Vessel not found' });
+    const status = V.oneOf(prop(req.body, 'status'), yard.VESSEL_STATUSES);
+    if (!status) return bad(res, 'invalid_status', 'Unknown vessel status');
+    const at = new Date().toISOString();
+    v.status = status;
+    if (status === 'alongside' && !v.ata) v.ata = at;
+    if (status === 'completed') v.atd = at;
+    yard.saveVessel(v);
+    await recordTrail({ actor: actor(req).username, action: 'vessel_status', subject: v.name, detail: { status } });
+    await yard.flushed();
+    res.json({ vessel: vesselOut(v, now()) });
+  });
+
+  app.post('/api/vessels/:id/services', permit('vessel.services'), write, async (req, res) => {
+    const v = yard.findVessel(String(req.params.id ?? ''));
+    if (!v) return res.status(404).json({ error: 'not_found', message: 'Vessel not found' });
+    const kind = V.oneOf(prop(req.body, 'kind'), yard.SERVICE_KINDS);
+    if (!kind) return bad(res, 'invalid_kind', 'Pick the service');
+    const qty = V.num(prop(req.body, 'qty'), { min: 0.5, max: 100 }) ?? 1;
+    const unitPrice = V.num(prop(req.body, 'unitPrice'), { min: 0, max: 1_000_000 });
+    if (unitPrice === null) return bad(res, 'invalid_price', 'Enter the price of the service');
+    const staff = yard.findStaff(String(prop(req.body, 'staffId') ?? ''));
+    const service: yard.VesselService = {
+      id: yard.nextId('SV'),
+      vesselId: v.id,
+      kind,
+      provider: staff ? staff.name : { ar: yard.SERVICE_LABELS[kind].ar, en: yard.SERVICE_LABELS[kind].en },
+      staffId: staff ? staff.id : null,
+      qty,
+      unitPrice,
+      currency: 'USD',
+      at: new Date().toISOString(),
+      note: V.text(prop(req.body, 'note'), { max: 160 })
+    };
+    yard.addService(service);
+    await recordTrail({ actor: actor(req).username, action: 'vessel_service', subject: v.name, detail: { kind, qty, unitPrice, provider: service.provider.en } });
+    await yard.flushed();
+    res.json({ vessel: vesselOut(v, now()) });
+  });
+
+  /* ----- manifest import ----- */
+  app.post('/api/manifest/preview', auth('manager', 'supervisor', 'clerk'), write, (req, res) => {
+    const headers = Array.isArray(prop(req.body, 'headers')) ? (prop(req.body, 'headers') as unknown[]).map((h) => String(h)) : [];
+    const rows = Array.isArray(prop(req.body, 'rows')) ? (prop(req.body, 'rows') as unknown[]).map((r) => Array.isArray(r) ? r.map((c) => String(c ?? '')) : []) : [];
+    if (!headers.length) return bad(res, 'no_headers', 'The file has no header row');
+    const known = new Set(yard.snapshot().containers.map((c) => c.number));
+    const parsed = parseRows(headers, rows, known);
+    res.json({ columns: mapColumns(headers), ...parsed });
+  });
+
+  app.post('/api/manifest/commit', auth('manager', 'supervisor', 'clerk'), write, async (req, res) => {
+    const headers = Array.isArray(prop(req.body, 'headers')) ? (prop(req.body, 'headers') as unknown[]).map((h) => String(h)) : [];
+    const rows = Array.isArray(prop(req.body, 'rows')) ? (prop(req.body, 'rows') as unknown[]).map((r) => Array.isArray(r) ? r.map((c) => String(c ?? '')) : []) : [];
+    const vesselId = V.text(prop(req.body, 'vesselId'), { max: 40 });
+    const vessel = vesselId ? yard.findVessel(vesselId) : null;
+    if (!vessel) return bad(res, 'vessel_required', 'Pick the vessel this manifest belongs to');
+    const known = new Set(yard.snapshot().containers.map((c) => c.number));
+    const parsed = parseRows(headers, rows, known);
+    const good = parsed.rows.filter((r) => r.status === 'ok');
+    if (!good.length) return bad(res, 'nothing_to_import', 'No valid rows in this file');
+    const at = new Date().toISOString();
+    const created: string[] = [];
+    for (const row of good) {
+      const c: Container = {
+        id: yard.nextId('CT'),
+        number: row.data.number,
+        isoType: row.data.isoType,
+        size: row.data.size,
+        line: { ar: row.data.line, en: row.data.line },
+        blNo: row.data.blNo,
+        acid: null,
+        customer: { ar: row.data.customer, en: row.data.customer },
+        vesselId: vessel.id,
+        status: 'on_quay',
+        position: null,
+        dg: row.data.dg,
+        oog: row.data.oog,
+        grossKg: row.data.grossKg,
+        sealNo: row.data.sealNo,
+        condition: 'good',
+        damageNote: null,
+        dischargedAt: at,
+        gateOutAt: null,
+        releasedTo: null,
+        invoiceNo: null,
+        photos: [],
+        updatedAt: at
+      };
+      yard.saveContainer(c);
+      yard.addMove({
+        id: yard.nextId('MV'),
+        containerId: c.id,
+        kind: 'discharge',
+        at,
+        staffId: 'MANIFEST',
+        staffName: { ar: 'بيان المركب', en: 'Vessel manifest' },
+        position: 'tally_clerk',
+        docNo: 'EIR-' + c.number.slice(-7),
+        note: 'استيراد بيان ' + vessel.name,
+        signatureName: null
+      });
+      created.push(c.number);
+    }
+    await recordTrail({ actor: actor(req).username, action: 'manifest_imported', subject: vessel.name, detail: { created: created.length, skipped: parsed.rows.length - good.length } });
+    await yard.flushed();
+    res.json({ ok: true, created, skipped: parsed.rows.length - good.length, vessel: vesselOut(vessel, now()) });
+  });
+
+  /* ----- tariff ----- */
+  app.get('/api/tariff', auth('manager', 'supervisor', 'clerk', 'accountant'), (req, res) => {
+    res.json({ tariff: yard.snapshot().tariff });
+  });
+
+  app.put('/api/tariff', auth('manager'), write, async (req, res) => {
+    const current = yard.snapshot().tariff;
+    const freeDays = V.int(prop(req.body, 'freeDays'), { min: 0, max: 30 });
+    const rate20 = V.num(prop(req.body, 'rate20'), { min: 0, max: 100000 });
+    const rate40 = V.num(prop(req.body, 'rate40'), { min: 0, max: 100000 });
+    const dgMultiplier = V.num(prop(req.body, 'dgMultiplier'), { min: 1, max: 10 });
+    const oogMultiplier = V.num(prop(req.body, 'oogMultiplier'), { min: 1, max: 10 });
+    const currency = V.oneOf(prop(req.body, 'currency'), ['USD', 'EGP'] as const);
+    if (freeDays === null || rate20 === null || rate40 === null || dgMultiplier === null || oogMultiplier === null || !currency) {
+      return bad(res, 'invalid_tariff', 'Check the numbers: free days, both rates and both multipliers');
+    }
+    const next: Tariff = {
+      ...current,
+      freeDays,
+      rate20,
+      rate40,
+      dgMultiplier,
+      oogMultiplier,
+      currency,
+      updatedAt: new Date().toISOString(),
+      updatedBy: actor(req).username
+    };
+    yard.saveTariff(next);
+    await recordTrail({
+      actor: actor(req).username,
+      action: 'tariff_changed',
+      subject: current.yardId,
+      detail: {
+        from: { freeDays: current.freeDays, rate20: current.rate20, rate40: current.rate40, dg: current.dgMultiplier, oog: current.oogMultiplier },
+        to: { freeDays, rate20, rate40, dg: dgMultiplier, oog: oogMultiplier }
+      }
+    });
+    await yard.flushed();
+    res.json({ tariff: next });
+  });
+
+  /* ----- people ----- */
+  app.get('/api/staff', auth('manager', 'supervisor', 'clerk', 'accountant'), api, (req, res) => {
+    const moves = yard.movesToday(now());
+    res.json({
+      staff: yard.snapshot().staff.map((s) => staffOut(s, moves)),
+      positions: yard.POSITIONS.map((p) => ({ key: p.key, ar: p.ar, en: p.en, group: p.group, caps: p.caps })),
+      today: { moves: moves.length }
+    });
+  });
+
+  app.post('/api/staff', auth('manager'), write, async (req, res) => {
+    const nameAr = V.text(prop(req.body, 'nameAr'), { min: 2, max: 60 });
+    const nameEn = V.text(prop(req.body, 'nameEn'), { min: 2, max: 60 });
+    const position = V.text(prop(req.body, 'position'), { max: 40 });
+    const shift = V.oneOf(prop(req.body, 'shift'), ['morning', 'evening', 'night'] as const);
+    const payBasis = V.oneOf(prop(req.body, 'payBasis'), yard.PAY_BASIS);
+    const rate = V.num(prop(req.body, 'rate'), { min: 0, max: 1000000 });
+    if (!nameAr || !nameEn || !position || !yard.positionOf(position) || !shift || !payBasis || rate === null) {
+      return bad(res, 'invalid_person', 'Name, position, shift, pay basis and rate are required');
+    }
+    const staff: Staff = {
+      id: yard.nextId('ST'),
+      name: { ar: nameAr, en: nameEn },
+      position,
+      shift,
+      payBasis,
+      rate,
+      phone: V.text(prop(req.body, 'phone'), { max: 20 }) ?? '',
+      active: true
+    };
+    yard.saveStaff(staff);
+    await recordTrail({ actor: actor(req).username, action: 'staff_added', subject: staff.name.en, detail: { position } });
+    await yard.flushed();
+    res.json({ staff: staffOut(staff, yard.movesToday(now())) });
+  });
+
+  app.patch('/api/staff/:id', auth('manager'), write, async (req, res) => {
+    const staff = yard.findStaff(String(req.params.id ?? ''));
+    if (!staff) return res.status(404).json({ error: 'not_found', message: 'Person not found' });
+    const payBasis = V.oneOf(prop(req.body, 'payBasis'), yard.PAY_BASIS);
+    const rate = V.num(prop(req.body, 'rate'), { min: 0, max: 1000000 });
+    const shift = V.oneOf(prop(req.body, 'shift'), ['morning', 'evening', 'night'] as const);
+    const active = prop(req.body, 'active');
+    if (payBasis) staff.payBasis = payBasis;
+    if (rate !== null) staff.rate = rate;
+    if (shift) staff.shift = shift;
+    if (typeof active === 'boolean') staff.active = active;
+    yard.saveStaff(staff);
+    await recordTrail({ actor: actor(req).username, action: 'staff_updated', subject: staff.name.en, detail: { payBasis: staff.payBasis, rate: staff.rate, active: staff.active } });
+    await yard.flushed();
+    res.json({ staff: staffOut(staff, yard.movesToday(now())) });
+  });
+
+  /* ----- reports ----- */
+  app.get('/api/reports', auth('manager', 'supervisor', 'accountant'), api, (req, res) => {
+    const at = now();
+    const t = yard.snapshot().tariff;
+    const all = yard.snapshot().containers.map((c) => summarize(c, t, at));
+    const inYard = all.filter((c) => c.status === 'in_yard' || c.status === 'pending');
+    const moves = yard.movesToday(at);
+    const staff = yard.snapshot().staff;
+    res.json({
+      idle: inYard.filter((c) => c.days >= 10).sort((a, b) => b.days - a.days).slice(0, 20),
+      overdue: inYard.filter((c) => c.daysLeft < 0).sort((a, b) => a.daysLeft - b.daysLeft).slice(0, 20),
+      occupancy: occupancy(t),
+      productivity: staff
+        .map((s) => {
+          const own = moves.filter((m) => m.staffId === s.id);
+          return {
+            staffId: s.id,
+            name: s.name,
+            position: s.position,
+            payBasis: s.payBasis,
+            rate: s.rate,
+            moves: own.length,
+            pay: s.payBasis === 'move' ? own.length * s.rate : s.rate
+          };
+        })
+        .sort((a, b) => b.moves - a.moves),
+      totals: {
+        moves: moves.length,
+        gateOuts: moves.filter((m) => m.kind === 'gate_out').length,
+        accrued: inYard.reduce((sum, c) => sum + c.amount, 0),
+        currency: t.currency
+      },
+      generatedAt: new Date(at).toISOString()
+    });
+  });
+
+  /* ----- alerts ----- */
+  app.get('/api/alerts', auth('manager', 'supervisor', 'clerk', 'accountant'), api, (req, res) => {
+    const list = yard.alerts(now());
+    res.json({ alerts: list, counts: { freeEnding: list.filter((a) => a.kind === 'free_days_ending').length, overdue: list.filter((a) => a.kind === 'overdue').length } });
+  });
+
+  /* ----- audit ----- */
+  app.get('/api/audit', auth('manager', 'supervisor', 'accountant'), api, (req, res) => {
+    const limit = Math.min(200, Math.max(10, Number(req.query.limit ?? 60) || 60));
+    res.json({ entries: audit.list(limit), chain: audit.verify() });
+  });
+
+  /* ----- demo reset ----- */
+  app.post('/api/demo/reset', auth('manager'), write, async (req, res) => {
+    yard.reset();
+    await recordTrail({ actor: actor(req).username, action: 'demo_reset', subject: 'yard', detail: null });
+    await yard.flushed();
+    res.json({ ok: true });
+  });
+
+  /* ----- public container card, the page a QR opens ----- */
+  app.get('/api/public/container/:token', (req, res) => {
+    const token = readSignedToken(String(req.params.token ?? ''));
+    if (!token || token.k !== 'container' || typeof token.c !== 'string') {
+      return res.status(404).json({ error: 'not_found', message: 'This link is not valid' });
+    }
+    const c = yard.findContainer(token.c);
+    if (!c) return res.status(404).json({ error: 'not_found', message: 'Container not found' });
+    const t = yard.snapshot().tariff;
+    const charge = yard.storageCharge(c, t, now());
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      card: {
+        number: c.number,
+        size: c.size,
+        isoType: c.isoType,
+        line: c.line,
+        customer: c.customer,
+        status: c.status,
+        position: c.position,
+        dg: c.dg,
+        oog: c.oog,
+        condition: c.condition,
+        dischargedAt: c.dischargedAt,
+        gateOutAt: c.gateOutAt,
+        vessel: vesselRef(c.vesselId),
+        days: charge.days,
+        freeDays: charge.freeDays,
+        daysLeft: charge.freeDays - charge.days,
+        amount: charge.amount,
+        currency: charge.currency
+      }
+    });
+  });
+}
+
+function publicBase(req: Request): string {
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000');
+  const proto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0];
+  return proto + '://' + host;
+}
+
+// The QR carries the container card's public link, so a scan opens the box's
+// state without a login.
+function sendQr(res: Response, text: string): Response {
+  void QRCode.toString(text, { type: 'svg', margin: 1, width: 240 })
+    .then((svg) => {
+      res.setHeader('Content-Type', 'image/svg+xml');
+      res.setHeader('Cache-Control', 'private, max-age=3600');
+      res.send(svg);
+    })
+    .catch(() => res.status(500).json({ error: 'qr_failed', message: 'Could not draw the code' }));
+  return res;
+}
+
+export type { Charge, Invoice, Role };

@@ -1,165 +1,121 @@
-import { useEffect, useState } from 'react';
-import { api, Dashboard as Dash, Lang } from '../api';
-import { bi, fmtTime } from '../i18n';
-import { ErrorState, Skeleton, useMeta } from '../components/ui';
-import { readCache, writeCache } from '../cache';
+import { api, type Dashboard as DashboardData, type Lang } from '../api';
+import { ErrorState, Skeleton, useAsync, useMeta } from '../components/ui';
+import { Kpi, MoneyKpi, Section, Slot, StatusChip } from '../components/bits';
+import { OccupancyBars, TrendChart } from '../components/Charts';
+import { fmtDateTime, fmtMoney, fmtNum } from '../i18n';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 
-export default function Dashboard({ t, lang, tick }: { t: T; lang: Lang; tick: number }) {
-  const [d, setD] = useState<Dash | null>(() => readCache('dashboard'));
-  const [error, setError] = useState(false);
-  const [nonce, setNonce] = useState(0);
-  // The clock text only renders after mount: the server stamp and the client
-  // fetch are seconds apart, and printing it during hydration is what made
-  // React throw a mismatch on this screen.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => { setMounted(true); }, []);
-
+export default function Dashboard({ t, lang, tick, onOpen }: {
+  t: T; lang: Lang; tick: number; onOpen: (id: string) => void;
+}) {
+  const { data, error, loading, reload } = useAsync<DashboardData>(() => api.dashboard(), [tick]);
   useMeta({ title: t('dash.title') + ' — ' + t('app.name'), description: t('dash.sub') });
 
-  useEffect(() => {
-    let alive = true;
-    setError(false);
-    api.dashboard().then((r) => { if (!alive) return; setD(r); writeCache('dashboard', r); }).catch(() => alive && setError(true));
-    return () => { alive = false; };
-  }, [tick, t, nonce]);
+  if (loading && !data) return <Skeleton rows={4} variant="cards" />;
+  if (error || !data) return <ErrorState message={t('common.error')} onRetry={reload} retryLabel={t('common.retry')} />;
 
-  if (error) {
-    return (
-      <div className="pg-card">
-        <div className="pg-card-body">
-          <ErrorState message={t('common.error')} onRetry={() => setNonce((n) => n + 1)} retryLabel={t('common.retry')} />
-        </div>
-      </div>
-    );
-  }
-  if (!d) return <Skeleton rows={5} variant="cards" />;
-
-  const pct = d.expectedToday ? Math.round((d.enteredToday / d.expectedToday) * 100) : 0;
-  const maxHour = Math.max(1, ...d.hourly.map((h) => Math.max(h.expected, h.entered)));
-  const maxShare = Math.max(1, ...d.reasonRows.map((r) => r.share));
+  const usedPct = data.yard.capacityTeu ? Math.round((data.yard.usedTeu / data.yard.capacityTeu) * 100) : 0;
 
   return (
     <>
       <div className="pg-page-head">
         <div>
           <h1 className="pg-page-title">{t('dash.title')}</h1>
-          <p className="pg-page-sub">{t('dash.sub')}{mounted ? ' · ' + fmtTime(d.generatedAt) : ''}</p>
+          <p className="pg-page-sub">{t('dash.sub')}</p>
         </div>
+        <button className="pg-btn pg-btn-sm" onClick={reload}>{t('common.refresh')}</button>
       </div>
 
       <div className="pg-kpis">
-        <div className="pg-kpi">
-          <div className="pg-kpi-label">{t('rep.expected')}</div>
-          <div className="pg-kpi-value">{d.expectedToday}</div>
-        </div>
-        <div className="pg-kpi">
-          <div className="pg-kpi-label">{t('rep.entered')}</div>
-          <div className="pg-kpi-value">{d.enteredToday}</div>
-        </div>
-        <div className="pg-kpi">
-          <div className="pg-kpi-label">{t('rep.waiting')}</div>
-          <div className="pg-kpi-value">{d.waiting}</div>
-        </div>
-        <div className="pg-kpi">
-          <div className="pg-kpi-label">{t('dash.avgPermit')}</div>
-          <div className="pg-kpi-value">{d.avgArrivalToPermitMinutes} <span className="pg-kpi-unit">{t('dash.min')}</span></div>
-        </div>
-        <div className={'pg-kpi' + (d.exceptionsPending > 0 ? ' pg-kpi-warn' : '')}>
-          <div className="pg-kpi-label">{t('dash.open')}</div>
-          <div className="pg-kpi-value">{d.exceptionsPending}</div>
-        </div>
-        <div className="pg-kpi">
-          <div className="pg-kpi-label">{t('rep.rejected')}</div>
-          <div className="pg-kpi-value">{d.rejectedToday}</div>
-        </div>
+        <Kpi label={t('dash.inYard')} value={data.containers.inYard + data.containers.pending} hint={t('dash.onQuay') + ' ' + fmtNum(data.containers.onQuay)} />
+        <Kpi label={t('dash.pastFree')} value={data.alerts.overdue} tone="warn" hint={t('alerts.freeEnding') + ' ' + fmtNum(data.alerts.freeEnding)} />
+        <MoneyKpi label={t('dash.monthRevenue')} amount={data.month.revenue} currency={data.money.currency} hint={t('dash.accruing') + ' ' + fmtMoney(data.money.accruingToday, data.money.currency)} />
+        <Kpi label={t('dash.todayMoves')} value={data.today.moves} hint={t('reports.gateOuts') + ' ' + fmtNum(data.today.gateOuts)} />
       </div>
 
-      <div className="pg-card" style={{ marginTop: 16 }}>
-        <div className="pg-card-head">
-          <h2 className="pg-card-title">{t('dash.vsExpected')}</h2>
-          <span className="pg-count">{t('dash.enteredOf', { entered: d.enteredToday, expected: d.expectedToday })}</span>
-        </div>
-        <div className="pg-card-body">
-          <div className="pg-progress">
-            <div className="pg-progress-fill" style={{ width: pct + '%' }} />
-            <span className="pg-progress-label">{pct}%</span>
+      <div className="pg-dash-grid">
+        <Section title={t('dash.trend')} sub={t('dash.trendSub')}>
+          <TrendChart data={data.trend} lang={lang} currency={data.money.currency} />
+        </Section>
+
+        <Section title={t('dash.occupancy')} sub={t('dash.occupancyHint', { used: fmtNum(data.yard.usedTeu), capacity: fmtNum(data.yard.capacityTeu) })}>
+          <OccupancyBars blocks={data.yard.blocks} />
+          <div className="pg-inline-bar" aria-hidden="true">
+            <span className="pg-inline-bar-fill" style={{ width: usedPct + '%' }} />
           </div>
-          <div className="pg-bars" style={{ marginTop: 18 }}>
-            {d.hourly.map((h) => (
-              <div className="pg-bar-row" key={h.hour}>
-                <span className="pg-bar-hour">{String(h.hour).padStart(2, '0')}:00</span>
-                <div className="pg-bar-track">
-                  <div className="pg-bar pg-bar-entered" style={{ width: (h.entered / maxHour) * 100 + '%' }} title={String(h.entered)} />
-                  <div className="pg-bar pg-bar-expected" style={{ width: (h.expected / maxHour) * 100 + '%' }} title={String(h.expected)} />
-                </div>
-              </div>
+          <p className="pg-hint">{t('reports.accrued')}: {fmtMoney(data.money.accruedTotal, data.money.currency)}</p>
+        </Section>
+      </div>
+
+      <Section
+        title={t('dash.expiring')}
+        sub={t('dash.expiringHint')}
+        action={<span className="pg-chip pg-chip-pending">{data.expiring.length}</span>}
+      >
+        {data.expiring.length === 0 ? (
+          <p className="pg-hint">{t('common.empty')}</p>
+        ) : (
+          <ul className="pg-rows">
+            {data.expiring.map((c) => (
+              <li key={c.id}>
+                <button type="button" className="pg-row-btn" onClick={() => onOpen(c.id)}>
+                  <span className="pg-mono pg-strong">{c.number}</span>
+                  <span className="pg-muted">{c.size}ft · {c.line[lang]}</span>
+                  <Slot position={c.position} t={t} />
+                  <span className={c.daysLeft < 0 ? 'pg-no' : 'pg-ok'}>
+                    {c.daysLeft < 0 ? t('containers.over', { n: Math.abs(c.daysLeft) }) : t('containers.left', { n: c.daysLeft })}
+                  </span>
+                  <span className="pg-num">{fmtMoney(c.amount, c.currency)}</span>
+                  <StatusChip status={c.status} t={t} />
+                </button>
+              </li>
             ))}
-          </div>
-          <div className="pg-legend" style={{ marginTop: 12, marginBottom: 0 }}>
-            <span><i style={{ background: 'var(--brand)' }} /> {t('rep.enteredBar')}</span>
-            <span><i style={{ background: '#fff', borderColor: '#9fb6cc' }} /> {t('rep.expectedBar')}</span>
-          </div>
-        </div>
+          </ul>
+        )}
+      </Section>
+
+      <div className="pg-dash-grid">
+        <Section title={t('dash.topCustomers')}>
+          {data.topCustomers.length === 0 ? <p className="pg-hint">{t('common.empty')}</p> : (
+            <ul className="pg-rows">
+              {data.topCustomers.map((c) => (
+                <li key={c.name.ar}>
+                  <div className="pg-row-btn pg-row-static">
+                    <span className="pg-strong">{c.name[lang]}</span>
+                    <span className="pg-muted">{c.containers} {t('nav.containers')}</span>
+                    <span className="pg-num pg-strong">{fmtMoney(c.amount, data.money.currency)}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+
+        <Section title={t('dash.byPosition')}>
+          {data.today.byPosition.length === 0 ? <p className="pg-hint">{t('common.empty')}</p> : (
+            <ul className="pg-rows">
+              {data.today.byPosition.slice(0, 8).map((p) => (
+                <li key={p.position}>
+                  <div className="pg-row-btn pg-row-static">
+                    <span>{t('position.' + p.position) === 'position.' + p.position ? p.position : t('position.' + p.position)}</span>
+                    <span className="pg-num pg-strong">{p.moves}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
       </div>
 
-      <div className="pg-split" style={{ marginTop: 16 }}>
-        <div className="pg-card" style={{ margin: 0 }}>
-          <div className="pg-card-head">
-            <h2 className="pg-card-title">{t('dash.reasons')}</h2>
-            <span className="pg-count">{t('dash.exceptionsTotal')}: {d.exceptionsTotal}</span>
-          </div>
-          <div className="pg-table-wrap">
-            <table className="pg-table">
-              <thead>
-                <tr><th>{t('rep.reason')}</th><th>{t('rep.count')}</th><th>{t('dash.share')}</th></tr>
-              </thead>
-              <tbody>
-                {d.reasonRows.length === 0 && <tr><td colSpan={3} className="pg-muted">{t('rep.none')}</td></tr>}
-                {d.reasonRows.map((r) => (
-                  <tr key={r.reason}>
-                    <td>{t('reason.' + r.reason)}</td>
-                    <td className="pg-num pg-strong">{r.count}</td>
-                    <td>
-                      <div className="pg-inline-bar">
-                        <span className="pg-inline-bar-fill" style={{ width: (r.share / maxShare) * 100 + '%' }} />
-                        <span className="pg-inline-bar-label">{r.share}%</span>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+      <Section title={t('dash.vessels')} sub={t('vessels.sub')}>
+        <div className="pg-kpis pg-kpis-3">
+          <Kpi label={t('dash.alongside')} value={data.vessels.alongside} />
+          <Kpi label={t('dash.expected')} value={data.vessels.expected} />
+          <MoneyKpi label={t('dash.average')} amount={data.money.averagePerBox} currency={data.money.currency} />
         </div>
-
-        <div className="pg-card" style={{ margin: 0 }}>
-          <div className="pg-card-head"><h2 className="pg-card-title">{t('dash.companies')}</h2></div>
-          <div className="pg-table-wrap">
-            <table className="pg-table">
-              <thead>
-                <tr>
-                  <th>{t('dash.company')}</th>
-                  <th>{t('dash.bookings')}</th>
-                  <th>{t('dash.late')}</th>
-                  <th>{t('dash.avgDelay')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.companies.map((c) => (
-                  <tr key={c.name.en}>
-                    <td>{bi(c.name, lang)}</td>
-                    <td className="pg-num">{c.bookings}</td>
-                    <td className={'pg-num' + (c.late > 0 ? ' pg-strong' : '')} style={c.late > 0 ? { color: 'var(--danger)' } : undefined}>{c.late}</td>
-                    <td className="pg-num">{c.avgDelayMin} {t('dash.min')}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+        <p className="pg-hint">{fmtDateTime(data.generatedAt, lang)}</p>
+      </Section>
     </>
   );
 }
