@@ -19,6 +19,8 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'err.nothing_due': { ar: 'مفيش مستحق على الحاوية دي لسه — لسه في الأيام المجانية', en: 'Nothing is due on this container yet — it is still inside its free days' },
   'err.shift_open': { ar: 'فيه وردية مفتوحة بالفعل — اقفلها الأول', en: 'A shift is already open — close it first' },
   'err.shift_closed': { ar: 'الوردية دي مقفولة خلاص ومش بتتعدل', en: 'This shift is already closed and cannot be changed' },
+  'err.repair_state': { ar: 'الإصلاح مش في الحالة اللي تسمح بالخطوة دي', en: 'The repair is not in a state that allows this' },
+  'err.repair_over_cost': { ar: 'تكلفة الورشة أكبر من المبلغ المعتمد', en: 'The workshop cost is above what was approved' },
   'err.unauthenticated': { ar: 'لازم تسجل دخول الأول', en: 'Unauthenticated' },
   'err.rate_limited': { ar: 'طلبات كتير في وقت قصير، استنى شوية', en: 'Rate limited' },
   'err.not_found': { ar: 'مفيش حاجة بالرقم ده', en: 'Not found' },
@@ -734,6 +736,9 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'audit.action.expense_recorded': { ar: 'تسجيل مصروف', en: 'Expense recorded' },
   'audit.action.shift_opened': { ar: 'فتح وردية', en: 'Shift opened' },
   'audit.action.shift_closed': { ar: 'إقفال وردية', en: 'Shift closed' },
+  'audit.action.repair_surveyed': { ar: 'معاينة تلف', en: 'Damage surveyed' },
+  'audit.action.repair_approved': { ar: 'اعتماد إصلاح', en: 'Repair approved' },
+  'audit.action.repair_done': { ar: 'إنهاء إصلاح', en: 'Repair finished' },
 
   'settings.title': { ar: 'الإعدادات', en: 'Settings' },
   'settings.sub': { ar: 'التعريفة والحساب ولغة الأبليكيشن', en: 'The tariff, your account and the app language' },

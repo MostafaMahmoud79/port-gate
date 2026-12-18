@@ -1430,6 +1430,79 @@ const fixName = (n: string) => { try { return Buffer.from(n, 'latin1').toString(
     res.json({ expenses, cash, day: { from, to } });
   });
 
+  /* ----- repairs: survey a damaged box, approve a charge, finish the work ----- */
+
+  app.get('/api/repairs', auth('manager', 'supervisor', 'clerk', 'accountant'), api, async (req, res) => {
+    if (!pgstore.enabled) return res.json({ repairs: [] });
+    res.json({ repairs: await pgstore.listRepairs(120) });
+  });
+
+  app.post('/api/containers/:id/repairs', auth('manager', 'supervisor', 'clerk'), api, async (req, res) => {
+    if (!pgstore.enabled) return res.status(503).json({ error: 'no_store', message: 'Repairs need the database' });
+    const c = yard.findContainer(String(req.params.id));
+    if (!c) return res.status(404).json({ error: 'not_found', message: 'Container not found' });
+    const damageCode = String(prop(req.body, 'damageCode') ?? '').trim().slice(0, 24).toUpperCase();
+    const estimate = V.num(prop(req.body, 'estimate'), { min: 0, max: 10_000_000 });
+    const currency = V.oneOf(prop(req.body, 'currency'), ['USD', 'EGP'] as const);
+    const staff = yard.findStaff(String(prop(req.body, 'surveyedBy') ?? ''));
+    const note = prop(req.body, 'note') ? String(prop(req.body, 'note')).slice(0, 160) : null;
+    if (!damageCode) return res.status(400).json({ error: 'missing_fields', message: 'A damage code is required' });
+    if (estimate === null || !currency) return res.status(400).json({ error: 'missing_fields', message: 'estimate and currency are required' });
+    if (!staff) return res.status(400).json({ error: 'bad_staff', message: 'Pick who surveyed it' });
+    const repair = await pgstore.surveyRepair({ containerId: c.id, damageCode, surveyedBy: staff.id, estimate, currency, note });
+    await recordTrail({
+      actor: actor(req).username, action: 'repair_surveyed', subject: c.number,
+      detail: { amount: estimate, currency, staff: staff.name.en, description: damageCode }
+    });
+    await yard.flushed();
+    res.json({ repair });
+  });
+
+  app.post('/api/repairs/:id/approve', auth('manager', 'supervisor'), api, async (req, res) => {
+    if (!pgstore.enabled) return res.status(503).json({ error: 'no_store', message: 'Repairs need the database' });
+    const chargeAmount = V.num(prop(req.body, 'chargeAmount'), { min: 0, max: 10_000_000 });
+    const staff = yard.findStaff(String(prop(req.body, 'approvedBy') ?? ''));
+    if (chargeAmount === null) return res.status(400).json({ error: 'missing_fields', message: 'chargeAmount is required' });
+    if (!staff) return res.status(400).json({ error: 'bad_staff', message: 'Pick who approved it' });
+    try {
+      const repair = await pgstore.approveRepair({ id: String(req.params.id), approvedBy: staff.id, chargeAmount });
+      await recordTrail({
+        actor: actor(req).username, action: 'repair_approved', subject: repair.containerNumber,
+        detail: { amount: chargeAmount, currency: repair.currency, staff: staff.name.en, description: repair.damageCode }
+      });
+      await yard.flushed();
+      res.json({ repair });
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code === 'NO_REPAIR') return res.status(404).json({ error: 'not_found', message: 'No such repair' });
+      if (code === 'REPAIR_STATE') return res.status(409).json({ error: 'repair_state', message: 'Only a survey can be approved' });
+      throw e;
+    }
+  });
+
+  app.post('/api/repairs/:id/done', auth('manager', 'supervisor'), api, async (req, res) => {
+    if (!pgstore.enabled) return res.status(503).json({ error: 'no_store', message: 'Repairs need the database' });
+    const workshop = String(prop(req.body, 'workshop') ?? '').trim().slice(0, 80);
+    const repairCost = V.num(prop(req.body, 'repairCost'), { min: 0, max: 10_000_000 });
+    if (!workshop) return res.status(400).json({ error: 'missing_fields', message: 'Name the workshop' });
+    if (repairCost === null) return res.status(400).json({ error: 'missing_fields', message: 'repairCost is required' });
+    try {
+      const repair = await pgstore.completeRepair({ id: String(req.params.id), workshop, repairCost });
+      await recordTrail({
+        actor: actor(req).username, action: 'repair_done', subject: repair.containerNumber,
+        detail: { amount: repairCost, currency: repair.currency, description: workshop }
+      });
+      await yard.flushed();
+      res.json({ repair });
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code === 'NO_REPAIR') return res.status(404).json({ error: 'not_found', message: 'No such repair' });
+      if (code === 'REPAIR_STATE') return res.status(409).json({ error: 'repair_state', message: 'Only an approved repair can be finished' });
+      if (code === 'REPAIR_OVER_COST') return res.status(400).json({ error: 'repair_over_cost', message: 'The cost is above what was approved' });
+      throw e;
+    }
+  });
+
   /* ----- the shift: open with a float, close against the count ----- */
 
   app.get('/api/shift', auth('manager', 'supervisor', 'accountant'), api, async (req, res) => {

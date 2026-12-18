@@ -942,6 +942,104 @@ export function movementsSince(from: string, to: string | null): Promise<{
   });
 }
 
+/* ---------------- repairs: survey, approve, repair ---------------- */
+
+export type RepairStatus = 'surveyed' | 'approved' | 'repaired' | 'invoiced' | 'rejected';
+export type Repair = {
+  id: string; containerId: string; containerNumber: string; damageCode: string;
+  surveyedBy: string | null; surveyedByName: string | null; surveyedAt: string;
+  estimate: number; approvedBy: string | null; approvedByName: string | null; approvedAt: string | null;
+  workshop: string | null; repairCost: number; chargeAmount: number; currency: 'USD' | 'EGP';
+  status: RepairStatus; invoiceId: string | null; note: string | null;
+};
+
+const REPAIR_SELECT = `select r.id, r.container_id, r.damage_code, r.surveyed_by, r.surveyed_at, r.estimate,
+                              r.approved_by, r.approved_at, r.workshop, r.repair_cost, r.charge_amount,
+                              r.currency, r.status, r.invoice_id, r.note,
+                              c.number as container_number,
+                              s.name_ar as surveyor_ar, a.name_ar as approver_ar
+                         from saha.repairs r
+                         join saha.containers c on c.id = r.container_id
+                         left join saha.staff s on s.id = r.surveyed_by
+                         left join saha.staff a on a.id = r.approved_by`;
+
+const repairRow = (r: Row): Repair => ({
+  id: String(r.id), containerId: String(r.container_id), containerNumber: String(r.container_number),
+  damageCode: String(r.damage_code),
+  surveyedBy: r.surveyed_by === null ? null : String(r.surveyed_by),
+  surveyedByName: r.surveyor_ar === null || r.surveyor_ar === undefined ? null : String(r.surveyor_ar),
+  surveyedAt: iso(r.surveyed_at),
+  estimate: Number(r.estimate),
+  approvedBy: r.approved_by === null ? null : String(r.approved_by),
+  approvedByName: r.approver_ar === null || r.approver_ar === undefined ? null : String(r.approver_ar),
+  approvedAt: r.approved_at === null ? null : iso(r.approved_at),
+  workshop: r.workshop === null ? null : String(r.workshop),
+  repairCost: Number(r.repair_cost), chargeAmount: Number(r.charge_amount),
+  currency: (String(r.currency) === 'EGP' ? 'EGP' : 'USD') as 'USD' | 'EGP',
+  status: String(r.status) as RepairStatus,
+  invoiceId: r.invoice_id === null ? null : String(r.invoice_id),
+  note: r.note === null ? null : String(r.note)
+});
+
+export function listRepairs(limit = 100): Promise<Repair[]> {
+  return tx(async (c) => {
+    const res = await c.query(REPAIR_SELECT + ' order by r.surveyed_at desc limit ' + Math.max(1, Math.min(300, limit)));
+    return (res.rows as Row[]).map(repairRow);
+  });
+}
+
+/** A survey is what a damaged box gets before anyone spends money on it. */
+export function surveyRepair(input: {
+  containerId: string; damageCode: string; surveyedBy: string; estimate: number;
+  currency: 'USD' | 'EGP'; note: string | null;
+}): Promise<Repair> {
+  return tx(async (c) => {
+    const id = 'rep-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1000);
+    await c.query(
+      `insert into saha.repairs (id, container_id, damage_code, surveyed_by, estimate, currency, status, note)
+       values ($1, $2, $3, $4, $5, $6, 'surveyed', $7)`,
+      [id, input.containerId, input.damageCode, input.surveyedBy, input.estimate, input.currency, input.note]
+    );
+    const res = await c.query(REPAIR_SELECT + ' where r.id = $1', [id]);
+    return repairRow(res.rows[0] as Row);
+  });
+}
+
+/** Approving is the manager putting a number on what the yard will charge, and
+ *  it is the step that needs a second person. */
+export function approveRepair(input: { id: string; approvedBy: string; chargeAmount: number }): Promise<Repair> {
+  return tx(async (c) => {
+    const cur = await c.query('select status from saha.repairs where id = $1', [input.id]);
+    if (cur.rowCount === 0) throw Object.assign(new Error('no such repair'), { code: 'NO_REPAIR' });
+    if (String((cur.rows[0] as Row).status) !== 'surveyed') throw Object.assign(new Error('only a survey can be approved'), { code: 'REPAIR_STATE' });
+    await c.query(
+      `update saha.repairs set status = 'approved', approved_by = $2, approved_at = now(), charge_amount = $3
+        where id = $1 and status = 'surveyed'`,
+      [input.id, input.approvedBy, input.chargeAmount]
+    );
+    const res = await c.query(REPAIR_SELECT + ' where r.id = $1', [input.id]);
+    return repairRow(res.rows[0] as Row);
+  });
+}
+
+/** Done at the workshop: what it actually cost, and where. The charge was already
+ *  agreed, so the work cannot cost the yard more than it may charge. */
+export function completeRepair(input: { id: string; workshop: string; repairCost: number }): Promise<Repair> {
+  return tx(async (c) => {
+    const cur = await c.query('select status, charge_amount from saha.repairs where id = $1', [input.id]);
+    if (cur.rowCount === 0) throw Object.assign(new Error('no such repair'), { code: 'NO_REPAIR' });
+    const row = cur.rows[0] as Row;
+    if (String(row.status) !== 'approved') throw Object.assign(new Error('only an approved repair can be finished'), { code: 'REPAIR_STATE' });
+    if (input.repairCost > Number(row.charge_amount) + 0.001) throw Object.assign(new Error('the cost is above what was approved'), { code: 'REPAIR_OVER_COST' });
+    await c.query(
+      `update saha.repairs set status = 'repaired', workshop = $2, repair_cost = $3 where id = $1 and status = 'approved'`,
+      [input.id, input.workshop, input.repairCost]
+    );
+    const res = await c.query(REPAIR_SELECT + ' where r.id = $1', [input.id]);
+    return repairRow(res.rows[0] as Row);
+  });
+}
+
 /* ---------------- the money: invoices, their lines, payments ---------------- */
 
 export type MoneyInvoice = {
