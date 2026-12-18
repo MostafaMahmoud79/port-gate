@@ -1437,6 +1437,12 @@ const fixName = (n: string) => { try { return Buffer.from(n, 'latin1').toString(
     res.json({ repairs: await pgstore.listRepairs(120) });
   });
 
+  app.get('/api/containers/:id/repairs', auth('manager', 'supervisor', 'clerk', 'accountant'), api, async (req, res) => {
+    if (!pgstore.enabled) return res.json({ repairs: [] });
+    const all = await pgstore.listRepairs(300);
+    res.json({ repairs: all.filter((r) => r.containerId === String(req.params.id)) });
+  });
+
   app.post('/api/containers/:id/repairs', auth('manager', 'supervisor', 'clerk'), api, async (req, res) => {
     if (!pgstore.enabled) return res.status(503).json({ error: 'no_store', message: 'Repairs need the database' });
     const c = yard.findContainer(String(req.params.id));

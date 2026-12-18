@@ -208,6 +208,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
         <ContainerDetail
           t={t} lang={lang} id={decodeURIComponent(containerMatch[1])} tick={tick} bump={bump}
           canWrite={canWrite} onBack={() => navigate('/containers')} onOpenInvoice={openInvoice}
+          onOpenRepairs={() => navigate('/repairs')}
         />
       );
     }

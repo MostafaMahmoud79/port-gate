@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, ApiError, type ContainerDetail as Detail, type Lang, type MoneyInvoice, type StaffOut } from '../api';
+import { api, ApiError, type ContainerDetail as Detail, type Lang, type MoneyInvoice, type Repair, type StaffOut } from '../api';
 import { errorText } from '../errors';
 import { ErrorState, Skeleton, useAsync, useMeta, useToast } from '../components/ui';
 import Dialog from '../components/Dialog';
@@ -13,8 +13,8 @@ type T = (k: string, v?: Record<string, string | number>) => string;
 
 const POSITION_LABEL = (key: string) => 'position.' + key;
 
-export default function ContainerDetail({ t, lang, id, tick, bump, onBack, onOpenInvoice, canWrite }: {
-  t: T; lang: Lang; id: string; tick: number; bump: () => void; onBack: () => void; onOpenInvoice: (id: string) => void; canWrite: boolean;
+export default function ContainerDetail({ t, lang, id, tick, bump, onBack, onOpenInvoice, onOpenRepairs, canWrite }: {
+  t: T; lang: Lang; id: string; tick: number; bump: () => void; onBack: () => void; onOpenInvoice: (id: string) => void; onOpenRepairs: () => void; canWrite: boolean;
 }) {
   const { data, error, loading, reload } = useAsync<{ container: Detail }>(() => api.container(id), [id, tick]);
   const [staff, setStaff] = useState<StaffOut[]>([]);
@@ -24,6 +24,7 @@ export default function ContainerDetail({ t, lang, id, tick, bump, onBack, onOpe
   const [qr, setQr] = useState<string>('');
   const [moneyInv, setMoneyInv] = useState<MoneyInvoice | null>(null);
   const [issuing, setIssuing] = useState(false);
+  const [repairs, setRepairs] = useState<Repair[]>([]);
   const toast = useToast();
 
   useMeta({ title: t('box.title') + ' — ' + t('app.name'), description: t('box.clockSub') });
@@ -31,6 +32,15 @@ export default function ContainerDetail({ t, lang, id, tick, bump, onBack, onOpe
   useEffect(() => {
     api.staff().then((r) => setStaff(r.staff.filter((s) => s.active))).catch(() => setStaff([]));
   }, []);
+
+  // The repair orders on this box, so the container's own page tells the whole
+  // story of it: what is damaged, what it costs, and whether it reached the invoice.
+  useEffect(() => {
+    if (!id) return;
+    let alive = true;
+    api.containerRepairs(id).then((r) => { if (alive) setRepairs(r.repairs); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [id, tick]);
 
   useEffect(() => {
     if (!id) return;
@@ -223,6 +233,36 @@ export default function ContainerDetail({ t, lang, id, tick, bump, onBack, onOpe
         ) : (
           <p className="pg-hint">{t('box.nothingDue')}</p>
         )}
+      </Section>
+
+      <Section title={t('repairs.title')} sub={t('box.repairsSub')}>
+        {repairs.length === 0 ? (
+          <p className="pg-hint">{t('box.noRepairs')}</p>
+        ) : (
+          <ul className="pg-rows">
+            {repairs.map((r) => (
+              <li key={r.id} className="pg-money-item">
+                <div className="pg-money-body">
+                  <div className="pg-money-top">
+                    <span className="pg-strong">{r.damageCode}</span>
+                    <span className={'pg-chip ' + (r.status === 'surveyed' ? 'pg-chip-warn' : r.status === 'invoiced' ? 'pg-chip-checked' : 'pg-chip-ok')}>
+                      {t('repairs.status.' + r.status)}
+                    </span>
+                    <span className="pg-num pg-strong pg-money-total">{fmtMoney(r.status === 'surveyed' ? r.estimate : r.chargeAmount, r.currency)}</span>
+                  </div>
+                  <div className="pg-money-line pg-muted">
+                    {r.surveyedByName && <span>{r.surveyedByName}</span>}
+                    {r.workshop && <span>{r.workshop}</span>}
+                    <span className="pg-num">{fmtDateTime(r.surveyedAt, lang)}</span>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="pg-inline-actions">
+          <button type="button" className="pg-btn pg-btn-sm" onClick={onOpenRepairs}>{t('box.openRepairs')}</button>
+        </div>
       </Section>
 
       <Section title={t('box.moves')} sub={t('box.movesSub')}>

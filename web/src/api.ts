@@ -516,6 +516,7 @@ export const api = {
   invoices: () => get<{ invoices: MoneyInvoice[]; totals: MoneyTotals }>('/api/invoices'),
   expenses: () => get<{ expenses: Expense[]; cash: CashDay }>('/api/expenses'),
   repairs: () => get<{ repairs: Repair[] }>('/api/repairs'),
+  containerRepairs: (id: string) => get<{ repairs: Repair[] }>('/api/containers/' + encodeURIComponent(id) + '/repairs'),
   surveyRepair: (containerId: string, body: { damageCode: string; surveyedBy: string; estimate: number; currency: 'USD' | 'EGP'; note?: string }) =>
     send<{ repair: Repair }>('/api/containers/' + encodeURIComponent(containerId) + '/repairs', 'POST', body),
   approveRepair: (id: string, body: { approvedBy: string; chargeAmount: number }) =>
