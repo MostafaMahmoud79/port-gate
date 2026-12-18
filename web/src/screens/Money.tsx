@@ -93,13 +93,11 @@ export default function Money({ t, lang, tick, onOpenContainer }: {
                 <div className="pg-money-body">
                   <div className="pg-money-top">
                     <span className="pg-mono pg-strong">{i.no}</span>
+                    <span className="pg-num pg-strong pg-money-total">{fmtMoney(i.total, i.currency)}</span>
                     <span className={'pg-chip ' + (i.status === 'paid' ? 'pg-chip-checked' : i.balance > 0 ? 'pg-chip-warn' : '')}>{status(i.status)}</span>
                   </div>
-                  <div className="pg-money-line">
-                    <span className="pg-num pg-strong">{fmtMoney(i.total, i.currency)}</span>
-                    <span className="pg-muted pg-num">
-                      {t('money.paid')} {fmtMoney(i.paid, i.currency)} · {t('money.left')} {fmtMoney(i.balance, i.currency)} · {fmtDate(i.issuedAt, lang)}
-                    </span>
+                  <div className="pg-money-line pg-muted pg-num">
+                    {t('money.paid')} {fmtMoney(i.paid, i.currency)} · {t('money.left')} {fmtMoney(i.balance, i.currency)} · {fmtDate(i.issuedAt, lang)}
                   </div>
                 </div>
                 <div className="pg-money-act">
