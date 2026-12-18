@@ -19,6 +19,11 @@ node scripts/migrate.mjs --dry-run     # what is pending
 node scripts/migrate.mjs               # apply it
 ```
 
+Each row carries the **sha256 of the file's bytes** in `checksum`, so a file that
+changed after it was applied shows up as drift on the next `--dry-run` instead of
+being silently believed. The rows from before the column existed were backfilled
+from the files they name.
+
 It connects with an **owner** credential, never the app's: `saha_api` does not
 own the tables and cannot create one or add a column, which is the point. The
 owner connection string comes from `SAHA_OWNER_DSN` or `~/.saha-owner-dsn` and is
@@ -80,6 +85,15 @@ Proved against the live database:
 | Tally Clerk inserts the same row | accepted |
 | Gate Clerk updates the tariff | no row is visible to that position (`tariff_rows_visible = 0`), so nothing changes |
 | Operations Manager reads the matrix | 180 permission rows, 20 positions |
+
+## The shift columns
+
+**011_shift_columns** (applied 2026-12-18 08:38 UTC, sha256 `12c0c547…`) gives the
+shift its own facts: `float_amount`, `difference`, `opened_by`, `closed_by`, with
+`shifts_close_whole` so a row can never hold half a close, and the partial unique
+index `shifts_one_open` so the database itself permits one open shift. The app
+reads and writes those columns; nothing about a shift rides in `note` any more,
+which holds the closing note and nothing else.
 
 ## Still to do before the app runs on it
 

@@ -11,6 +11,7 @@
 //   node scripts/migrate.mjs --dry-run  list what is pending and stop
 //   node scripts/migrate.mjs --to 011_shift_columns
 import pg from 'pg';
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -37,20 +38,30 @@ if (!dsn) {
 }
 
 const files = readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort();
+const digestOf = (file) => createHash('sha256').update(readFileSync(join(DIR, file))).digest('hex');
 const client = new pg.Client({ connectionString: dsn, ssl: { rejectUnauthorized: false } });
 await client.connect();
 
 // the ledger itself, in case this database has never seen one
-const ledger = await client.query("select to_regclass('saha.schema_migrations') as t");
-if (!ledger.rows[0].t) {
+const hasLedger = await client.query("select to_regclass('saha.schema_migrations') as t");
+if (!hasLedger.rows[0].t) {
   await client.query(`create table saha.schema_migrations (
     version text primary key,
     applied_at timestamptz not null default now(),
     note text
   )`);
 }
-const applied = new Set((await client.query('select version from saha.schema_migrations')).rows.map((r) => r.version));
+const ledger = await client.query('select version, checksum from saha.schema_migrations');
+const applied = new Map(ledger.rows.map((r) => [r.version, r.checksum]));
 const pending = files.filter((f) => !applied.has(f.replace(/\.sql$/, '')));
+
+// a file that changed after it was applied is drift, and it is worth knowing
+// before anything else is applied on top of it
+for (const [version, checksum] of applied) {
+  if (!files.includes(version + '.sql')) continue;
+  const now = digestOf(version + '.sql');
+  if (checksum && checksum !== now) console.log('migrate: DRIFT ' + version + ' (file ' + now.slice(0, 12) + ', ledger ' + checksum.slice(0, 12) + ')');
+}
 
 if (pending.length === 0) {
   console.log('migrate: nothing pending (' + applied.size + ' applied)');
@@ -67,7 +78,7 @@ for (const file of pending) {
     await client.query('begin');
     await client.query(sql);
     const note = (/^--\s*(.+)$/m.exec(sql)?.[1] ?? '').slice(0, 200);
-    await client.query('insert into saha.schema_migrations (version, note) values ($1, $2)', [version, note]);
+    await client.query('insert into saha.schema_migrations (version, note, checksum) values ($1, $2, $3)', [version, note, digestOf(file)]);
     await client.query('commit');
     console.log('applied');
   } catch (e) {

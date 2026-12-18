@@ -811,50 +811,38 @@ export type Shift = {
   note: string | null;
 };
 
-/** The shift row is the whole record, and the columns it has are the ones the
- *  app was given: the opening float and the person who closed ride in the note
- *  as plain key=value pairs, because the table cannot take another column and
- *  they are facts of the shift, not of the cash count. */
-const shiftNote = (parts: Record<string, string | number | null>): string =>
-  Object.entries(parts)
-    .filter(([, v]) => v !== null && v !== undefined && String(v) !== '')
-    .map(([k, v]) => k + '=' + String(v).replace(/[;\n]/g, ' '))
-    .join(';');
-
-const parseShiftNote = (text: string | null): Record<string, string> => {
-  const out: Record<string, string> = {};
-  for (const part of String(text ?? '').split(';')) {
-    const i = part.indexOf('=');
-    if (i <= 0) continue;
-    out[part.slice(0, i).trim()] = part.slice(i + 1).trim();
-  }
-  return out;
-};
-
+/** The shift row, on its own columns: the float it opened with, the count and
+ *  the expectation at the close, the difference between them, and the two people
+ *  accountable for it. */
 const shiftRow = (r: Row): Shift => {
-  const meta = parseShiftNote(r.note === null ? null : String(r.note));
-  const counted = r.cash_counted === null ? null : Number(r.cash_counted);
-  const expected = r.closed_at === null ? null : Number(r.cash_expected);
+  const closed = r.closed_at !== null;
+  const counted = closed ? Number(r.cash_counted) : null;
+  const expected = closed ? Number(r.cash_expected) : null;
   return {
     id: String(r.id),
     openedAt: iso(r.starts_at),
-    closedAt: r.closed_at === null ? null : iso(r.closed_at),
-    cashier: String(r.supervisor_staff_id ?? ''),
-    cashierName: r.cashier_ar === null || r.cashier_ar === undefined ? String(r.supervisor_staff_id ?? '') : String(r.cashier_ar),
-    float: Number(meta.float ?? 0),
-    currency: (meta.currency === 'EGP' ? 'EGP' : 'USD') as 'USD' | 'EGP',
+    closedAt: closed ? iso(r.closed_at) : null,
+    cashier: String(r.opened_by ?? r.supervisor_staff_id ?? ''),
+    cashierName: r.opened_ar === null || r.opened_ar === undefined ? String(r.opened_by ?? '') : String(r.opened_ar),
+    float: Number(r.float_amount ?? 0),
+    // the drawer is counted in the yard's currency, and the shift prices in the
+    // same one the invoices do
+    currency: 'USD' as 'USD' | 'EGP',
     counted,
     expected,
-    difference: counted === null || expected === null ? null : Math.round((counted - expected) * 100) / 100,
-    closedBy: meta.by ?? null,
-    closedByName: meta.byName ?? null,
-    note: meta.text ?? null
+    difference: r.difference === null || r.difference === undefined ? null : Number(r.difference),
+    closedBy: r.closed_by === null ? null : String(r.closed_by),
+    closedByName: r.closed_ar === null || r.closed_ar === undefined ? null : String(r.closed_ar),
+    note: r.note === null ? null : String(r.note)
   };
 };
 
-const SHIFT_SELECT = `select s.id, s.starts_at, s.closed_at, s.supervisor_staff_id, s.cash_counted, s.cash_expected, s.note,
-                             st.name_ar as cashier_ar
-                        from saha.shifts s left join saha.staff st on st.id = s.supervisor_staff_id`;
+const SHIFT_SELECT = `select s.id, s.starts_at, s.closed_at, s.opened_by, s.closed_by, s.float_amount,
+                             s.cash_counted, s.cash_expected, s.difference, s.note,
+                             o.name_ar as opened_ar, c.name_ar as closed_ar
+                        from saha.shifts s
+                        left join saha.staff o on o.id = s.opened_by
+                        left join saha.staff c on c.id = s.closed_by`;
 
 export function currentShift(): Promise<Shift | null> {
   return tx(async (c) => {
@@ -877,9 +865,9 @@ export function openShift(input: { cashier: string; float: number; currency: 'US
     if (open.rowCount !== 0) throw Object.assign(new Error('a shift is already open'), { code: 'SHIFT_OPEN' });
     const id = 'shift-' + Date.now().toString(36);
     await c.query(
-      `insert into saha.shifts (id, name, starts_at, supervisor_staff_id, cash_counted, cash_expected, note)
-       values ($1, $2, now(), $3, 0, 0, $4)`,
-      [id, 'shift', input.cashier, shiftNote({ float: input.float, currency: input.currency })]
+      `insert into saha.shifts (id, name, starts_at, supervisor_staff_id, opened_by, float_amount, cash_counted, cash_expected)
+       values ($1, $2, now(), $3, $3, $4, 0, 0)`,
+      [id, 'shift', input.cashier, input.float]
     );
     const res = await c.query(SHIFT_SELECT + ' where s.id = $1', [id]);
     return shiftRow(res.rows[0] as Row);
@@ -905,14 +893,13 @@ export function closeShift(input: {
     const cashIn = Number((pay.rows[0] as Row).s);
     const cashOut = Number((exp.rows[0] as Row).s);
     const expected = Math.round((shift.float + cashIn - cashOut) * 100) / 100;
+    const difference = Math.round((input.counted - expected) * 100) / 100;
     await c.query(
       `update saha.shifts
-          set ends_at = now(), closed_at = now(), cash_counted = $2, cash_expected = $3, note = $4
+          set ends_at = now(), closed_at = now(), cash_counted = $2, cash_expected = $3,
+              difference = $4, closed_by = $5, note = $6
         where id = $1 and closed_at is null`,
-      [input.id, input.counted, expected, shiftNote({
-        float: shift.float, currency: shift.currency, by: input.closedBy,
-        byName: input.closedByName, text: input.note
-      })]
+      [input.id, input.counted, expected, difference, input.closedBy, input.note]
     );
     const after = await c.query(SHIFT_SELECT + ' where s.id = $1', [input.id]);
     return shiftRow(after.rows[0] as Row);
