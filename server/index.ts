@@ -285,7 +285,7 @@ function pageShell({ title, description, robots = 'noindex, nofollow', canonical
       '</head>');
 }
 
-const APP_PATHS = new Set(['/', '/login', '/dashboard', '/map', '/containers', '/warehouses', '/vessels', '/gate', '/yard', '/people', '/reports', '/import', '/money', '/audit', '/settings', '/shift']);
+const APP_PATHS = new Set(['/', '/login', '/dashboard', '/map', '/containers', '/warehouses', '/vessels', '/gate', '/yard', '/people', '/reports', '/import', '/money', '/audit', '/settings', '/shift', '/repairs']);
 
 app.use(express.static(dist, {
   index: false,

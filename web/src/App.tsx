@@ -32,6 +32,7 @@ import ContainerCard from './screens/ContainerCard';
 import InvoiceView from './screens/InvoiceView';
 import InvoiceDetail from './screens/InvoiceDetail';
 import Shift from './screens/Shift';
+import Repairs from './screens/Repairs';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 type Route = 'dashboard' | 'map' | 'containers' | 'yard' | 'gate' | 'vessels' | 'warehouses' | 'people' | 'money' | 'reports' | 'import' | 'audit' | 'settings';
@@ -180,12 +181,16 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
 
   const seg = path.replace(/^\/+|\/+$/g, '');
   const shiftPath = seg === 'shift';
+  const repairsPath = seg === 'repairs';
   const current: Route = (Object.keys(ROUTE_PATH) as Route[]).find((r) => ROUTE_PATH[r] === '/' + seg) ?? routes[0] ?? 'containers';
-  const inSection = !containerMatch && !vesselMatch && !invoiceMatch && !moneyMatch && !shiftPath && !warehouseMatch && routes.includes(current);
+  const inSection = !containerMatch && !vesselMatch && !invoiceMatch && !moneyMatch && !shiftPath && !repairsPath && !warehouseMatch && routes.includes(current);
 
   const screen = (() => {
     if (shiftPath) {
       return <Shift t={t} lang={lang} tick={tick} canWrite={canWrite} onBack={() => navigate('/money')} />;
+    }
+    if (repairsPath) {
+      return <Repairs t={t} lang={lang} tick={tick} canWrite={canWrite} onBack={() => navigate('/money')} onOpenInvoice={openMoneyInvoice} />;
     }
     if (moneyMatch?.[1]) {
       return (
@@ -240,7 +245,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
       case 'warehouses':
         return <Warehouses t={t} lang={lang} tick={tick} canEdit={user.role === 'manager'} onOpen={(id) => navigate('/warehouses/' + encodeURIComponent(id))} />;
       case 'people': return <People t={t} lang={lang} tick={tick} canEdit={user.role === 'manager'} />;
-      case 'money': return <Money t={t} lang={lang} tick={tick} onOpenContainer={openContainer} onOpenInvoice={openMoneyInvoice} onOpenShift={() => navigate('/shift')} />;
+      case 'money': return <Money t={t} lang={lang} tick={tick} onOpenContainer={openContainer} onOpenInvoice={openMoneyInvoice} onOpenShift={() => navigate('/shift')} onOpenRepairs={() => navigate('/repairs')} />;
       case 'reports': return <Reports t={t} lang={lang} tick={tick} onOpen={openContainer} />;
       case 'import': return <ImportManifest t={t} lang={lang} onDone={(id) => { bump(); openVessel(id); }} />;
       case 'audit': return <Audit t={t} lang={lang} tick={tick} />;

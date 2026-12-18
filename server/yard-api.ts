@@ -1503,6 +1503,25 @@ const fixName = (n: string) => { try { return Buffer.from(n, 'latin1').toString(
     }
   });
 
+  app.post('/api/repairs/:id/bill', auth('manager', 'accountant'), api, async (req, res) => {
+    if (!pgstore.enabled) return res.status(503).json({ error: 'no_store', message: 'Repairs need the database' });
+    try {
+      const out = await pgstore.billRepair({ id: String(req.params.id) });
+      await recordTrail({
+        actor: actor(req).username, action: 'repair_billed', subject: out.repair.containerNumber,
+        detail: { amount: out.repair.chargeAmount, currency: out.repair.currency, description: out.invoiceNo }
+      });
+      await yard.flushed();
+      res.json(out);
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code === 'NO_REPAIR') return res.status(404).json({ error: 'not_found', message: 'No such repair' });
+      if (code === 'REPAIR_STATE') return res.status(409).json({ error: 'repair_state', message: 'Only a finished repair can be billed' });
+      if (code === 'NO_INVOICE') return res.status(409).json({ error: 'no_invoice', message: 'The container has no invoice yet' });
+      throw e;
+    }
+  });
+
   /* ----- the shift: open with a float, close against the count ----- */
 
   app.get('/api/shift', auth('manager', 'supervisor', 'accountant'), api, async (req, res) => {

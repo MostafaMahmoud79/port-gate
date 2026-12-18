@@ -1040,6 +1040,45 @@ export function completeRepair(input: { id: string; workshop: string; repairCost
   });
 }
 
+/** Put a finished repair on the container's invoice. A repair nobody bills is a
+ *  number nobody sees, so this is the step that makes the work real: one line per
+ *  repair, the invoice total moves with it, and the repair records the invoice it
+ *  went on. */
+export function billRepair(input: { id: string }): Promise<{ repair: Repair; invoiceId: string; invoiceNo: string; total: number }> {
+  return tx(async (c) => {
+    await c.query('select pg_advisory_xact_lock(918273646)');
+    const cur = await c.query(
+      `select r.id, r.status, r.charge_amount, r.currency, r.container_id, r.damage_code, c.number
+         from saha.repairs r join saha.containers c on c.id = r.container_id where r.id = $1`,
+      [input.id]
+    );
+    if (cur.rowCount === 0) throw Object.assign(new Error('no such repair'), { code: 'NO_REPAIR' });
+    const row = cur.rows[0] as Row;
+    if (String(row.status) !== 'repaired') throw Object.assign(new Error('only a finished repair can be billed'), { code: 'REPAIR_STATE' });
+    const inv = await c.query(
+      `select id, no, total from saha.invoices
+        where container_id = $1 and status <> 'void' order by issued_at desc limit 1`,
+      [row.container_id]
+    );
+    if (inv.rowCount === 0) throw Object.assign(new Error('the container has no invoice yet'), { code: 'NO_INVOICE' });
+    const invoice = inv.rows[0] as Row;
+    const amount = Number(row.charge_amount);
+    await c.query(
+      `insert into saha.invoice_lines (id, invoice_id, label_ar, label_en, day, qty, rate, amount)
+       values ($1, $2, $3, $4, current_date, 1, $5, $5) on conflict (id) do nothing`,
+      ['rep-' + input.id, invoice.id, 'إصلاح ' + String(row.damage_code), 'Repair ' + String(row.damage_code), amount]
+    );
+    const tot = await c.query('update saha.invoices set total = total + $2 where id = $1 returning total', [invoice.id, amount]);
+    await c.query("update saha.repairs set status = 'invoiced', invoice_id = $2 where id = $1 and status = 'repaired'", [input.id, invoice.id]);
+    const res = await c.query(REPAIR_SELECT + ' where r.id = $1', [input.id]);
+    return {
+      repair: repairRow(res.rows[0] as Row),
+      invoiceId: String(invoice.id), invoiceNo: String(invoice.no),
+      total: Number((tot.rows[0] as Row).total)
+    };
+  });
+}
+
 /* ---------------- the money: invoices, their lines, payments ---------------- */
 
 export type MoneyInvoice = {

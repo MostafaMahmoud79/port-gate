@@ -25,6 +25,28 @@ export type FileRecord = {
   note: string | null;
 };
 
+export type RepairStatus = 'surveyed' | 'approved' | 'repaired' | 'invoiced' | 'rejected';
+export type Repair = {
+  id: string;
+  containerId: string;
+  containerNumber: string;
+  damageCode: string;
+  surveyedBy: string | null;
+  surveyedByName: string | null;
+  surveyedAt: string;
+  estimate: number;
+  approvedBy: string | null;
+  approvedByName: string | null;
+  approvedAt: string | null;
+  workshop: string | null;
+  repairCost: number;
+  chargeAmount: number;
+  currency: 'USD' | 'EGP';
+  status: RepairStatus;
+  invoiceId: string | null;
+  note: string | null;
+};
+
 export type ContainerSummary = {
   id: string;
   number: string;
@@ -493,6 +515,15 @@ export const api = {
   dashboard: () => get<Dashboard>('/api/dashboard'),
   invoices: () => get<{ invoices: MoneyInvoice[]; totals: MoneyTotals }>('/api/invoices'),
   expenses: () => get<{ expenses: Expense[]; cash: CashDay }>('/api/expenses'),
+  repairs: () => get<{ repairs: Repair[] }>('/api/repairs'),
+  surveyRepair: (containerId: string, body: { damageCode: string; surveyedBy: string; estimate: number; currency: 'USD' | 'EGP'; note?: string }) =>
+    send<{ repair: Repair }>('/api/containers/' + encodeURIComponent(containerId) + '/repairs', 'POST', body),
+  approveRepair: (id: string, body: { approvedBy: string; chargeAmount: number }) =>
+    send<{ repair: Repair }>('/api/repairs/' + encodeURIComponent(id) + '/approve', 'POST', body),
+  finishRepair: (id: string, body: { workshop: string; repairCost: number }) =>
+    send<{ repair: Repair }>('/api/repairs/' + encodeURIComponent(id) + '/done', 'POST', body),
+  billRepair: (id: string) =>
+    send<{ repair: Repair; invoiceId: string; invoiceNo: string; total: number }>('/api/repairs/' + encodeURIComponent(id) + '/bill', 'POST', {}),
   shift: () => get<{ shift: Shift | null; lastClosed: Shift | null; movements: { payments: ShiftPayments; expenses: ShiftExpenses } }>('/api/shift'),
   openShift: (body: { cashier: string; float: number; currency: 'USD' | 'EGP' }) => send<{ shift: Shift }>('/api/shift/open', 'POST', body),
   closeShift: (body: { id: string; counted: number; closedBy: string; note?: string }) => send<{ shift: Shift }>('/api/shift/close', 'POST', body),
