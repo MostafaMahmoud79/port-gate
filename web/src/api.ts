@@ -25,6 +25,22 @@ export type FileRecord = {
   note: string | null;
 };
 
+export type PortalParty = {
+  key: string; nameAr: string; nameEn: string; kind: 'customer' | 'line';
+  containers: number; due: number; inYard: number;
+};
+
+export type PortalAccount = {
+  account: { key: string; kind: 'customer' | 'line'; nameAr: string; nameEn: string };
+  containers: Array<{
+    id: string; number: string; status: ContainerStatus; size: 20 | 40; isoType: string;
+    dischargedAt: string; days: number; due: number; currency: 'USD' | 'EGP';
+    freeDays: number; condition: 'good' | 'damaged'; position: YardPosition | null;
+  }>;
+  invoices: MoneyInvoice[];
+  totals: { containers: number; due: number; billed: number; outstanding: number; currency: 'USD' | 'EGP' };
+};
+
 export type RepairStatus = 'surveyed' | 'approved' | 'repaired' | 'invoiced' | 'rejected';
 export type Repair = {
   id: string;
@@ -515,6 +531,9 @@ export const api = {
   dashboard: () => get<Dashboard>('/api/dashboard'),
   invoices: () => get<{ invoices: MoneyInvoice[]; totals: MoneyTotals }>('/api/invoices'),
   expenses: () => get<{ expenses: Expense[]; cash: CashDay }>('/api/expenses'),
+  portal: () => get<{ customers: PortalParty[]; lines: PortalParty[] }>('/api/portal'),
+  portalAccount: (kind: 'customer' | 'line', key: string) =>
+    get<PortalAccount>('/api/portal/' + kind + '/' + encodeURIComponent(key)),
   repairs: () => get<{ repairs: Repair[] }>('/api/repairs'),
   containerRepairs: (id: string) => get<{ repairs: Repair[] }>('/api/containers/' + encodeURIComponent(id) + '/repairs'),
   surveyRepair: (containerId: string, body: { damageCode: string; surveyedBy: string; estimate: number; currency: 'USD' | 'EGP'; note?: string }) =>

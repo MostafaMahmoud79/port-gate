@@ -1430,6 +1430,63 @@ const fixName = (n: string) => { try { return Buffer.from(n, 'latin1').toString(
     res.json({ expenses, cash, day: { from, to } });
   });
 
+  /* ----- the portal: what a customer or a line sees of their own boxes ----- */
+
+  // One read for the whole portal: the customers and the lines the yard serves,
+  // with what each of them is holding and what it comes to.
+  app.get('/api/portal', auth('manager', 'supervisor', 'clerk', 'accountant'), api, async (req, res) => {
+    const snap = yard.snapshot();
+    const at = now();
+    const parties = new Map<string, { key: string; nameAr: string; nameEn: string; kind: 'customer' | 'line'; containers: number; due: number; inYard: number }>();
+    for (const c of snap.containers) {
+      for (const kind of ['customer', 'line'] as const) {
+        const name = kind === 'customer' ? c.customer : c.line;
+        const key = kind + ':' + name.ar;
+        const row = parties.get(key) ?? { key, nameAr: name.ar, nameEn: name.en, kind, containers: 0, due: 0, inYard: 0 };
+        row.containers += 1;
+        if (c.status === 'in_yard' || c.status === 'pending' || c.status === 'on_quay') row.inYard += 1;
+        if (c.status !== 'delivered') {
+          const inv = yard.containerInvoice(c, snap.tariff, at);
+          row.due += inv.total;
+        }
+        parties.set(key, row);
+      }
+    }
+    const all = [...parties.values()].map((p) => ({ ...p, due: Math.round(p.due * 100) / 100 }))
+      .sort((a, b) => b.due - a.due);
+    res.json({ customers: all.filter((p) => p.kind === 'customer'), lines: all.filter((p) => p.kind === 'line') });
+  });
+
+  app.get('/api/portal/:kind/:key', auth('manager', 'supervisor', 'clerk', 'accountant'), api, async (req, res) => {
+    const kind = String(req.params.kind) === 'line' ? 'line' : 'customer';
+    const key = decodeURIComponent(String(req.params.key));
+    const snap = yard.snapshot();
+    const at = now();
+    const boxes = snap.containers.filter((c) => (kind === 'customer' ? c.customer.ar : c.line.ar) === key);
+    if (boxes.length === 0) return res.status(404).json({ error: 'not_found', message: 'No such account' });
+    const rows = boxes.map((c) => {
+      const inv = yard.containerInvoice(c, snap.tariff, at);
+      return {
+        id: c.id, number: c.number, status: c.status, size: c.size, isoType: c.isoType,
+        dischargedAt: c.dischargedAt, days: inv.charge?.days ?? 0, due: inv.total, currency: inv.currency,
+        freeDays: inv.charge?.freeDays ?? 0, condition: c.condition, position: c.position
+      };
+    }).sort((a, b) => b.due - a.due);
+    const invoices = pgstore.enabled ? (await pgstore.listInvoices(300)).filter((i) => boxes.some((c) => c.id === i.containerId)) : [];
+    const totals = {
+      containers: rows.length,
+      due: Math.round(rows.reduce((s, r) => s + r.due, 0) * 100) / 100,
+      billed: Math.round(invoices.reduce((s, i) => s + i.total, 0) * 100) / 100,
+      outstanding: Math.round(invoices.reduce((s, i) => s + i.balance, 0) * 100) / 100,
+      currency: rows[0]?.currency ?? 'USD'
+    };
+    res.json({
+      account: { key, kind, nameAr: boxes[0] ? (kind === 'customer' ? boxes[0].customer.ar : boxes[0].line.ar) : key,
+                 nameEn: boxes[0] ? (kind === 'customer' ? boxes[0].customer.en : boxes[0].line.en) : key },
+      containers: rows, invoices, totals
+    });
+  });
+
   /* ----- repairs: survey a damaged box, approve a charge, finish the work ----- */
 
   app.get('/api/repairs', auth('manager', 'supervisor', 'clerk', 'accountant'), api, async (req, res) => {

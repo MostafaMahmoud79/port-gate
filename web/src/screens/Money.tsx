@@ -72,7 +72,7 @@ const POSITION_LABEL = (key: string) => 'position.' + key;
 /** The money, as the rows it is made of: every invoice with what was billed on
  *  it, what came in against it, and what is still owed. The arithmetic is the
  *  database's: an invoice's balance is its total minus its receipts. */
-export default function Money({ t, lang, tick, onOpenContainer, onOpenInvoice, onOpenShift, onOpenRepairs }: {
+export default function Money({ t, lang, tick, onOpenContainer, onOpenInvoice, onOpenShift, onOpenRepairs, onOpenPortal }: {
   t: T;
   lang: Lang;
   tick: number;
@@ -80,6 +80,7 @@ export default function Money({ t, lang, tick, onOpenContainer, onOpenInvoice, o
   onOpenInvoice: (id: string) => void;
   onOpenShift: () => void;
   onOpenRepairs: () => void;
+  onOpenPortal: () => void;
 }) {
   const { data, error, loading, reload } = useAsync(() => api.invoices(), [tick]);
   const drawer = useAsync(() => api.expenses(), [tick]);
@@ -150,6 +151,7 @@ export default function Money({ t, lang, tick, onOpenContainer, onOpenInvoice, o
         sub={t('money.drawerSub')}
         action={
           <div className="pg-inline-actions">
+            <button type="button" className="pg-btn pg-btn-sm" onClick={onOpenPortal}>{t('portal.title')}</button>
             <button type="button" className="pg-btn pg-btn-sm" onClick={onOpenRepairs}>{t('repairs.title')}</button>
             <button type="button" className="pg-btn pg-btn-sm" onClick={onOpenShift}>{t('shift.title')}</button>
             <button type="button" className="pg-btn pg-btn-sm pg-btn-primary" onClick={() => setSpending(true)}>
