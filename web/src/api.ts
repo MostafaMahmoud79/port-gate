@@ -454,7 +454,7 @@ export type MoneyTotals = { billed: number; collected: number; outstanding: numb
 
 export type Expense = {
   id: string;
-  category: 'fuel' | 'power' | 'maintenance' | 'shift' | 'transport' | 'other';
+  category: 'labour' | 'fuel' | 'maintenance' | 'utilities' | 'equipment_hire' | 'other';
   description: string;
   amount: number;
   currency: 'USD' | 'EGP';
@@ -465,6 +465,25 @@ export type Expense = {
 
 export type CashDay = { cashIn: number; cashOut: number; net: number; payments: number; expenses: number; currency: 'USD' | 'EGP' };
 
+export type Shift = {
+  id: string;
+  openedAt: string;
+  closedAt: string | null;
+  cashier: string;
+  cashierName: string;
+  float: number;
+  currency: 'USD' | 'EGP';
+  counted: number | null;
+  expected: number | null;
+  difference: number | null;
+  closedBy: string | null;
+  closedByName: string | null;
+  note: string | null;
+};
+
+export type ShiftPayments = Array<{ id: string; no: string; amount: number; currency: 'USD' | 'EGP'; method: string; invoice: string; by: string; at: string }>;
+export type ShiftExpenses = Array<{ id: string; category: string; description: string; amount: number; currency: 'USD' | 'EGP'; by: string; at: string }>;
+
 export const api = {
   me: () => get<{ user: User | null }>('/api/auth/me'),
   login: (email: string, password: string) =>
@@ -474,6 +493,9 @@ export const api = {
   dashboard: () => get<Dashboard>('/api/dashboard'),
   invoices: () => get<{ invoices: MoneyInvoice[]; totals: MoneyTotals }>('/api/invoices'),
   expenses: () => get<{ expenses: Expense[]; cash: CashDay }>('/api/expenses'),
+  shift: () => get<{ shift: Shift | null; lastClosed: Shift | null; movements: { payments: ShiftPayments; expenses: ShiftExpenses } }>('/api/shift'),
+  openShift: (body: { cashier: string; float: number; currency: 'USD' | 'EGP' }) => send<{ shift: Shift }>('/api/shift/open', 'POST', body),
+  closeShift: (body: { id: string; counted: number; closedBy: string; note?: string }) => send<{ shift: Shift }>('/api/shift/close', 'POST', body),
   addExpense: (body: { category: string; description: string; amount: number; currency: 'USD' | 'EGP'; paidBy: string }) =>
     send<{ expense: Expense }>('/api/expenses', 'POST', body),
   invoicePayments: (id: string) => get<{ payments: MoneyPayment[] }>('/api/invoices/' + encodeURIComponent(id) + '/payments'),

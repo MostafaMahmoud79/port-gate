@@ -13,7 +13,7 @@ const KNOWN = [
   'missing_fields', 'invalid_eta', 'upload_failed', 'no_files', 'too_many_files',
   'unsupported_content', 'payload_too_large', 'invalid_profile', 'invalid_password',
   'wrong_password', 'no_headers', 'unknown_endpoint', 'server_error', 'invalid_json',
-  'overpay', 'currency', 'bad_staff', 'no_store', 'nothing_due'
+  'overpay', 'currency', 'bad_staff', 'no_store', 'nothing_due', 'shift_open', 'shift_closed'
 ];
 
 export function errorText(t: T, err: unknown): string {

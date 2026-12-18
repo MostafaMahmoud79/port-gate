@@ -230,6 +230,9 @@ table.pg-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 /* An odd number of facts would leave the last cell of the row empty, and an
    empty cell reads as data that is missing. The last one takes the row. */
 .pg-facts > .pg-fact:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* a fact whose value is longer than a half cell (a date with its time) takes the
+   whole row rather than running into the fact beside it */
+.pg-fact-wide { grid-column: 1 / -1; }
 
 .pg-form { display: grid; gap: 14px; }
 

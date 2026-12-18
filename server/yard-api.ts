@@ -1399,7 +1399,7 @@ const fixName = (n: string) => { try { return Buffer.from(n, 'latin1').toString(
 
   app.post('/api/expenses', auth('manager', 'supervisor', 'accountant'), api, async (req, res) => {
     if (!pgstore.enabled) return res.status(503).json({ error: 'no_store', message: 'The money needs the database' });
-    const category = V.oneOf(prop(req.body, 'category'), ['fuel', 'power', 'maintenance', 'shift', 'transport', 'other'] as const);
+    const category = V.oneOf(prop(req.body, 'category'), ['labour', 'fuel', 'maintenance', 'utilities', 'equipment_hire', 'other'] as const);
     const currency = V.oneOf(prop(req.body, 'currency'), ['USD', 'EGP'] as const);
     const amount = V.num(prop(req.body, 'amount'), { min: 0.01, max: 10_000_000 });
     const description = String(prop(req.body, 'description') ?? '').trim().slice(0, 120);
@@ -1408,13 +1408,19 @@ const fixName = (n: string) => { try { return Buffer.from(n, 'latin1').toString(
       return res.status(400).json({ error: 'missing_fields', message: 'category, description, amount and currency are required' });
     }
     if (!staff) return res.status(400).json({ error: 'bad_staff', message: 'Pick who paid it' });
-    const expense = await pgstore.addExpense({ category, description, amount, currency, paidBy: staff.id });
-    await recordTrail({
-      actor: actor(req).username, action: 'expense_recorded', subject: expense.category,
-      detail: { amount, currency, category, staff: staff.name.en, description }
-    });
-    await yard.flushed();
-    res.json({ expense });
+    try {
+      const expense = await pgstore.addExpense({ category, description, amount, currency, paidBy: staff.id });
+      await recordTrail({
+        actor: actor(req).username, action: 'expense_recorded', subject: expense.category,
+        detail: { amount, currency, category, staff: staff.name.en, description }
+      });
+      await yard.flushed();
+      res.json({ expense });
+    } catch (e) {
+      // a value the database refuses is the request's fault, not the server's
+      if ((e as { code?: string }).code === '23514') return res.status(400).json({ error: 'invalid_kind', message: 'That kind of expense is not allowed' });
+      throw e;
+    }
   });
 
   app.get('/api/expenses', auth('manager', 'supervisor', 'accountant'), api, async (req, res) => {
@@ -1422,6 +1428,67 @@ const fixName = (n: string) => { try { return Buffer.from(n, 'latin1').toString(
     const { from, to } = cairoDay(now());
     const [expenses, cash] = await Promise.all([pgstore.listExpenses(60), pgstore.cashDay(from, to)]);
     res.json({ expenses, cash, day: { from, to } });
+  });
+
+  /* ----- the shift: open with a float, close against the count ----- */
+
+  app.get('/api/shift', auth('manager', 'supervisor', 'accountant'), api, async (req, res) => {
+    if (!pgstore.enabled) return res.json({ shift: null, lastClosed: null, movements: { payments: [], expenses: [] } });
+    const [shift, lastClosed] = await Promise.all([pgstore.currentShift(), pgstore.lastClosedShift()]);
+    const record = shift ?? lastClosed;
+    const movements = record
+      ? await pgstore.movementsSince(record.openedAt, record.closedAt)
+      : { payments: [], expenses: [] };
+    res.json({ shift, lastClosed, movements });
+  });
+
+  app.post('/api/shift/open', auth('manager', 'supervisor', 'accountant'), api, async (req, res) => {
+    if (!pgstore.enabled) return res.status(503).json({ error: 'no_store', message: 'The money needs the database' });
+    const staff = yard.findStaff(String(prop(req.body, 'cashier') ?? ''));
+    const float = V.num(prop(req.body, 'float'), { min: 0, max: 10_000_000 });
+    const currency = V.oneOf(prop(req.body, 'currency'), ['USD', 'EGP'] as const);
+    if (!staff) return res.status(400).json({ error: 'bad_staff', message: 'Pick the cashier' });
+    if (float === null || !currency) return res.status(400).json({ error: 'missing_fields', message: 'float and currency are required' });
+    try {
+      const shift = await pgstore.openShift({ cashier: staff.id, float, currency });
+      await recordTrail({
+        actor: actor(req).username, action: 'shift_opened', subject: shift.id,
+        detail: { staff: staff.name.en, amount: float, currency }
+      });
+      await yard.flushed();
+      res.json({ shift });
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code === 'SHIFT_OPEN') return res.status(409).json({ error: 'shift_open', message: 'A shift is already open' });
+      throw e;
+    }
+  });
+
+  app.post('/api/shift/close', auth('manager', 'supervisor', 'accountant'), api, async (req, res) => {
+    if (!pgstore.enabled) return res.status(503).json({ error: 'no_store', message: 'The money needs the database' });
+    const id = String(prop(req.body, 'id') ?? '');
+    const counted = V.num(prop(req.body, 'counted'), { min: 0, max: 10_000_000 });
+    const staff = yard.findStaff(String(prop(req.body, 'closedBy') ?? ''));
+    const note = prop(req.body, 'note') ? String(prop(req.body, 'note')).slice(0, 160) : null;
+    if (!staff) return res.status(400).json({ error: 'bad_staff', message: 'Pick who closed the shift' });
+    if (counted === null) return res.status(400).json({ error: 'missing_fields', message: 'counted is required' });
+    try {
+      const shift = await pgstore.closeShift({ id, counted, closedBy: staff.id, closedByName: staff.name.ar, note });
+      await recordTrail({
+        actor: actor(req).username, action: 'shift_closed', subject: shift.id,
+        detail: {
+          staff: staff.name.en, amount: counted, currency: shift.currency,
+          expected: shift.expected, difference: shift.difference
+        }
+      });
+      await yard.flushed();
+      res.json({ shift });
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code === 'SHIFT_CLOSED') return res.status(409).json({ error: 'shift_closed', message: 'This shift is already closed' });
+      if (code === 'NO_SHIFT') return res.status(404).json({ error: 'not_found', message: 'No such shift' });
+      throw e;
+    }
   });
 
   app.get('/api/invoices/:id/payments', auth('manager', 'supervisor', 'accountant'), api, async (req, res) => {

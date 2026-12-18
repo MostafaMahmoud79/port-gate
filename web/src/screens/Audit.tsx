@@ -42,7 +42,9 @@ const DETAIL_LABEL: Record<string, { ar: string; en: string }> = {
   receiptNo: { ar: 'الإيصال', en: 'Receipt' },
   method: { ar: 'طريقة الدفع', en: 'Method' },
   note: { ar: 'ملاحظة', en: 'Note' },
-  category: { ar: 'النوع', en: 'Kind' }
+  category: { ar: 'النوع', en: 'Kind' },
+  expected: { ar: 'المتوقع', en: 'Expected' },
+  difference: { ar: 'الفرق', en: 'Difference' }
 };
 
 /** What changed, in words: the trail stores fields and values, and a customer

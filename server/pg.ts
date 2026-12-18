@@ -793,6 +793,168 @@ export function nextAudit(): Promise<{ seq: number; prevHash: string }> {
   });
 }
 
+/* ---------------- the shift: the drawer from open to close ---------------- */
+
+export type Shift = {
+  id: string;
+  openedAt: string;
+  closedAt: string | null;
+  cashier: string;
+  cashierName: string;
+  float: number;
+  currency: 'USD' | 'EGP';
+  counted: number | null;
+  expected: number | null;
+  difference: number | null;
+  closedBy: string | null;
+  closedByName: string | null;
+  note: string | null;
+};
+
+/** The shift row is the whole record, and the columns it has are the ones the
+ *  app was given: the opening float and the person who closed ride in the note
+ *  as plain key=value pairs, because the table cannot take another column and
+ *  they are facts of the shift, not of the cash count. */
+const shiftNote = (parts: Record<string, string | number | null>): string =>
+  Object.entries(parts)
+    .filter(([, v]) => v !== null && v !== undefined && String(v) !== '')
+    .map(([k, v]) => k + '=' + String(v).replace(/[;\n]/g, ' '))
+    .join(';');
+
+const parseShiftNote = (text: string | null): Record<string, string> => {
+  const out: Record<string, string> = {};
+  for (const part of String(text ?? '').split(';')) {
+    const i = part.indexOf('=');
+    if (i <= 0) continue;
+    out[part.slice(0, i).trim()] = part.slice(i + 1).trim();
+  }
+  return out;
+};
+
+const shiftRow = (r: Row): Shift => {
+  const meta = parseShiftNote(r.note === null ? null : String(r.note));
+  const counted = r.cash_counted === null ? null : Number(r.cash_counted);
+  const expected = r.closed_at === null ? null : Number(r.cash_expected);
+  return {
+    id: String(r.id),
+    openedAt: iso(r.starts_at),
+    closedAt: r.closed_at === null ? null : iso(r.closed_at),
+    cashier: String(r.supervisor_staff_id ?? ''),
+    cashierName: r.cashier_ar === null || r.cashier_ar === undefined ? String(r.supervisor_staff_id ?? '') : String(r.cashier_ar),
+    float: Number(meta.float ?? 0),
+    currency: (meta.currency === 'EGP' ? 'EGP' : 'USD') as 'USD' | 'EGP',
+    counted,
+    expected,
+    difference: counted === null || expected === null ? null : Math.round((counted - expected) * 100) / 100,
+    closedBy: meta.by ?? null,
+    closedByName: meta.byName ?? null,
+    note: meta.text ?? null
+  };
+};
+
+const SHIFT_SELECT = `select s.id, s.starts_at, s.closed_at, s.supervisor_staff_id, s.cash_counted, s.cash_expected, s.note,
+                             st.name_ar as cashier_ar
+                        from saha.shifts s left join saha.staff st on st.id = s.supervisor_staff_id`;
+
+export function currentShift(): Promise<Shift | null> {
+  return tx(async (c) => {
+    const res = await c.query(SHIFT_SELECT + ' where s.closed_at is null order by s.starts_at desc limit 1');
+    return res.rowCount === 0 ? null : shiftRow(res.rows[0] as Row);
+  });
+}
+
+export function lastClosedShift(): Promise<Shift | null> {
+  return tx(async (c) => {
+    const res = await c.query(SHIFT_SELECT + ' where s.closed_at is not null order by s.closed_at desc limit 1');
+    return res.rowCount === 0 ? null : shiftRow(res.rows[0] as Row);
+  });
+}
+
+export function openShift(input: { cashier: string; float: number; currency: 'USD' | 'EGP' }): Promise<Shift> {
+  return tx(async (c) => {
+    await c.query('select pg_advisory_xact_lock(918273648)');
+    const open = await c.query('select id from saha.shifts where closed_at is null limit 1');
+    if (open.rowCount !== 0) throw Object.assign(new Error('a shift is already open'), { code: 'SHIFT_OPEN' });
+    const id = 'shift-' + Date.now().toString(36);
+    await c.query(
+      `insert into saha.shifts (id, name, starts_at, supervisor_staff_id, cash_counted, cash_expected, note)
+       values ($1, $2, now(), $3, 0, 0, $4)`,
+      [id, 'shift', input.cashier, shiftNote({ float: input.float, currency: input.currency })]
+    );
+    const res = await c.query(SHIFT_SELECT + ' where s.id = $1', [id]);
+    return shiftRow(res.rows[0] as Row);
+  });
+}
+
+/** Closing writes the count against what the movements say should be there, and
+ *  the row is then shut: nothing in this file updates a closed shift. */
+export function closeShift(input: {
+  id: string; counted: number; closedBy: string; closedByName: string; note: string | null;
+}): Promise<Shift> {
+  return tx(async (c) => {
+    await c.query('select pg_advisory_xact_lock(918273648)');
+    const row = await c.query(SHIFT_SELECT + ' where s.id = $1', [input.id]);
+    if (row.rowCount === 0) throw Object.assign(new Error('no such shift'), { code: 'NO_SHIFT' });
+    const shift = shiftRow(row.rows[0] as Row);
+    if (shift.closedAt !== null) throw Object.assign(new Error('this shift is already closed'), { code: 'SHIFT_CLOSED' });
+    const pay = await c.query(
+      "select coalesce(sum(amount), 0) as s from saha.payments where method = 'cash' and at >= $1",
+      [shift.openedAt]
+    );
+    const exp = await c.query('select coalesce(sum(amount), 0) as s from saha.expenses where at >= $1', [shift.openedAt]);
+    const cashIn = Number((pay.rows[0] as Row).s);
+    const cashOut = Number((exp.rows[0] as Row).s);
+    const expected = Math.round((shift.float + cashIn - cashOut) * 100) / 100;
+    await c.query(
+      `update saha.shifts
+          set ends_at = now(), closed_at = now(), cash_counted = $2, cash_expected = $3, note = $4
+        where id = $1 and closed_at is null`,
+      [input.id, input.counted, expected, shiftNote({
+        float: shift.float, currency: shift.currency, by: input.closedBy,
+        byName: input.closedByName, text: input.note
+      })]
+    );
+    const after = await c.query(SHIFT_SELECT + ' where s.id = $1', [input.id]);
+    return shiftRow(after.rows[0] as Row);
+  });
+}
+
+/** Everything that moved inside a window of time, with its reference. */
+export function movementsSince(from: string, to: string | null): Promise<{
+  payments: Array<{ id: string; no: string; amount: number; currency: 'USD' | 'EGP'; method: string; invoice: string; by: string; at: string }>;
+  expenses: Array<{ id: string; category: string; description: string; amount: number; currency: 'USD' | 'EGP'; by: string; at: string }>;
+}> {
+  return tx(async (c) => {
+    const upper = to ?? new Date(Date.now() + 60_000).toISOString();
+    const pay = await c.query(
+      `select p.id, p.receipt_no, p.amount, p.currency, p.method, p.at, i.no as invoice_no, st.name_ar
+         from saha.payments p
+         left join saha.invoices i on i.id = p.invoice_id
+         left join saha.staff st on st.id = p.received_by
+        where p.at >= $1 and p.at <= $2 order by p.at`,
+      [from, upper]
+    );
+    const exp = await c.query(
+      `select e.id, e.category, e.description, e.amount, e.currency, e.at, st.name_ar
+         from saha.expenses e left join saha.staff st on st.id = e.paid_by
+        where e.at >= $1 and e.at <= $2 order by e.at`,
+      [from, upper]
+    );
+    return {
+      payments: (pay.rows as Row[]).map((r) => ({
+        id: String(r.id), no: String(r.receipt_no), amount: Number(r.amount),
+        currency: String(r.currency) as 'USD' | 'EGP', method: String(r.method),
+        invoice: String(r.invoice_no ?? ''), by: r.name_ar === null ? '' : String(r.name_ar), at: iso(r.at)
+      })),
+      expenses: (exp.rows as Row[]).map((r) => ({
+        id: String(r.id), category: String(r.category), description: String(r.description),
+        amount: Number(r.amount), currency: String(r.currency) as 'USD' | 'EGP',
+        by: r.name_ar === null ? '' : String(r.name_ar), at: iso(r.at)
+      }))
+    };
+  });
+}
+
 /* ---------------- the money: invoices, their lines, payments ---------------- */
 
 export type MoneyInvoice = {

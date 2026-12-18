@@ -8,6 +8,23 @@ products' tables.
 Migration: **001_saha_schema**, recorded in `saha.schema_migrations`
 (applied 2026-12-17 19:18:59 UTC). The SQL is in `db/migrations/001_saha_schema.sql`.
 
+## How a migration is applied
+
+`db/migrations/*.sql`, in name order, each in its own transaction, recorded in
+`saha.schema_migrations` with its first comment line as the note. The runner is
+`scripts/migrate.mjs`:
+
+```
+node scripts/migrate.mjs --dry-run     # what is pending
+node scripts/migrate.mjs               # apply it
+```
+
+It connects with an **owner** credential, never the app's: `saha_api` does not
+own the tables and cannot create one or add a column, which is the point. The
+owner connection string comes from `SAHA_OWNER_DSN` or `~/.saha-owner-dsn` and is
+never in the repo. Without it the runner stops and says so, and with the app's
+own string it fails with `must be owner of table ...`.
+
 ## Tables and the foreign keys between them
 
 | table | points at |
