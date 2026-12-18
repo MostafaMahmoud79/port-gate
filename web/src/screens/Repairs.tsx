@@ -30,6 +30,10 @@ export default function Repairs({ t, lang, tick, canWrite, onBack, onOpenInvoice
   const [billing, setBilling] = useState<RepairRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState('');
+  // the dialog's action lives in its footer, so the form reports its own validity up
+  const [surveyBad, setSurveyBad] = useState(true);
+  const [approveBad, setApproveBad] = useState(false);
+  const [finishBad, setFinishBad] = useState(true);
   const toast = useToast();
 
   useMeta({ title: t('repairs.title') + ' — ' + t('app.name'), description: t('repairs.sub') });
@@ -157,9 +161,12 @@ export default function Repairs({ t, lang, tick, canWrite, onBack, onOpenInvoice
 
       <Dialog open={surveying} onClose={() => setSurveying(false)} title={t('repairs.surveyTitle')}
         description={t('repairs.surveySub')} closeLabel={t('common.close')}
-        footer={<button type="button" className="pg-btn" onClick={() => setSurveying(false)}>{t('common.cancel')}</button>}>
+        footer={<>
+          <button type="button" className="pg-btn" onClick={() => setSurveying(false)}>{t('common.cancel')}</button>
+          <button type="submit" form="repair-survey" className="pg-btn pg-btn-primary" disabled={surveyBad || busy}>{t('repairs.survey')}</button>
+        </>}>
         {formError && <p className="pg-form-error" role="alert">{formError}</p>}
-        <SurveyForm t={t} lang={lang} boxes={boxes} staffOptions={staffPicker} busy={busy}
+        <SurveyForm t={t} lang={lang} boxes={boxes} staffOptions={staffPicker} busy={busy} formId="repair-survey" onBad={setSurveyBad}
           onSubmit={(body) => act(() => api.surveyRepair(body.containerId, {
             damageCode: body.damageCode, surveyedBy: body.surveyedBy, estimate: body.estimate,
             currency: body.currency, note: body.note || undefined
@@ -168,20 +175,26 @@ export default function Repairs({ t, lang, tick, canWrite, onBack, onOpenInvoice
 
       <Dialog open={approving !== null} onClose={() => setApproving(null)} title={t('repairs.approveTitle')}
         description={t('repairs.approveSub')} closeLabel={t('common.close')}
-        footer={<button type="button" className="pg-btn" onClick={() => setApproving(null)}>{t('common.cancel')}</button>}>
+        footer={<>
+          <button type="button" className="pg-btn" onClick={() => setApproving(null)}>{t('common.cancel')}</button>
+          <button type="submit" form="repair-approve" className="pg-btn pg-btn-primary" disabled={approveBad || busy}>{t('repairs.approve')}</button>
+        </>}>
         {formError && <p className="pg-form-error" role="alert">{formError}</p>}
         {approving && (
-          <ApproveForm t={t} repair={approving} staffOptions={staffPicker} busy={busy}
+          <ApproveForm t={t} repair={approving} staffOptions={staffPicker} busy={busy} formId="repair-approve" onBad={setApproveBad}
             onSubmit={(body) => act(() => api.approveRepair(approving.id, body), t('repairs.approved'))} />
         )}
       </Dialog>
 
       <Dialog open={finishing !== null} onClose={() => setFinishing(null)} title={t('repairs.finishTitle')}
         description={t('repairs.finishSub')} closeLabel={t('common.close')}
-        footer={<button type="button" className="pg-btn" onClick={() => setFinishing(null)}>{t('common.cancel')}</button>}>
+        footer={<>
+          <button type="button" className="pg-btn" onClick={() => setFinishing(null)}>{t('common.cancel')}</button>
+          <button type="submit" form="repair-finish" className="pg-btn pg-btn-primary" disabled={finishBad || busy}>{t('repairs.finish')}</button>
+        </>}>
         {formError && <p className="pg-form-error" role="alert">{formError}</p>}
         {finishing && (
-          <FinishForm t={t} repair={finishing} busy={busy}
+          <FinishForm t={t} repair={finishing} busy={busy} formId="repair-finish" onBad={setFinishBad}
             onSubmit={(body) => act(() => api.finishRepair(finishing.id, body), t('repairs.done'))} />
         )}
       </Dialog>
@@ -210,12 +223,14 @@ export default function Repairs({ t, lang, tick, canWrite, onBack, onOpenInvoice
   );
 }
 
-function SurveyForm({ t, lang, boxes, staffOptions, busy, onSubmit }: {
+function SurveyForm({ t, lang, boxes, staffOptions, busy, formId, onBad, onSubmit }: {
   t: T;
   lang: Lang;
   boxes: ContainerSummary[];
   staffOptions: { id: string; label: string }[];
   busy: boolean;
+  formId: string;
+  onBad: (bad: boolean) => void;
   onSubmit: (body: { containerId: string; damageCode: string; surveyedBy: string; estimate: number; currency: 'USD' | 'EGP'; note: string }) => void;
 }) {
   const [containerId, setContainerId] = useState(boxes[0]?.id ?? '');
@@ -226,11 +241,12 @@ function SurveyForm({ t, lang, boxes, staffOptions, busy, onSubmit }: {
   const [note, setNote] = useState('');
   const value = Number(estimate);
   const bad = !containerId || !damageCode.trim() || !surveyedBy || !Number.isFinite(value) || value < 0;
+  useEffect(() => { onBad(bad); }, [bad, onBad]);
 
   if (boxes.length === 0) return <p className="pg-hint">{t('repairs.noDamaged')}</p>;
 
   return (
-    <form className="pg-form" onSubmit={(e) => {
+    <form id={formId} className="pg-form" onSubmit={(e) => {
       e.preventDefault();
       if (bad) return;
       onSubmit({ containerId, damageCode: damageCode.trim().toUpperCase(), surveyedBy, estimate: Math.round(value * 100) / 100, currency, note });
@@ -266,20 +282,23 @@ function SurveyForm({ t, lang, boxes, staffOptions, busy, onSubmit }: {
   );
 }
 
-function ApproveForm({ t, repair, staffOptions, busy, onSubmit }: {
+function ApproveForm({ t, repair, staffOptions, busy, formId, onBad, onSubmit }: {
   t: T;
   repair: RepairRow;
   staffOptions: { id: string; label: string }[];
   busy: boolean;
+  formId: string;
+  onBad: (bad: boolean) => void;
   onSubmit: (body: { approvedBy: string; chargeAmount: number }) => void;
 }) {
   const [approvedBy, setApprovedBy] = useState(staffOptions[0]?.id ?? '');
   const [charge, setCharge] = useState(String(repair.estimate));
   const value = Number(charge);
   const bad = !approvedBy || !Number.isFinite(value) || value < 0;
+  useEffect(() => { onBad(bad); }, [bad, onBad]);
 
   return (
-    <form className="pg-form" onSubmit={(e) => {
+    <form id={formId} className="pg-form" onSubmit={(e) => {
       e.preventDefault();
       if (bad) return;
       onSubmit({ approvedBy, chargeAmount: Math.round(value * 100) / 100 });
@@ -297,24 +316,26 @@ function ApproveForm({ t, repair, staffOptions, busy, onSubmit }: {
           {staffOptions.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
         </select>
       </Field>
-      <button type="submit" className="pg-btn pg-btn-primary" disabled={bad || busy}>{t('repairs.approve')}</button>
     </form>
   );
 }
 
-function FinishForm({ t, repair, busy, onSubmit }: {
+function FinishForm({ t, repair, busy, formId, onBad, onSubmit }: {
   t: T;
   repair: RepairRow;
   busy: boolean;
+  formId: string;
+  onBad: (bad: boolean) => void;
   onSubmit: (body: { workshop: string; repairCost: number }) => void;
 }) {
   const [workshop, setWorkshop] = useState('');
   const [cost, setCost] = useState('');
   const value = Number(cost);
   const bad = !workshop.trim() || !Number.isFinite(value) || value < 0;
+  useEffect(() => { onBad(bad); }, [bad, onBad]);
 
   return (
-    <form className="pg-form" onSubmit={(e) => {
+    <form id={formId} className="pg-form" onSubmit={(e) => {
       e.preventDefault();
       if (bad) return;
       onSubmit({ workshop: workshop.trim(), repairCost: Math.round(value * 100) / 100 });
@@ -329,7 +350,6 @@ function FinishForm({ t, repair, busy, onSubmit }: {
       <Field label={t('repairs.cost')}>
         <input className="pg-input pg-num" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="0.00" />
       </Field>
-      <button type="submit" className="pg-btn pg-btn-primary" disabled={bad || busy}>{t('repairs.finish')}</button>
     </form>
   );
 }
