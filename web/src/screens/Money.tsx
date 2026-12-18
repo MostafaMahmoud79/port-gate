@@ -15,11 +15,12 @@ const POSITION_LABEL = (key: string) => 'position.' + key;
 /** The money, as the rows it is made of: every invoice with what was billed on
  *  it, what came in against it, and what is still owed. The arithmetic is the
  *  database's: an invoice's balance is its total minus its receipts. */
-export default function Money({ t, lang, tick, onOpenContainer }: {
+export default function Money({ t, lang, tick, onOpenContainer, onOpenInvoice }: {
   t: T;
   lang: Lang;
   tick: number;
   onOpenContainer: (id: string) => void;
+  onOpenInvoice: (id: string) => void;
 }) {
   const { data, error, loading, reload } = useAsync(() => api.invoices(), [tick]);
   // The rows on screen: the server's list, with a payment's own answer written
@@ -92,7 +93,7 @@ export default function Money({ t, lang, tick, onOpenContainer }: {
               <li key={i.id} className="pg-money-item">
                 <div className="pg-money-body">
                   <div className="pg-money-top">
-                    <span className="pg-mono pg-strong">{i.no}</span>
+                    <button type="button" className="pg-link-btn pg-mono pg-strong" onClick={() => onOpenInvoice(i.id)}>{i.no}</button>
                     <span className="pg-num pg-strong pg-money-total">{fmtMoney(i.total, i.currency)}</span>
                     <span className={'pg-chip ' + (i.status === 'paid' ? 'pg-chip-checked' : i.balance > 0 ? 'pg-chip-warn' : '')}>{status(i.status)}</span>
                   </div>

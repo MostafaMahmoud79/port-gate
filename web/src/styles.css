@@ -1574,6 +1574,12 @@ html .pg-sheet-overlay .pg-sheet-item.is-on { background: color-mix(in srgb, var
 .pg-inv-table thead th { background: #eef4fa; font-weight: 600; }
 .pg-inv-table tfoot th, .pg-inv-table tfoot td { border-top: 2px solid #0b5fa5; border-bottom: 0; font-weight: 700; }
 .pg-inv-empty { text-align: center; color: #5a6b7d; }
+/* A document that exists only on paper: on screen the record's own page is the
+   thing to read, and the printed sheet takes over when the printer does. */
+.pg-print-only { display: none; }
+@media print {
+  .pg-print-only { display: block; }
+}
 .pg-inv-foot { margin-top: 14px; font-size: 12px; color: #46586a; display: flex; flex-direction: column; gap: 4px; }
 
 @media print {

@@ -30,6 +30,7 @@ import Audit from './screens/Audit';
 import Settings from './screens/Settings';
 import ContainerCard from './screens/ContainerCard';
 import InvoiceView from './screens/InvoiceView';
+import InvoiceDetail from './screens/InvoiceDetail';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 type Route = 'dashboard' | 'map' | 'containers' | 'yard' | 'gate' | 'vessels' | 'warehouses' | 'people' | 'money' | 'reports' | 'import' | 'audit' | 'settings';
@@ -159,6 +160,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
 
   const routes = NAV[user.role] ?? ['containers'];
   const invoiceMatch = path.match(/^\/invoice\/(.+)$/);
+  const moneyMatch = path.match(/^\/money\/(.+)$/);
   const containerMatch = path.match(/^\/containers\/(.+)$/);
   const vesselMatch = path.match(/^\/vessels\/(.+)$/);
   const warehouseMatch = path.match(/^\/warehouses\/(.+)$/);
@@ -172,13 +174,22 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
   const openContainer = (id: string) => navigate('/containers/' + encodeURIComponent(id));
   const openVessel = (id: string) => navigate('/vessels/' + encodeURIComponent(id));
   const openInvoice = (id: string) => navigate('/invoice/' + encodeURIComponent(id));
+  const openMoneyInvoice = (id: string) => navigate('/money/' + encodeURIComponent(id));
   const canWrite = user.role !== 'accountant';
 
   const seg = path.replace(/^\/+|\/+$/g, '');
   const current: Route = (Object.keys(ROUTE_PATH) as Route[]).find((r) => ROUTE_PATH[r] === '/' + seg) ?? routes[0] ?? 'containers';
-  const inSection = !containerMatch && !vesselMatch && !invoiceMatch && !warehouseMatch && routes.includes(current);
+  const inSection = !containerMatch && !vesselMatch && !invoiceMatch && !moneyMatch && !warehouseMatch && routes.includes(current);
 
   const screen = (() => {
+    if (moneyMatch?.[1]) {
+      return (
+        <InvoiceDetail
+          t={t} lang={lang} id={decodeURIComponent(moneyMatch[1])} tick={tick}
+          canWrite={canWrite} onBack={() => navigate('/money')} onOpenContainer={openContainer}
+        />
+      );
+    }
     if (invoiceMatch?.[1]) {
       return <InvoiceView t={t} lang={lang} id={decodeURIComponent(invoiceMatch[1])} onBack={() => navigate('/containers')} />;
     }
@@ -224,7 +235,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
       case 'warehouses':
         return <Warehouses t={t} lang={lang} tick={tick} canEdit={user.role === 'manager'} onOpen={(id) => navigate('/warehouses/' + encodeURIComponent(id))} />;
       case 'people': return <People t={t} lang={lang} tick={tick} canEdit={user.role === 'manager'} />;
-      case 'money': return <Money t={t} lang={lang} tick={tick} onOpenContainer={openContainer} />;
+      case 'money': return <Money t={t} lang={lang} tick={tick} onOpenContainer={openContainer} onOpenInvoice={openMoneyInvoice} />;
       case 'reports': return <Reports t={t} lang={lang} tick={tick} onOpen={openContainer} />;
       case 'import': return <ImportManifest t={t} lang={lang} onDone={(id) => { bump(); openVessel(id); }} />;
       case 'audit': return <Audit t={t} lang={lang} tick={tick} />;

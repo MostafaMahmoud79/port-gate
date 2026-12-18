@@ -339,9 +339,10 @@ app.get('*', (req, res, next) => {
   const containerMatch = p.match(/^\/containers\/([A-Za-z0-9_-]{2,40})$/);
   const vesselMatch = p.match(/^\/vessels\/([A-Za-z0-9_-]{2,40})$/);
   const warehouseMatch = p.match(/^\/warehouses\/([A-Za-z0-9_-]{2,40})$/);
+  const moneyMatch = p.match(/^\/money\/([A-Za-z0-9_.-]{2,60})$/);
 
-  if (APP_PATHS.has(p) || invoiceMatch || containerMatch || vesselMatch || warehouseMatch) {
-    const key = APP_PATHS.has(p) ? p : invoiceMatch ? '/containers' : containerMatch ? '/containers' : vesselMatch ? '/vessels' : '/warehouses';
+  if (APP_PATHS.has(p) || invoiceMatch || containerMatch || vesselMatch || warehouseMatch || moneyMatch) {
+    const key = APP_PATHS.has(p) ? p : invoiceMatch ? '/containers' : containerMatch ? '/containers' : vesselMatch ? '/vessels' : moneyMatch ? '/money' : '/warehouses';
     const m = META[key] ?? META['/dashboard'];
     if (!m) return next();
     let boot = SHELLS[key]?.() ?? bootShell({ title: m.title, sub: '', cards: 1 });
