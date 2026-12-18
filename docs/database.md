@@ -86,6 +86,26 @@ Proved against the live database:
 | Gate Clerk updates the tariff | no row is visible to that position (`tariff_rows_visible = 0`), so nothing changes |
 | Operations Manager reads the matrix | 180 permission rows, 20 positions |
 
+## Two things that will bite the next migration
+
+Both of these happened applying 011, and both cost a second pass:
+
+1. **A semicolon inside a comment splits a statement.** If a migration is applied
+   by anything that cuts the file on `;` — a management-API loop, a shell heredoc,
+   a hand-rolled splitter — a comment line like «them; who opened the shift» turns
+   the rest of that line into SQL. Strip whole comment lines *before* splitting on
+   semicolons, and check the catalogue afterwards to see that every statement
+   landed, because a skipped `alter` looks exactly like a successful call.
+2. **A new constraint is refused by the rows that predate it.** `shifts_close_whole`
+   rejects a closed shift with no difference and no closer, which is every shift
+   closed before those columns existed. Backfill the old rows from their own
+   numbers first, then add the constraint, then read it back. A migration that
+   adds a rule and backfills must do it in that order, in one file.
+
+A third, worth knowing when writing one: the ledger row must be written only when
+every statement has been verified. Writing it early makes the ledger say a
+migration is applied while the schema is still half-built.
+
 ## The shift columns
 
 **011_shift_columns** (applied 2026-12-18 08:38 UTC, sha256 `12c0c547…`) gives the
