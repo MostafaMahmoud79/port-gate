@@ -37,8 +37,11 @@ export function currentPosition(): string {
 const pool = enabled
   ? new Pool({
       connectionString: url,
-      max: 3,
-      idleTimeoutMillis: 10_000,
+      // The pooler wants a TLS handshake for every new connection, and a short idle
+      // timeout throws the pool away between two actions at the desk: keep the
+      // connections warm instead, so a bill does not pay a second for the socket.
+      max: 5,
+      idleTimeoutMillis: 300_000,
       connectionTimeoutMillis: 8_000,
       ssl: { rejectUnauthorized: false }
     })
@@ -1063,13 +1066,20 @@ export function billRepair(input: { id: string }): Promise<{ repair: Repair; inv
     if (inv.rowCount === 0) throw Object.assign(new Error('the container has no invoice yet'), { code: 'NO_INVOICE' });
     const invoice = inv.rows[0] as Row;
     const amount = Number(row.charge_amount);
-    await c.query(
-      `insert into saha.invoice_lines (id, invoice_id, label_ar, label_en, day, qty, rate, amount)
-       values ($1, $2, $3, $4, current_date, 1, $5, $5) on conflict (id) do nothing`,
-      ['rep-' + input.id, invoice.id, 'إصلاح ' + String(row.damage_code), 'Repair ' + String(row.damage_code), amount]
+    // one statement, three effects: the line, the invoice total and the repair's
+    // own state. Against a pooler each round trip costs real time at the desk.
+    const tot = await c.query(
+      `with line as (
+         insert into saha.invoice_lines (id, invoice_id, label_ar, label_en, day, qty, rate, amount)
+         values ($1, $2, $3, $4, current_date, 1, $5, $5) on conflict (id) do nothing
+       ), invoice as (
+         update saha.invoices set total = total + $5 where id = $2 returning total
+       ), repair as (
+         update saha.repairs set status = 'invoiced', invoice_id = $2 where id = $6 and status = 'repaired'
+       )
+       select total from invoice`,
+      ['rep-' + input.id, invoice.id, 'إصلاح ' + String(row.damage_code), 'Repair ' + String(row.damage_code), amount, input.id]
     );
-    const tot = await c.query('update saha.invoices set total = total + $2 where id = $1 returning total', [invoice.id, amount]);
-    await c.query("update saha.repairs set status = 'invoiced', invoice_id = $2 where id = $1 and status = 'repaired'", [input.id, invoice.id]);
     const res = await c.query(REPAIR_SELECT + ' where r.id = $1', [input.id]);
     return {
       repair: repairRow(res.rows[0] as Row),
