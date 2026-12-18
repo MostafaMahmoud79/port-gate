@@ -82,7 +82,7 @@ export default function Repairs({ t, lang, tick, canWrite, onBack, onOpenInvoice
         </div>
         {canWrite && (
           <div className="pg-inline-actions">
-            <button type="button" className="pg-btn pg-btn-sm pg-btn-primary" onClick={() => setSurveying(true)}>{t('repairs.survey')}</button>
+            <button type="button" className="pg-btn pg-btn-sm pg-btn-primary" onClick={() => { setFormError(''); setSurveying(true); }}>{t('repairs.survey')}</button>
           </div>
         )}
       </div>
@@ -135,13 +135,13 @@ export default function Repairs({ t, lang, tick, canWrite, onBack, onOpenInvoice
                     {r.note && <div className="pg-money-line pg-muted"><span>{r.note}</span></div>}
                     <div className="pg-inline-actions">
                       {canWrite && r.status === 'surveyed' && (
-                        <button type="button" className="pg-btn pg-btn-sm" onClick={() => setApproving(r)}>{t('repairs.approve')}</button>
+                        <button type="button" className="pg-btn pg-btn-sm" onClick={() => { setFormError(''); setApproving(r); }}>{t('repairs.approve')}</button>
                       )}
                       {canWrite && r.status === 'approved' && (
-                        <button type="button" className="pg-btn pg-btn-sm" onClick={() => setFinishing(r)}>{t('repairs.finish')}</button>
+                        <button type="button" className="pg-btn pg-btn-sm" onClick={() => { setFormError(''); setFinishing(r); }}>{t('repairs.finish')}</button>
                       )}
                       {canWrite && r.status === 'repaired' && (
-                        <button type="button" className="pg-btn pg-btn-sm pg-btn-primary" onClick={() => setBilling(r)}>{t('repairs.bill')}</button>
+                        <button type="button" className="pg-btn pg-btn-sm pg-btn-primary" onClick={() => { setFormError(''); setBilling(r); }}>{t('repairs.bill')}</button>
                       )}
                       {r.status === 'invoiced' && r.invoiceId && (
                         <button type="button" className="pg-link-btn" onClick={() => onOpenInvoice(r.invoiceId as string)}>{t('repairs.openInvoice')}</button>
@@ -241,11 +241,12 @@ function SurveyForm({ t, lang, boxes, staffOptions, busy, onSubmit }: {
         </select>
       </Field>
       <Field label={t('repairs.damage')}>
-        <input className="pg-input" value={damageCode} onChange={(e) => setDamageCode(e.target.value)} placeholder="DENT-L" />
-      </Field>
+          <input className="pg-input" value={damageCode} onChange={(e) => setDamageCode(e.target.value)} placeholder="DENT-L" />
+        </Field>
       <Field label={t('repairs.estimate')}>
         <input className="pg-input pg-num" inputMode="decimal" value={estimate} onChange={(e) => setEstimate(e.target.value)} placeholder="0.00" />
       </Field>
+      {bad && <p className="pg-hint">{t('repairs.surveyWhy')}</p>}
       <Field label={t('tariff.currency')}>
         <select className="pg-input" value={currency} onChange={(e) => setCurrency(e.target.value as 'USD' | 'EGP')}>
           <option value="USD">USD</option>

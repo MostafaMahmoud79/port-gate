@@ -1067,7 +1067,11 @@ body.pg-modal-open { overflow: hidden; }
    The label is always the language you would switch to. */
 .pg-lang-btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 6px 10px; font-size: 12.5px; font-weight: 700; min-height: 34px; }
 .pg-lang-btn:hover { border-color: var(--brand); color: var(--brand); }
-.pg-modal-lang { margin-inline-start: auto; }
+/* The language switch and the close sit together in the corner, away from the
+   title, so neither reads as part of it. */
+.pg-modal-tools { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 4px; }
+.pg-modal-lang { min-height: 30px; padding: 4px 8px; font-size: 12px; border-color: transparent; background: transparent; color: var(--muted); }
+.pg-modal-lang:hover { border-color: var(--line); color: var(--brand); }
 
 /* ---------- carrier self-booking (book a gate slot) ---------- */
 .pg-book-head { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }

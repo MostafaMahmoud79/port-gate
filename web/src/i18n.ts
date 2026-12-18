@@ -782,6 +782,7 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'repairs.saved': { ar: 'اتسجّل', en: 'Saved' },
   'repairs.approved': { ar: 'اتعتمد', en: 'Approved' },
   'repairs.done': { ar: 'اتقفل', en: 'Finished' },
+  'repairs.surveyWhy': { ar: 'اختار الحاوية واكتب نوع التلف والتكلفة المتوقعة عشان المعاينة تتسجّل', en: 'Pick the box, then write the damage and the expected cost to record the survey' },
   'repairs.noDamaged': { ar: 'مفيش حاويات متضررة دلوقتي', en: 'No damaged boxes right now' },
 
   'settings.title': { ar: 'الإعدادات', en: 'Settings' },
