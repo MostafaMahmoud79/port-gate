@@ -118,6 +118,12 @@ export default function InvoiceDetail({ t, lang, id, tick, canWrite, onBack, onO
               <div className="pg-fact"><dt className="pg-fact-label">{t('money.dueAt')}</dt><dd className="pg-fact-value pg-num">{inv.dueAt ? fmtDate(inv.dueAt, lang) : '—'}</dd></div>
               {box && (
                 <div className="pg-fact">
+                  <dt className="pg-fact-label">{t('containers.customer')}</dt>
+                  <dd className="pg-fact-value">{customer}</dd>
+                </div>
+              )}
+              {box && (
+                <div className="pg-fact">
                   <dt className="pg-fact-label">{t('money.container')}</dt>
                   <dd className="pg-fact-value">
                     <button type="button" className="pg-link-btn pg-mono" onClick={() => onOpenContainer(box.id)}>{box.number}</button>
