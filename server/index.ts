@@ -389,8 +389,13 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
 
 export default app;
 
+// The trail's writer is installed on every runtime, the deployed function
+// included. A serverless instance that only kept its entries in memory dropped
+// them the moment it answered: the invoice and the receipt were stored, and the
+// line that says who did it was gone. Only the listener is local-only.
+yard.auditSink();
+
 if (!process.env.VERCEL) {
-  yard.auditSink();
   void Promise.all([yard.hydrate(true), yard.hydrateAudit()]).then(() =>
     app.listen(PORT, () => console.log('saha yard on http://localhost:' + PORT)));
 }
