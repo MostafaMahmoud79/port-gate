@@ -641,6 +641,8 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'audit.action.demo_reset': { ar: 'تصفير الديمو', en: 'Demo reset' },
   'audit.action.profile_updated': { ar: 'تعديل الحساب', en: 'Profile updated' },
   'audit.action.password_changed': { ar: 'تغيير كلمة المرور', en: 'Password changed' },
+  'audit.action.invoice_issued': { ar: 'إصدار فاتورة', en: 'Invoice issued' },
+  'audit.action.payment_taken': { ar: 'تحصيل دفعة', en: 'Payment taken' },
 
   'settings.title': { ar: 'الإعدادات', en: 'Settings' },
   'settings.sub': { ar: 'التعريفة والحساب ولغة الأبليكيشن', en: 'The tariff, your account and the app language' },

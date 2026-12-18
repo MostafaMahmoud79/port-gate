@@ -37,7 +37,11 @@ const DETAIL_LABEL: Record<string, { ar: string; en: string }> = {
   bytes: { ar: 'حجم الملف', en: 'Size' },
   mimeType: { ar: 'نوع الملف', en: 'File type' },
   subjectType: { ar: 'على', en: 'On' },
-  id: { ar: 'المعرّف', en: 'Id' }
+  id: { ar: 'المعرّف', en: 'Id' },
+  total: { ar: 'الإجمالي', en: 'Total' },
+  receiptNo: { ar: 'الإيصال', en: 'Receipt' },
+  method: { ar: 'طريقة الدفع', en: 'Method' },
+  note: { ar: 'ملاحظة', en: 'Note' }
 };
 
 /** What changed, in words: the trail stores fields and values, and a customer
@@ -54,6 +58,7 @@ const detailPhrase = (detail: Record<string, unknown> | null, lang: Lang, t: T):
     if (typeof value === 'boolean') text = value ? (lang === 'ar' ? 'نعم' : 'yes') : (lang === 'ar' ? 'لا' : 'no');
     else if (key === 'role') text = t('role.' + String(value));
     else if (key === 'payBasis') text = t('people.pay.' + String(value));
+    else if (key === 'method') text = t('money.method.' + String(value));
     else text = String(value);
     parts.push(name + ': ' + text);
   }
