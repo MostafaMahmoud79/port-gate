@@ -140,9 +140,10 @@ export default function InvoiceDetail({ t, lang, id, tick, canWrite, onBack, onO
                         <span className="pg-num pg-strong pg-money-total">{fmtMoney(p.amount, p.currency)}</span>
                         <span className="pg-chip pg-chip-checked">{method(p.method)}</span>
                       </div>
-                      <div className="pg-money-line pg-muted pg-num">
-                        {t('money.receivedByName')} {p.receivedByName} · {fmtDateTime(p.at, lang)}
-                        {p.reference ? ' · ' + t('money.reference') + ' ' + p.reference : ''}
+                      <div className="pg-money-line pg-muted">
+                        <span>{t('money.receivedByName')} {p.receivedByName}</span>
+                        <span className="pg-num">{fmtDateTime(p.at, lang)}</span>
+                        {p.reference ? <span className="pg-mono">{p.reference}</span> : null}
                       </div>
                     </div>
                     <div className="pg-money-act">

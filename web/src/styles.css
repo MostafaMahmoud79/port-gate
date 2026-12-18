@@ -1465,6 +1465,9 @@ html .pg-sheet-overlay .pg-sheet-item.is-on { background: color-mix(in srgb, var
    one sentence — the total, then what came in and what is left — so nothing is
    pushed to an edge on its own when the line wraps */
 .pg-money-line { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
+/* the sentence under the amounts wraps inside the row instead of pushing the
+   card past the edge of a phone */
+.pg-money-line > span { min-width: 0; overflow-wrap: anywhere; }
 .pg-row-static:hover { background: none; }
 .pg-row-click { cursor: pointer; }
 .pg-row-click:hover { background: var(--brand-tint); }
