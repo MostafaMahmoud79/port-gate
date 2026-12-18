@@ -41,7 +41,8 @@ const DETAIL_LABEL: Record<string, { ar: string; en: string }> = {
   total: { ar: 'الإجمالي', en: 'Total' },
   receiptNo: { ar: 'الإيصال', en: 'Receipt' },
   method: { ar: 'طريقة الدفع', en: 'Method' },
-  note: { ar: 'ملاحظة', en: 'Note' }
+  note: { ar: 'ملاحظة', en: 'Note' },
+  category: { ar: 'النوع', en: 'Kind' }
 };
 
 /** What changed, in words: the trail stores fields and values, and a customer

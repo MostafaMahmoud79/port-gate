@@ -1,14 +1,71 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, type Lang, type MoneyInvoice, type MoneyTotals, type StaffOut } from '../api';
+import { api, type CashDay, type Expense, type Lang, type MoneyInvoice, type MoneyTotals, type StaffOut } from '../api';
 import { EmptyState, ErrorState, Skeleton, useAsync, useMeta, useToast } from '../components/ui';
 import Dialog from '../components/Dialog';
-import { Kpi, Section } from '../components/bits';
+import { Field, Kpi, Section } from '../components/bits';
 import { Progress } from '../components/Charts';
 import { PaymentForm } from '../components/PaymentForm';
 import { errorText } from '../errors';
-import { fmtDate, fmtMoney } from '../i18n';
+import { fmtDate, fmtDateTime, fmtMoney } from '../i18n';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
+
+const CATEGORIES = ['fuel', 'power', 'maintenance', 'shift', 'transport', 'other'] as const;
+
+/** An expense leaves the drawer: what it was for, how much, and who paid it. */
+function ExpenseForm({ t, staffOptions, busy, onSubmit }: {
+  t: T;
+  staffOptions: { id: string; label: string }[];
+  busy: boolean;
+  onSubmit: (body: { category: string; description: string; amount: number; currency: 'USD' | 'EGP'; paidBy: string }) => void;
+}) {
+  const [category, setCategory] = useState<string>('fuel');
+  const [description, setDescription] = useState('');
+  const [amount, setAmount] = useState('');
+  const [currency, setCurrency] = useState<'USD' | 'EGP'>('USD');
+  const [paidBy, setPaidBy] = useState(staffOptions[0]?.id ?? '');
+  const value = Number(amount);
+  const bad = !Number.isFinite(value) || value <= 0 || description.trim() === '';
+
+  return (
+    <form
+      className="pg-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (bad) return;
+        onSubmit({ category, description: description.trim(), amount: Math.round(value * 100) / 100, currency, paidBy });
+      }}
+    >
+      <Field label={t('money.expenseCategory')}>
+        <select className="pg-input" value={category} onChange={(e) => setCategory(e.target.value)}>
+          {CATEGORIES.map((c) => <option key={c} value={c}>{t('money.exp.' + c)}</option>)}
+        </select>
+      </Field>
+      <Field label={t('money.expenseDescription')}>
+        <input className="pg-input" value={description} onChange={(e) => setDescription(e.target.value)} required />
+      </Field>
+      <div className="pg-form-2">
+        <Field label={t('money.amount')}>
+          <input className="pg-input pg-input-num" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+        </Field>
+        <Field label={t('money.method')}>
+          <select className="pg-input" value={currency} onChange={(e) => setCurrency(e.target.value === 'EGP' ? 'EGP' : 'USD')}>
+            <option value="USD">USD</option>
+            <option value="EGP">EGP</option>
+          </select>
+        </Field>
+      </div>
+      <Field label={t('money.expensePaidBy')}>
+        <select className="pg-input" value={paidBy} onChange={(e) => setPaidBy(e.target.value)} required>
+          {staffOptions.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+        </select>
+      </Field>
+      <button className="pg-btn pg-btn-primary" type="submit" disabled={busy || bad}>
+        {busy ? t('common.saving') : t('money.expenseSubmit')}
+      </button>
+    </form>
+  );
+}
 
 const POSITION_LABEL = (key: string) => 'position.' + key;
 
@@ -23,11 +80,13 @@ export default function Money({ t, lang, tick, onOpenContainer, onOpenInvoice }:
   onOpenInvoice: (id: string) => void;
 }) {
   const { data, error, loading, reload } = useAsync(() => api.invoices(), [tick]);
+  const drawer = useAsync(() => api.expenses(), [tick]);
   // The rows on screen: the server's list, with a payment's own answer written
   // straight into the row it changed so the balance moves without a refetch.
   const [rows, setRows] = useState<MoneyInvoice[] | null>(null);
   const [staff, setStaff] = useState<StaffOut[]>([]);
   const [paying, setPaying] = useState<MoneyInvoice | null>(null);
+  const [spending, setSpending] = useState(false);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
 
@@ -84,6 +143,51 @@ export default function Money({ t, lang, tick, onOpenContainer, onOpenInvoice }:
         />
       </Section>
 
+      <Section
+        title={t('money.drawer')}
+        sub={t('money.drawerSub')}
+        action={
+          <button type="button" className="pg-btn pg-btn-sm pg-btn-primary" onClick={() => setSpending(true)}>
+            {t('money.addExpense')}
+          </button>
+        }
+      >
+        {(() => {
+          const cash: CashDay = drawer.data?.cash ?? { cashIn: 0, cashOut: 0, net: 0, payments: 0, expenses: 0, currency: 'USD' };
+          const spent: Expense[] = drawer.data?.expenses ?? [];
+          return (
+            <>
+              <div className="pg-kpis pg-kpis-3">
+                <Kpi label={t('money.cashIn')} value={fmtMoney(cash.cashIn, cash.currency)} tone="ok" hint={t('money.thisDay')} />
+                <Kpi label={t('money.cashOut')} value={fmtMoney(cash.cashOut, cash.currency)} tone={cash.cashOut > 0 ? 'warn' : undefined} hint={t('money.thisDay')} />
+                <Kpi label={t('money.cashNet')} value={fmtMoney(cash.net, cash.currency)} tone={cash.net < 0 ? 'warn' : undefined} hint={t('money.thisDay')} />
+              </div>
+              {spent.length === 0 ? (
+                <p className="pg-hint">{t('money.expenseNone')}</p>
+              ) : (
+                <ul className="pg-rows">
+                  {spent.map((e) => (
+                    <li key={e.id} className="pg-money-item">
+                      <div className="pg-money-body">
+                        <div className="pg-money-top">
+                          <span className="pg-strong">{t('money.exp.' + e.category)}</span>
+                          <span className="pg-num pg-strong pg-money-total">{fmtMoney(e.amount, e.currency)}</span>
+                        </div>
+                        <div className="pg-money-line pg-muted">
+                          <span>{e.description}</span>
+                          <span>{t('money.expensePaidBy')} {e.paidByName}</span>
+                          <span className="pg-num">{fmtDateTime(e.at, lang)}</span>
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          );
+        })()}
+      </Section>
+
       <Section title={t('money.invoices')} sub={t('money.invoicesSub')}>
         {invoices.length === 0 ? (
           <EmptyState title={t('money.empty')} hint={t('money.emptyHint')} />
@@ -120,6 +224,35 @@ export default function Money({ t, lang, tick, onOpenContainer, onOpenInvoice }:
           </ul>
         )}
       </Section>
+
+      <Dialog
+        open={spending}
+        onClose={() => setSpending(false)}
+        title={t('money.expenseTitle')}
+        description={t('money.expenseSub')}
+        closeLabel={t('common.close')}
+        footer={<button type="button" className="pg-btn" onClick={() => setSpending(false)}>{t('common.cancel')}</button>}
+      >
+        <ExpenseForm
+          t={t}
+          staffOptions={staffPicker}
+          busy={busy}
+          onSubmit={async (body) => {
+            setBusy(true);
+            try {
+              const res = await api.addExpense(body);
+              toast.push(t('money.expenseDone', { amount: fmtMoney(res.expense.amount, res.expense.currency) }));
+              setSpending(false);
+              drawer.reload();
+              reload();
+            } catch (err) {
+              toast.push(errorText(t, err), 'error');
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+      </Dialog>
 
       <Dialog
         open={!!paying}

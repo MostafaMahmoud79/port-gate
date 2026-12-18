@@ -956,6 +956,77 @@ export function takePayment(input: {
   });
 }
 
+/* ---------------- the drawer: expenses and the day's cash ---------------- */
+
+export type Expense = {
+  id: string; category: string; description: string; amount: number; currency: 'USD' | 'EGP';
+  paidBy: string; paidByName: string; at: string;
+};
+
+/** What the day's cash drawer says: money in by receipt, money out by expense,
+ *  and the difference — all of it summed from the rows, never carried by hand. */
+export type CashDay = {
+  cashIn: number; cashOut: number; net: number;
+  payments: number; expenses: number; currency: 'USD' | 'EGP';
+};
+
+export function addExpense(input: {
+  category: string; description: string; amount: number; currency: 'USD' | 'EGP'; paidBy: string;
+}): Promise<Expense> {
+  return tx(async (c) => {
+    const id = 'exp-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1000);
+    await c.query(
+      `insert into saha.expenses (id, category, description, amount, currency, paid_by)
+       values ($1, $2, $3, $4, $5, $6)`,
+      [id, input.category, input.description, input.amount, input.currency, input.paidBy]
+    );
+    const res = await c.query(
+      `select e.id, e.category, e.description, e.amount, e.currency, e.paid_by, e.at, s.name_ar
+         from saha.expenses e left join saha.staff s on s.id = e.paid_by where e.id = $1`,
+      [id]
+    );
+    return expenseRow(res.rows[0] as Row);
+  });
+}
+
+const expenseRow = (r: Row): Expense => ({
+  id: String(r.id), category: String(r.category), description: String(r.description),
+  amount: Number(r.amount), currency: String(r.currency) as 'USD' | 'EGP',
+  paidBy: String(r.paid_by), paidByName: r.name_ar === null ? String(r.paid_by) : String(r.name_ar),
+  at: iso(r.at)
+});
+
+export function listExpenses(limit = 60): Promise<Expense[]> {
+  return tx(async (c) => {
+    const res = await c.query(
+      `select e.id, e.category, e.description, e.amount, e.currency, e.paid_by, e.at, s.name_ar
+         from saha.expenses e left join saha.staff s on s.id = e.paid_by
+        order by e.at desc limit ${Math.max(1, Math.min(200, limit))}`
+    );
+    return (res.rows as Row[]).map(expenseRow);
+  });
+}
+
+export function cashDay(from: string, to: string): Promise<CashDay> {
+  return tx(async (c) => {
+    const pay = await c.query(
+      "select coalesce(sum(amount), 0) as s, count(*)::int as n from saha.payments where method = 'cash' and at >= $1 and at < $2",
+      [from, to]
+    );
+    const exp = await c.query(
+      'select coalesce(sum(amount), 0) as s, count(*)::int as n from saha.expenses where at >= $1 and at < $2',
+      [from, to]
+    );
+    const cashIn = Math.round(Number((pay.rows[0] as Row).s) * 100) / 100;
+    const cashOut = Math.round(Number((exp.rows[0] as Row).s) * 100) / 100;
+    return {
+      cashIn, cashOut, net: Math.round((cashIn - cashOut) * 100) / 100,
+      payments: int((pay.rows[0] as Row).n), expenses: int((exp.rows[0] as Row).n),
+      currency: 'USD'
+    };
+  });
+}
+
 /** The receipts on one invoice, newest first. */
 export function listPayments(invoiceId: string): Promise<MoneyPayment[]> {
   return tx(async (c) => {

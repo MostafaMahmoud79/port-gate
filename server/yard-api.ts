@@ -27,6 +27,25 @@ const prop = (value: unknown, key: string): unknown =>
 
 const now = () => Date.now();
 
+/** Midnight to midnight in the yard's own timezone, as instants: the drawer is
+ *  counted for the day the people working it would call today. */
+function zoneOffsetMinutes(tz: string, at: number): number {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'longOffset' }).formatToParts(new Date(at));
+  const name = parts.find((p) => p.type === 'timeZoneName')?.value ?? 'GMT+0';
+  const m = /GMT([+-])(\d{2}):?(\d{2})?/.exec(name);
+  if (!m) return 0;
+  const sign = m[1] === '-' ? -1 : 1;
+  return sign * (Number(m[2]) * 60 + Number(m[3] ?? 0));
+}
+
+function cairoDay(at: number): { from: string; to: string } {
+  const tz = 'Africa/Cairo';
+  const offset = zoneOffsetMinutes(tz, at) * 60_000;
+  const local = at + offset;
+  const start = Math.floor(local / 86_400_000) * 86_400_000;
+  return { from: new Date(start - offset).toISOString(), to: new Date(start - offset + 86_400_000).toISOString() };
+}
+
 function recordTrail(input: Parameters<typeof audit.append>[0]) {
   return audit.append(input).catch((e: unknown) => console.error('audit append failed', e instanceof Error ? e.message : e));
 }
@@ -1374,6 +1393,35 @@ const fixName = (n: string) => { try { return Buffer.from(n, 'latin1').toString(
       if (code === 'NO_INVOICE') return res.status(404).json({ error: 'not_found', message: 'No such invoice' });
       throw e;
     }
+  });
+
+  /* ----- the drawer: expenses out, cash in, and what is left ----- */
+
+  app.post('/api/expenses', auth('manager', 'supervisor', 'accountant'), api, async (req, res) => {
+    if (!pgstore.enabled) return res.status(503).json({ error: 'no_store', message: 'The money needs the database' });
+    const category = V.oneOf(prop(req.body, 'category'), ['fuel', 'power', 'maintenance', 'shift', 'transport', 'other'] as const);
+    const currency = V.oneOf(prop(req.body, 'currency'), ['USD', 'EGP'] as const);
+    const amount = V.num(prop(req.body, 'amount'), { min: 0.01, max: 10_000_000 });
+    const description = String(prop(req.body, 'description') ?? '').trim().slice(0, 120);
+    const staff = yard.findStaff(String(prop(req.body, 'paidBy') ?? ''));
+    if (!category || !currency || amount === null || description === '') {
+      return res.status(400).json({ error: 'missing_fields', message: 'category, description, amount and currency are required' });
+    }
+    if (!staff) return res.status(400).json({ error: 'bad_staff', message: 'Pick who paid it' });
+    const expense = await pgstore.addExpense({ category, description, amount, currency, paidBy: staff.id });
+    await recordTrail({
+      actor: actor(req).username, action: 'expense_recorded', subject: expense.category,
+      detail: { amount, currency, category, staff: staff.name.en, description }
+    });
+    await yard.flushed();
+    res.json({ expense });
+  });
+
+  app.get('/api/expenses', auth('manager', 'supervisor', 'accountant'), api, async (req, res) => {
+    if (!pgstore.enabled) return res.json({ expenses: [], cash: { cashIn: 0, cashOut: 0, net: 0, payments: 0, expenses: 0, currency: 'USD' }, day: null });
+    const { from, to } = cairoDay(now());
+    const [expenses, cash] = await Promise.all([pgstore.listExpenses(60), pgstore.cashDay(from, to)]);
+    res.json({ expenses, cash, day: { from, to } });
   });
 
   app.get('/api/invoices/:id/payments', auth('manager', 'supervisor', 'accountant'), api, async (req, res) => {

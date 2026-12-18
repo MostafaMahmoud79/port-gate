@@ -452,6 +452,19 @@ export type MoneyPayment = {
 
 export type MoneyTotals = { billed: number; collected: number; outstanding: number };
 
+export type Expense = {
+  id: string;
+  category: 'fuel' | 'power' | 'maintenance' | 'shift' | 'transport' | 'other';
+  description: string;
+  amount: number;
+  currency: 'USD' | 'EGP';
+  paidBy: string;
+  paidByName: string;
+  at: string;
+};
+
+export type CashDay = { cashIn: number; cashOut: number; net: number; payments: number; expenses: number; currency: 'USD' | 'EGP' };
+
 export const api = {
   me: () => get<{ user: User | null }>('/api/auth/me'),
   login: (email: string, password: string) =>
@@ -460,6 +473,9 @@ export const api = {
 
   dashboard: () => get<Dashboard>('/api/dashboard'),
   invoices: () => get<{ invoices: MoneyInvoice[]; totals: MoneyTotals }>('/api/invoices'),
+  expenses: () => get<{ expenses: Expense[]; cash: CashDay }>('/api/expenses'),
+  addExpense: (body: { category: string; description: string; amount: number; currency: 'USD' | 'EGP'; paidBy: string }) =>
+    send<{ expense: Expense }>('/api/expenses', 'POST', body),
   invoicePayments: (id: string) => get<{ payments: MoneyPayment[] }>('/api/invoices/' + encodeURIComponent(id) + '/payments'),
   issueInvoice: (containerId: string) => send<{ invoice: MoneyInvoice }>('/api/containers/' + encodeURIComponent(containerId) + '/invoice', 'POST', {}),
   takePayment: (invoiceId: string, body: { amount: number; currency: 'USD' | 'EGP'; method: 'cash' | 'bank' | 'cheque'; receivedBy: string; reference?: string; note?: string }) =>

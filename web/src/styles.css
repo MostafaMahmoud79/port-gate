@@ -1484,6 +1484,8 @@ html .pg-sheet-overlay .pg-sheet-item.is-on { background: color-mix(in srgb, var
 .pg-money-total { margin-inline-start: auto; }
 .pg-money-act { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
 .pg-inline-actions { display: flex; align-items: center; gap: 6px; }
+/* a button in a card's head keeps its words on one line */
+.pg-card-head .pg-btn { white-space: nowrap; }
 .pg-facts-money { margin-block-start: 10px; }
 @media (max-width: 480px) {
   .pg-money-item { flex-wrap: wrap; }
