@@ -1314,6 +1314,9 @@ const fixName = (n: string) => { try { return Buffer.from(n, 'latin1').toString(
     if (!pgstore.enabled) return res.status(503).json({ error: 'no_store', message: 'The money needs the database' });
     const at = now();
     const invoice = yard.containerInvoice(c, yard.snapshot().tariff, at);
+    // A container still inside its free days owes nothing: an invoice for zero
+    // is not a record of money, it is a blank page in the ledger.
+    if (invoice.total <= 0) return res.status(400).json({ error: 'nothing_due', message: 'Nothing is due on this container yet' });
     const issuedBy = actor(req).name.ar;
     const id = 'inv-' + c.id;
     const due = new Date(at + 7 * 24 * 3600_000).toISOString();

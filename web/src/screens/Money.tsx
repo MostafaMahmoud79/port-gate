@@ -1,10 +1,16 @@
-import { api, type Lang, type MoneyInvoice, type MoneyTotals } from '../api';
-import { EmptyState, ErrorState, Skeleton, useAsync, useMeta } from '../components/ui';
+import { useEffect, useMemo, useState } from 'react';
+import { api, type Lang, type MoneyInvoice, type MoneyTotals, type StaffOut } from '../api';
+import { EmptyState, ErrorState, Skeleton, useAsync, useMeta, useToast } from '../components/ui';
+import Dialog from '../components/Dialog';
 import { Kpi, Section } from '../components/bits';
 import { Progress } from '../components/Charts';
+import { PaymentForm } from '../components/PaymentForm';
+import { errorText } from '../errors';
 import { fmtDate, fmtMoney } from '../i18n';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
+
+const POSITION_LABEL = (key: string) => 'position.' + key;
 
 /** The money, as the rows it is made of: every invoice with what was billed on
  *  it, what came in against it, and what is still owed. The arithmetic is the
@@ -16,14 +22,41 @@ export default function Money({ t, lang, tick, onOpenContainer }: {
   onOpenContainer: (id: string) => void;
 }) {
   const { data, error, loading, reload } = useAsync(() => api.invoices(), [tick]);
+  // The rows on screen: the server's list, with a payment's own answer written
+  // straight into the row it changed so the balance moves without a refetch.
+  const [rows, setRows] = useState<MoneyInvoice[] | null>(null);
+  const [staff, setStaff] = useState<StaffOut[]>([]);
+  const [paying, setPaying] = useState<MoneyInvoice | null>(null);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+
   useMeta({ title: t('money.title') + ' — ' + t('app.name'), description: t('money.sub') });
+
+  useEffect(() => {
+    api.staff().then((r) => setStaff(r.staff.filter((s) => s.active))).catch(() => setStaff([]));
+  }, []);
+
+  useEffect(() => {
+    if (data) setRows(data.invoices);
+  }, [data]);
+
+  const staffPicker = useMemo(
+    () => staff.map((s) => ({ id: s.id, label: s.name[lang] + ' — ' + t(POSITION_LABEL(s.position)) })),
+    [staff, lang, t]
+  );
 
   if (loading && !data) return <Skeleton rows={4} variant="cards" />;
   if (error || !data) return <ErrorState message={t('common.error')} onRetry={reload} retryLabel={t('common.retry')} />;
 
-  const invoices: MoneyInvoice[] = data.invoices;
-  const totals: MoneyTotals = data.totals;
-  const collected = totals.billed > 0 ? Math.round((totals.collected / totals.billed) * 100) : 0;
+  const invoices: MoneyInvoice[] = rows ?? data.invoices;
+  // The totals are the sum of the rows on screen, which is what the endpoint
+  // returns too: the arithmetic belongs to the records, not to a second count.
+  const totals: MoneyTotals = invoices.reduce((acc, i) => {
+    acc.billed = Math.round((acc.billed + i.total) * 100) / 100;
+    acc.collected = Math.round((acc.collected + i.paid) * 100) / 100;
+    acc.outstanding = Math.round((acc.outstanding + i.balance) * 100) / 100;
+    return acc;
+  }, { billed: 0, collected: 0, outstanding: 0 });
   const status = (s: MoneyInvoice['status']) => t('money.status.' + s);
 
   return (
@@ -56,22 +89,69 @@ export default function Money({ t, lang, tick, onOpenContainer }: {
         ) : (
           <ul className="pg-rows">
             {invoices.map((i) => (
-              <li key={i.id}>
-                <button type="button" className="pg-row-btn" onClick={() => { if (i.containerId) onOpenContainer(i.containerId); }}>
-                  <span className="pg-mono pg-strong">{i.no}</span>
-                  <span className={'pg-chip ' + (i.status === 'paid' ? 'pg-chip-checked' : i.balance > 0 ? 'pg-chip-warn' : '')}>{status(i.status)}</span>
-                  <span className="pg-money-line">
+              <li key={i.id} className="pg-money-item">
+                <div className="pg-money-body">
+                  <div className="pg-money-top">
+                    <span className="pg-mono pg-strong">{i.no}</span>
+                    <span className={'pg-chip ' + (i.status === 'paid' ? 'pg-chip-checked' : i.balance > 0 ? 'pg-chip-warn' : '')}>{status(i.status)}</span>
+                  </div>
+                  <div className="pg-money-line">
                     <span className="pg-num pg-strong">{fmtMoney(i.total, i.currency)}</span>
                     <span className="pg-muted pg-num">
                       {t('money.paid')} {fmtMoney(i.paid, i.currency)} · {t('money.left')} {fmtMoney(i.balance, i.currency)} · {fmtDate(i.issuedAt, lang)}
                     </span>
-                  </span>
-                </button>
+                  </div>
+                </div>
+                <div className="pg-money-act">
+                  {i.containerId && (
+                    <button type="button" className="pg-btn pg-btn-sm" onClick={() => onOpenContainer(i.containerId as string)}>
+                      {t('money.openBox')}
+                    </button>
+                  )}
+                  {i.balance > 0 && (
+                    <button type="button" className="pg-btn pg-btn-sm pg-btn-primary" onClick={() => setPaying(i)}>
+                      {t('money.collect')}
+                    </button>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
         )}
       </Section>
+
+      <Dialog
+        open={!!paying}
+        onClose={() => setPaying(null)}
+        title={t('money.payTitle')}
+        description={t('money.paySub')}
+        closeLabel={t('common.close')}
+        footer={<button type="button" className="pg-btn" onClick={() => setPaying(null)}>{t('common.cancel')}</button>}
+      >
+        {paying && (
+          <PaymentForm
+            t={t}
+            staffOptions={staffPicker}
+            currency={paying.currency}
+            balance={paying.balance}
+            busy={busy}
+            onSubmit={async (body) => {
+              setBusy(true);
+              try {
+                const res = await api.takePayment(paying.id, body);
+                toast.push(t('money.paidDone', { amount: fmtMoney(res.payment.amount, res.payment.currency), no: res.payment.receiptNo }));
+                setRows((rs) => (rs ?? []).map((x) => (x.id === res.invoice.id ? res.invoice : x)));
+                setPaying(null);
+                reload();
+              } catch (err) {
+                toast.push(errorText(t, err), 'error');
+              } finally {
+                setBusy(false);
+              }
+            }}
+          />
+        )}
+      </Dialog>
     </>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, ApiError, type ContainerDetail as Detail, type Lang, type StaffOut } from '../api';
+import { api, ApiError, type ContainerDetail as Detail, type Lang, type MoneyInvoice, type StaffOut } from '../api';
 import { errorText } from '../errors';
 import { ErrorState, Skeleton, useAsync, useMeta, useToast } from '../components/ui';
 import Dialog from '../components/Dialog';
@@ -22,6 +22,8 @@ export default function ContainerDetail({ t, lang, id, tick, bump, onBack, onOpe
   const [gating, setGating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [qr, setQr] = useState<string>('');
+  const [moneyInv, setMoneyInv] = useState<MoneyInvoice | null>(null);
+  const [issuing, setIssuing] = useState(false);
   const toast = useToast();
 
   useMeta({ title: t('box.title') + ' — ' + t('app.name'), description: t('box.clockSub') });
@@ -35,7 +37,33 @@ export default function ContainerDetail({ t, lang, id, tick, bump, onBack, onOpe
     api.qrLink(id).then((r) => setQr(r.url)).catch(() => setQr(''));
   }, [id]);
 
+  // The stored invoice for this container, when one was issued: what it says is
+  // the money record, not a second reckoning of the clock.
+  useEffect(() => {
+    let alive = true;
+    api.invoices()
+      .then((r) => { if (alive) setMoneyInv(r.invoices.find((i) => i.containerId === id) ?? null); })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, [id, tick]);
+
   const container = data?.container ?? null;
+
+  const issueInvoice = async () => {
+    if (!container) return;
+    setIssuing(true);
+    try {
+      const res = await api.issueInvoice(container.id);
+      setMoneyInv(res.invoice);
+      toast.push(t('box.invoiceIssued', { no: res.invoice.no }));
+      reload();
+      bump();
+    } catch (err) {
+      toast.push(errorText(t, err), 'error');
+    } finally {
+      setIssuing(false);
+    }
+  };
 
   const staffPicker = useMemo(
     () => staff.map((s) => ({ id: s.id, label: s.name[lang] + ' — ' + t(POSITION_LABEL(s.position)) })),
@@ -136,7 +164,20 @@ export default function ContainerDetail({ t, lang, id, tick, bump, onBack, onOpe
       <Section
         title={t('box.invoice')}
         sub={t('box.invoiceSub')}
-        action={<button type="button" className="pg-btn pg-btn-sm" onClick={() => onOpenInvoice(c.id)}>{t('common.print')}</button>}
+        action={
+          <div className="pg-inline-actions">
+            {moneyInv ? (
+              <span className={'pg-chip ' + (moneyInv.status === 'paid' ? 'pg-chip-checked' : moneyInv.balance > 0 ? 'pg-chip-warn' : '')}>
+                {t('money.status.' + moneyInv.status)}
+              </span>
+            ) : canWrite && c.charge.amount > 0 ? (
+              <button type="button" className="pg-btn pg-btn-sm pg-btn-primary" onClick={issueInvoice} disabled={issuing}>
+                {issuing ? t('common.saving') : t('box.issueInvoice')}
+              </button>
+            ) : null}
+            <button type="button" className="pg-btn pg-btn-sm" onClick={() => onOpenInvoice(c.id)}>{t('common.print')}</button>
+          </div>
+        }
       >
         {c.invoice.lines.length === 0 ? (
           <p className="pg-hint">{t('invoice.freeNote', { n: c.charge.freeDays })}</p>
@@ -169,6 +210,18 @@ export default function ContainerDetail({ t, lang, id, tick, bump, onBack, onOpe
               </tfoot>
             </table>
           </div>
+        )}
+        {moneyInv ? (
+          <dl className="pg-facts pg-facts-money">
+            <div className="pg-fact"><dt className="pg-fact-label">{t('money.invoiceNo')}</dt><dd className="pg-fact-value pg-mono">{moneyInv.no}</dd></div>
+            <div className="pg-fact"><dt className="pg-fact-label">{t('money.billed')}</dt><dd className="pg-fact-value pg-num">{fmtMoney(moneyInv.total, moneyInv.currency)}</dd></div>
+            <div className="pg-fact"><dt className="pg-fact-label">{t('money.paid')}</dt><dd className="pg-fact-value pg-num">{fmtMoney(moneyInv.paid, moneyInv.currency)}</dd></div>
+            <div className="pg-fact"><dt className="pg-fact-label">{t('money.left')}</dt><dd className="pg-fact-value pg-num pg-strong">{fmtMoney(moneyInv.balance, moneyInv.currency)}</dd></div>
+          </dl>
+        ) : c.charge.amount > 0 ? (
+          <p className="pg-hint">{t('box.issueFirst')}</p>
+        ) : (
+          <p className="pg-hint">{t('box.nothingDue')}</p>
         )}
       </Section>
 

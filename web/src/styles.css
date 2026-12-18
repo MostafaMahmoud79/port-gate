@@ -1471,6 +1471,19 @@ html .pg-sheet-overlay .pg-sheet-item.is-on { background: color-mix(in srgb, var
   .pg-row-btn > *:nth-child(3) { grid-column: 1 / -1; }
 }
 
+/* a money row: the invoice and its state, the amounts under them, and what can
+   be done about it on the same row */
+.pg-money-item { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line-2); padding: 10px 2px; }
+.pg-money-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.pg-money-top { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.pg-money-act { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.pg-inline-actions { display: flex; align-items: center; gap: 6px; }
+.pg-facts-money { margin-block-start: 10px; }
+@media (max-width: 480px) {
+  .pg-money-item { flex-wrap: wrap; }
+  .pg-money-act { width: 100%; justify-content: flex-end; }
+}
+
 .pg-chart { display: flex; flex-direction: column; gap: 6px; }
 .pg-chart svg { width: 100%; height: 168px; display: block; overflow: visible; }
 .pg-chart-grid { stroke: var(--line-2); stroke-width: 1; }
