@@ -842,6 +842,8 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'attention.clear': { ar: 'مفيش حاجة مستنية', en: 'Nothing waiting' },
   'attention.clearSub': { ar: 'كل حاجة متحرّكة أو مقفولة', en: 'Everything is moving or closed' },
   'attention.clearHint': { ar: 'مفيش إصلاح مستني اعتماد، ولا فاتورة عدّت، ولا وردية مفتوحة.', en: 'No repair waiting on approval, no invoice past its date, no shift left open.' },
+  'attention.exposure': { ar: 'إجمالي المستحق عليها', en: 'Total exposure' },
+  'attention.more': { ar: 'و{n} كمان — اعرضهم', en: '{n} more — show them' },
   'attention.barHint': { ar: 'إصلاحات مستنية اعتماد، فواتير عدّت، أيام مجانية بتخلص — كل واحدة بتفتح اللي هي عنها', en: 'Repairs waiting, invoices past their date, free days ending — each one opens what it is about' },
   'attention.act': { ar: 'محتاج تصرّف', en: 'Needs action' },
   'attention.repairWaiting': { ar: 'إصلاحات مستنية اعتماد', en: 'Repairs waiting on approval' },
