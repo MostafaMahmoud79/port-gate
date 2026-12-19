@@ -725,7 +725,8 @@ export function buildSeed(now = Date.now()): YardData {
   const tariff: Tariff = {
     yardId: 'ALX-DEKHEILA',
     yardName: { ar: 'ساحة الدخيلة', en: 'El Dekheila yard' },
-    currency: 'USD',
+    // An Alexandria yard bills in جنيه; the published tariff is quoted in it.
+    currency: 'EGP',
     freeDays: 5,
     rate20: 10,
     rate40: 20,

@@ -1,0 +1,10 @@
+import pg from 'pg';
+import { readFileSync } from 'node:fs';
+const c = new pg.Client({ connectionString: readFileSync('/tmp/pgurl', 'utf8').trim(), ssl: { rejectUnauthorized: false } });
+await c.connect();
+await c.query('begin');
+await c.query("select set_config('saha.position', 'operations_manager', true)");
+console.log('invoices:', (await c.query("select no, currency, total from saha.invoices order by issued_at desc limit 6")).rows);
+console.log('counts:', (await c.query("select currency, count(*) from saha.invoices group by currency")).rows);
+console.log('payments:', (await c.query("select receipt_no, currency, amount from saha.payments order by at desc limit 4")).rows);
+await c.query('commit'); await c.end();

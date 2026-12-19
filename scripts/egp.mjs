@@ -1,0 +1,15 @@
+import pg from 'pg';
+import { readFileSync } from 'node:fs';
+const c = new pg.Client({ connectionString: readFileSync('/tmp/pgurl', 'utf8').trim(), ssl: { rejectUnauthorized: false } });
+await c.connect();
+await c.query('begin');
+await c.query("select set_config('saha.position', 'operations_manager', true)");
+const inv = await c.query("update saha.invoices set currency = 'EGP' where currency = 'USD' returning no, total");
+const pay = await c.query("update saha.payments set currency = 'EGP' where currency = 'USD' returning receipt_no, amount");
+const exp = await c.query("update saha.expenses set currency = 'EGP' where currency = 'USD' returning id, amount");
+const rep = await c.query("update saha.repairs set currency = 'EGP' where currency = 'USD' returning damage_code, charge_amount");
+await c.query('commit');
+console.log('invoices:', inv.rows.map((r) => r.no + ' ' + r.total).join(', '));
+console.log('payments:', pay.rows.map((r) => r.receipt_no + ' ' + r.amount).join(', '));
+console.log('expenses:', exp.rowCount, 'repairs:', rep.rowCount);
+await c.end();
