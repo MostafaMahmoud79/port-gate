@@ -35,6 +35,7 @@ import Shift from './screens/Shift';
 import Repairs from './screens/Repairs';
 import Portal from './screens/Portal';
 import Attention from './screens/Attention';
+import Plan from './screens/Plan';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 type Route = 'dashboard' | 'map' | 'containers' | 'yard' | 'gate' | 'vessels' | 'warehouses' | 'people' | 'money' | 'reports' | 'import' | 'audit' | 'settings';
@@ -186,12 +187,16 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
   const repairsPath = seg === 'repairs';
   const portalPath = seg === 'portal';
   const attentionPath = seg === 'alerts';
+  const planPath = seg === 'plan';
   const current: Route = (Object.keys(ROUTE_PATH) as Route[]).find((r) => ROUTE_PATH[r] === '/' + seg) ?? routes[0] ?? 'containers';
-  const inSection = !containerMatch && !vesselMatch && !invoiceMatch && !moneyMatch && !shiftPath && !repairsPath && !portalPath && !attentionPath && !warehouseMatch && routes.includes(current);
+  const inSection = !containerMatch && !vesselMatch && !invoiceMatch && !moneyMatch && !shiftPath && !repairsPath && !portalPath && !attentionPath && !planPath && !warehouseMatch && routes.includes(current);
 
   const screen = (() => {
     if (shiftPath) {
       return <Shift t={t} lang={lang} tick={tick} canWrite={canWrite} onBack={() => navigate('/money')} />;
+    }
+    if (planPath) {
+      return <Plan t={t} lang={lang} tick={tick} canWrite={canWrite} onBack={() => navigate('/yard')} onPlaced={bump} />;
     }
     if (attentionPath) {
       return (

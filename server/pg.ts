@@ -372,6 +372,12 @@ export function saveCollection(key: string, rows: unknown[]): Promise<void> {
             line_id: await refId(c, 'shipping_lines', x.line),
             customer_id: await refId(c, 'customers', x.customer),
             vessel_id: x.vesselId, bl_no: x.blNo, acid: x.acid, seal_no: x.sealNo,
+            // the cargo columns are not null in the table, and a container saved
+            // without them fails the whole collection: they ride with the row.
+            commodity: x.commodity ?? '',
+            cargo_value: String(x.cargoValue ?? 0),
+            dest_country_ar: x.destCountry?.ar ?? null, dest_country_en: x.destCountry?.en ?? null,
+            discharge_port_ar: x.dischargePort?.ar ?? null, discharge_port_en: x.dischargePort?.en ?? null,
             status: x.status, block: x.position?.block ?? null,
             row_no: x.position ? String(x.position.row) : null,
             tier: x.position ? String(x.position.tier) : null,

@@ -25,6 +25,19 @@ export type FileRecord = {
   note: string | null;
 };
 
+export type PlanSuggestion = {
+  containerId: string; number: string; size: 20 | 40; dg: boolean;
+  condition: 'good' | 'damaged'; line: Bi; customer: Bi;
+  position: { block: string; row: number; tier: number };
+  reasons: string[];
+};
+
+export type Plan = {
+  occupancy: Array<{ block: string; used: number; capacity: number; forty: number; dg: number }>;
+  suggestions: PlanSuggestion[];
+  waiting: number;
+};
+
 export type PortalParty = {
   key: string; nameAr: string; nameEn: string; kind: 'customer' | 'line';
   containers: number; due: number; inYard: number;
@@ -537,6 +550,7 @@ export const api = {
   dashboard: () => get<Dashboard>('/api/dashboard'),
   invoices: () => get<{ invoices: MoneyInvoice[]; totals: MoneyTotals }>('/api/invoices'),
   expenses: () => get<{ expenses: Expense[]; cash: CashDay }>('/api/expenses'),
+  plan: () => get<Plan>('/api/plan'),
   portal: () => get<{ customers: PortalParty[]; lines: PortalParty[] }>('/api/portal'),
   portalAccount: (kind: 'customer' | 'line', key: string) =>
     get<PortalAccount>('/api/portal/' + kind + '/' + encodeURIComponent(key)),

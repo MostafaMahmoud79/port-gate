@@ -1305,6 +1305,72 @@ const fixName = (n: string) => { try { return Buffer.from(n, 'latin1').toString(
     });
   });
 
+  /* ----- where a box should go: the yard's own suggestion, with its reasons ----- */
+  app.get('/api/plan', auth('manager', 'supervisor', 'clerk'), api, (req, res) => {
+    const snap = yard.snapshot();
+    const BLOCKS = ['A', 'B', 'C', 'D'];
+    const ROWS = 24;
+    const TIERS = 4;
+    const placed = snap.containers.filter((c) => c.position);
+    const key = (b: string, r: number, t: number) => b + ':' + r + ':' + t;
+    const taken = new Set(placed.map((c) => key(c.position!.block, c.position!.row, c.position!.tier)));
+
+    const occupancy = BLOCKS.map((b) => {
+      const inBlock = placed.filter((c) => c.position!.block === b);
+      return {
+        block: b, used: inBlock.length, capacity: ROWS * TIERS,
+        forty: inBlock.filter((c) => c.size === 40).length,
+        dg: inBlock.filter((c) => c.dg).length
+      };
+    });
+
+    // boxes with no place yet, the ones a planner actually has to decide about
+    const waiting = snap.containers.filter((c) => !c.position && c.status !== 'delivered');
+
+    const suggestions = waiting.slice(0, 8).map((c) => {
+      const reasons: string[] = [];
+      // a box that must come out again soon — damaged, or dangerous — sits on the ground
+      const groundOnly = c.dg || c.condition === 'damaged';
+      // and a dangerous box goes to the block that already has the fewest of them
+      const ordered = [...occupancy].sort((a, b) => {
+        if (c.dg) return a.dg - b.dg || a.used - b.used;
+        return a.used - b.used;
+      });
+      let chosen: { block: string; row: number; tier: number } | null = null;
+      for (const block of ordered) {
+        const inBlock = placed.filter((x) => x.position!.block === block.block);
+        const rowsWithForty = new Set(inBlock.filter((x) => x.size === c.size).map((x) => x.position!.row));
+        // the same size in the same row first: a 40ft box beside 20ft boxes wastes the row
+        const rowOrder = [...Array(ROWS).keys()].map((i) => i + 1)
+          .sort((r1, r2) => Number(rowsWithForty.has(r2)) - Number(rowsWithForty.has(r1)));
+        for (const row of rowOrder) {
+          const tiers = groundOnly ? [1] : [1, 2, 3, 4];
+          for (const tier of tiers) {
+            if (taken.has(key(block.block, row, tier))) continue;
+            // never leave a box floating above an empty slot
+            if (tier > 1 && !taken.has(key(block.block, row, tier - 1))) continue;
+            chosen = { block: block.block, row, tier };
+            if (rowsWithForty.has(row)) reasons.push('same_size_row');
+            if (tier === 1) reasons.push('ground');
+            reasons.push(block.block === (ordered[0]?.block ?? block.block) ? 'least_loaded_block' : 'spreads_load');
+            break;
+          }
+          if (chosen) break;
+        }
+        if (chosen) break;
+      }
+      if (!chosen) return null;
+      if (groundOnly) reasons.push(c.dg ? 'dangerous_ground' : 'damaged_ground');
+      taken.add(key(chosen.block, chosen.row, chosen.tier));
+      return {
+        containerId: c.id, number: c.number, size: c.size, dg: c.dg, condition: c.condition,
+        line: c.line, customer: c.customer, position: chosen, reasons
+      };
+    }).filter((x) => x !== null);
+
+    res.json({ occupancy, suggestions, waiting: waiting.length });
+  });
+
   /* ----- what needs attention: the yard's own answer to «where do I look today» ----- */
   app.get('/api/alerts', auth('manager', 'supervisor', 'clerk', 'accountant'), api, async (req, res) => {
     const at = now();
