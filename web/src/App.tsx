@@ -34,6 +34,7 @@ import InvoiceDetail from './screens/InvoiceDetail';
 import Shift from './screens/Shift';
 import Repairs from './screens/Repairs';
 import Portal from './screens/Portal';
+import Attention from './screens/Attention';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 type Route = 'dashboard' | 'map' | 'containers' | 'yard' | 'gate' | 'vessels' | 'warehouses' | 'people' | 'money' | 'reports' | 'import' | 'audit' | 'settings';
@@ -184,12 +185,26 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
   const shiftPath = seg === 'shift';
   const repairsPath = seg === 'repairs';
   const portalPath = seg === 'portal';
+  const attentionPath = seg === 'alerts';
   const current: Route = (Object.keys(ROUTE_PATH) as Route[]).find((r) => ROUTE_PATH[r] === '/' + seg) ?? routes[0] ?? 'containers';
-  const inSection = !containerMatch && !vesselMatch && !invoiceMatch && !moneyMatch && !shiftPath && !repairsPath && !portalPath && !warehouseMatch && routes.includes(current);
+  const inSection = !containerMatch && !vesselMatch && !invoiceMatch && !moneyMatch && !shiftPath && !repairsPath && !portalPath && !attentionPath && !warehouseMatch && routes.includes(current);
 
   const screen = (() => {
     if (shiftPath) {
       return <Shift t={t} lang={lang} tick={tick} canWrite={canWrite} onBack={() => navigate('/money')} />;
+    }
+    if (attentionPath) {
+      return (
+        <Attention
+          t={t} lang={lang} tick={tick} onBack={() => navigate('/dashboard')}
+          onOpen={(target) => {
+            if (target.kind === 'container') navigate('/containers/' + encodeURIComponent(target.id));
+            else if (target.kind === 'invoice') navigate('/money/' + encodeURIComponent(target.id));
+            else if (target.kind === 'repair') navigate('/repairs');
+            else navigate('/shift');
+          }}
+        />
+      );
     }
     if (portalPath) {
       return <Portal t={t} lang={lang} tick={tick} onBack={() => navigate('/money')} onOpenContainer={openContainer} />;
@@ -234,7 +249,7 @@ export default function App({ boot = null }: { boot?: Boot | null }) {
       );
     }
     switch (current) {
-      case 'dashboard': return <Dashboard t={t} lang={lang} tick={tick} onOpen={openContainer} />;
+      case 'dashboard': return <Dashboard t={t} lang={lang} tick={tick} onOpen={openContainer} onOpenAttention={() => navigate('/alerts')} />;
       case 'map':
         return (
           <MapScreen

@@ -346,14 +346,20 @@ export type NotificationItem = {
   href: string;
 };
 
+export type AlertKind =
+  | 'free_days_ending' | 'overdue' | 'damaged' | 'dg'
+  | 'repair_waiting' | 'repair_unbilled' | 'invoice_overdue' | 'shift_open';
+
 export type Alert = {
   id: string;
-  kind: 'free_days_ending' | 'overdue' | 'damaged' | 'dg';
-  containerId: string;
+  kind: AlertKind;
+  containerId?: string;
   number: string;
   daysLeft: number;
   amount: number;
   currency: 'USD' | 'EGP';
+  detail?: string | null;
+  target?: { kind: 'container' | 'invoice' | 'repair' | 'shift'; id: string };
 };
 
 export type AuditEntry = {

@@ -281,6 +281,11 @@ table.pg-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .pg-variance-row[data-bad="true"] { background: var(--danger-tint); color: var(--danger); font-weight: 600; }
 
 /* ---------- reports ---------- */
+.pg-attention-bar { display: flex; align-items: center; gap: 10px; width: 100%; text-align: start; background: var(--brand-tint); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-block-end: 14px; cursor: pointer; color: var(--ink); }
+.pg-attention-bar:hover { border-color: var(--brand); }
+.pg-attention-label { font-weight: 800; font-size: 14px; }
+.pg-attention-count { font-size: 18px; font-weight: 800; color: var(--brand); }
+.pg-attention-hint { font-size: 12px; color: var(--muted); }
 .pg-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
 .pg-kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
 .pg-kpi-label { font-size: 12px; color: var(--muted); }

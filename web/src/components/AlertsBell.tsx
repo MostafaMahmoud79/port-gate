@@ -6,7 +6,7 @@ type T = (k: string, v?: Record<string, string | number>) => string;
 
 /** The bell carries the alerts the yard derives from the clock: free days
  *  ending and boxes already costing their customer money. */
-export default function AlertsBell({ t, onOpen }: { t: T; onOpen: (containerId: string) => void }) {
+export default function AlertsBell({ t, onOpen, onSeeAll }: { t: T; onOpen: (containerId: string) => void; onSeeAll: () => void }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Alert[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -58,8 +58,8 @@ export default function AlertsBell({ t, onOpen }: { t: T; onOpen: (containerId: 
           <ul className="pg-notif-list">
             {items.map((a) => (
               <li key={a.id} className="pg-notif-item">
-                <button type="button" className="pg-link-btn" onClick={() => { setOpen(false); onOpen(a.containerId); }}>
-                  <span className="pg-notif-kind">{a.kind === 'overdue' ? t('alerts.overdue') : t('alerts.freeEnding')}</span>
+                <button type="button" className="pg-link-btn" onClick={() => { setOpen(false); if (a.containerId) onOpen(a.containerId); }}>
+                  <span className="pg-notif-kind">{a.kind === 'overdue' ? t('alerts.overdue') : a.kind === 'free_days_ending' ? t('alerts.freeEnding') : t('attention.act')}</span>
                   <span className="pg-notif-msg pg-mono">{a.number}</span>
                   <span className="pg-notif-time pg-num">
                     {a.daysLeft < 0 ? t('containers.over', { n: Math.abs(a.daysLeft) }) : t('containers.left', { n: a.daysLeft })}
@@ -68,6 +68,7 @@ export default function AlertsBell({ t, onOpen }: { t: T; onOpen: (containerId: 
               </li>
             ))}
           </ul>
+          <button type="button" className="pg-notif-all" onClick={() => { setOpen(false); onSeeAll(); }}>{t('alerts.seeAll')}</button>
         </div>
       )}
     </div>

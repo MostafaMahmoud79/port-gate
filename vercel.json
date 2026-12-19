@@ -33,6 +33,7 @@
     { "source": "/shift", "destination": "/api/index" },
     { "source": "/repairs", "destination": "/api/index" },
     { "source": "/portal", "destination": "/api/index" },
+    { "source": "/alerts", "destination": "/api/index" },
     { "source": "/reports", "destination": "/api/index" },
     { "source": "/import", "destination": "/api/index" },
     { "source": "/audit", "destination": "/api/index" },

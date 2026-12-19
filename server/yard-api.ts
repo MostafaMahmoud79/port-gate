@@ -1305,10 +1305,69 @@ const fixName = (n: string) => { try { return Buffer.from(n, 'latin1').toString(
     });
   });
 
-  /* ----- alerts ----- */
-  app.get('/api/alerts', auth('manager', 'supervisor', 'clerk', 'accountant'), api, (req, res) => {
-    const list = yard.alerts(now());
-    res.json({ alerts: list, counts: { freeEnding: list.filter((a) => a.kind === 'free_days_ending').length, overdue: list.filter((a) => a.kind === 'overdue').length } });
+  /* ----- what needs attention: the yard's own answer to «where do I look today» ----- */
+  app.get('/api/alerts', auth('manager', 'supervisor', 'clerk', 'accountant'), api, async (req, res) => {
+    const at = now();
+    // the clock's own alerts: free days running out, and boxes already costing money
+    const out: Array<Record<string, unknown>> = yard.alerts(at).map((a) => ({
+      ...a, target: { kind: 'container', id: a.containerId }
+    }));
+
+    if (pgstore.enabled) {
+      // money the yard has done the work for and not yet asked for
+      const repairs = await pgstore.listRepairs(300);
+      for (const r of repairs) {
+        if (r.status === 'surveyed') {
+          out.push({
+            id: 'repair_waiting:' + r.id, kind: 'repair_waiting', containerId: r.containerId,
+            number: r.containerNumber, daysLeft: 0, amount: r.estimate, currency: r.currency,
+            detail: r.damageCode, target: { kind: 'repair', id: r.id }
+          });
+        } else if (r.status === 'repaired') {
+          out.push({
+            id: 'repair_unbilled:' + r.id, kind: 'repair_unbilled', containerId: r.containerId,
+            number: r.containerNumber, daysLeft: 0, amount: r.chargeAmount, currency: r.currency,
+            detail: r.workshop, target: { kind: 'repair', id: r.id }
+          });
+        }
+      }
+      // invoices whose date has passed with money still on them
+      const invoices = await pgstore.listInvoices(300);
+      for (const i of invoices) {
+        if (i.balance <= 0.005 || !i.dueAt) continue;
+        const late = Math.floor((at - new Date(i.dueAt).getTime()) / 86_400_000);
+        if (late < 0) continue;
+        out.push({
+          id: 'invoice_overdue:' + i.id, kind: 'invoice_overdue', number: i.no,
+          daysLeft: -late, amount: i.balance, currency: i.currency,
+          detail: i.containerId ?? null, target: { kind: 'invoice', id: i.id }
+        });
+      }
+      // a drawer left open overnight
+      const open = await pgstore.currentShift();
+      if (open) {
+        const hours = Math.floor((at - new Date(open.openedAt).getTime()) / 3_600_000);
+        if (hours >= 12) {
+          out.push({
+            id: 'shift_open:' + open.id, kind: 'shift_open', number: open.cashierName,
+            daysLeft: 0, amount: open.float, currency: open.currency, detail: String(hours),
+            target: { kind: 'shift', id: open.id }
+          });
+        }
+      }
+    }
+
+    res.json({
+      alerts: out,
+      counts: {
+        freeEnding: out.filter((a) => a.kind === 'free_days_ending').length,
+        overdue: out.filter((a) => a.kind === 'overdue').length,
+        repairWaiting: out.filter((a) => a.kind === 'repair_waiting').length,
+        repairUnbilled: out.filter((a) => a.kind === 'repair_unbilled').length,
+        invoiceOverdue: out.filter((a) => a.kind === 'invoice_overdue').length,
+        shiftOpen: out.filter((a) => a.kind === 'shift_open').length
+      }
+    });
   });
 
   /* ----- audit ----- */

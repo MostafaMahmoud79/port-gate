@@ -6,10 +6,12 @@ import { fmtDateTime, fmtMoney, fmtNum } from '../i18n';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 
-export default function Dashboard({ t, lang, tick, onOpen }: {
-  t: T; lang: Lang; tick: number; onOpen: (id: string) => void;
+export default function Dashboard({ t, lang, tick, onOpen, onOpenAttention }: {
+  t: T; lang: Lang; tick: number; onOpen: (id: string) => void; onOpenAttention: () => void;
 }) {
   const { data, error, loading, reload } = useAsync<DashboardData>(() => api.dashboard(), [tick]);
+  const attention = useAsync(() => api.alerts(), [tick]);
+  const attentionCount = attention.data?.alerts.length ?? 0;
   useMeta({ title: t('dash.title') + ' — ' + t('app.name'), description: t('dash.sub') });
 
   if (loading && !data) return <Skeleton rows={4} variant="cards" />;
@@ -26,6 +28,12 @@ export default function Dashboard({ t, lang, tick, onOpen }: {
         </div>
         <button className="pg-btn pg-btn-sm" onClick={reload}>{t('common.refresh')}</button>
       </div>
+
+      <button type="button" className="pg-attention-bar" onClick={onOpenAttention}>
+        <span className="pg-attention-label">{t('attention.title')}</span>
+        <span className="pg-attention-count pg-num">{attentionCount}</span>
+        <span className="pg-attention-hint">{attentionCount > 0 ? t('attention.barHint') : t('attention.clearHint')}</span>
+      </button>
 
       <div className="pg-kpis">
         <Kpi label={t('dash.inYard')} value={data.containers.inYard + data.containers.pending} hint={t('dash.onQuay') + ' ' + fmtNum(data.containers.onQuay)} />
