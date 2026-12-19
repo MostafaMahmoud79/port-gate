@@ -134,7 +134,7 @@ export default function Portal({ t, lang, tick, onBack, onOpenContainer }: {
                     <button type="button" className="pg-link-btn pg-strong" onClick={() => setOpen({ kind: p.kind, key: p.nameAr })}>
                       {lang === 'ar' ? p.nameAr : p.nameEn}
                     </button>
-                    <span className="pg-num pg-strong pg-money-total">{fmtMoney(p.due, 'USD')}</span>
+                    <span className="pg-num pg-strong pg-money-total">{fmtMoney(p.due, list.data?.currency ?? 'EGP')}</span>
                   </div>
                   <div className="pg-money-line pg-muted">
                     <span>{t('portal.boxCount', { n: p.containers })}</span>

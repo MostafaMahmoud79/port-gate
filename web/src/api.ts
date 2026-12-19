@@ -551,7 +551,7 @@ export const api = {
   invoices: () => get<{ invoices: MoneyInvoice[]; totals: MoneyTotals }>('/api/invoices'),
   expenses: () => get<{ expenses: Expense[]; cash: CashDay }>('/api/expenses'),
   plan: () => get<Plan>('/api/plan'),
-  portal: () => get<{ customers: PortalParty[]; lines: PortalParty[] }>('/api/portal'),
+  portal: () => get<{ currency: 'USD' | 'EGP'; customers: PortalParty[]; lines: PortalParty[] }>('/api/portal'),
   portalAccount: (kind: 'customer' | 'line', key: string) =>
     get<PortalAccount>('/api/portal/' + kind + '/' + encodeURIComponent(key)),
   repairs: () => get<{ repairs: Repair[] }>('/api/repairs'),

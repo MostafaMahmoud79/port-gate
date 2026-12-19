@@ -13,16 +13,17 @@ type T = (k: string, v?: Record<string, string | number>) => string;
 const CATEGORIES = ['labour', 'fuel', 'maintenance', 'utilities', 'equipment_hire', 'other'] as const;
 
 /** An expense leaves the drawer: what it was for, how much, and who paid it. */
-function ExpenseForm({ t, staffOptions, busy, onSubmit }: {
+function ExpenseForm({ t, staffOptions, busy, defaultCurrency, onSubmit }: {
   t: T;
   staffOptions: { id: string; label: string }[];
   busy: boolean;
+  defaultCurrency: 'USD' | 'EGP';
   onSubmit: (body: { category: string; description: string; amount: number; currency: 'USD' | 'EGP'; paidBy: string }) => void;
 }) {
   const [category, setCategory] = useState<string>('fuel');
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
-  const [currency, setCurrency] = useState<'USD' | 'EGP'>('USD');
+  const [currency, setCurrency] = useState<'USD' | 'EGP'>(defaultCurrency);
   const [paidBy, setPaidBy] = useState(staffOptions[0]?.id ?? '');
   const value = Number(amount);
   const bad = !Number.isFinite(value) || value <= 0 || description.trim() === '';
@@ -120,6 +121,9 @@ export default function Money({ t, lang, tick, onOpenContainer, onOpenInvoice, o
     acc.outstanding = Math.round((acc.outstanding + i.balance) * 100) / 100;
     return acc;
   }, { billed: 0, collected: 0, outstanding: 0 });
+  // every invoice carries the yard's currency; the totals are shown in it, not
+  // in a hard-coded dollar
+  const moneyCur = invoices[0]?.currency ?? 'EGP';
   const status = (s: MoneyInvoice['status']) => t('money.status.' + s);
 
   return (
@@ -133,16 +137,16 @@ export default function Money({ t, lang, tick, onOpenContainer, onOpenInvoice, o
 
       <Section title={t('money.totals')} sub={t('money.totalsSub')}>
         <div className="pg-kpis pg-kpis-3">
-          <Kpi label={t('money.billed')} value={fmtMoney(totals.billed, 'USD')} />
-          <Kpi label={t('money.collected')} value={fmtMoney(totals.collected, 'USD')} tone="ok" />
-          <Kpi label={t('money.outstanding')} value={fmtMoney(totals.outstanding, 'USD')} tone={totals.outstanding > 0 ? 'warn' : undefined} />
+          <Kpi label={t('money.billed')} value={fmtMoney(totals.billed, moneyCur)} />
+          <Kpi label={t('money.collected')} value={fmtMoney(totals.collected, moneyCur)} tone="ok" />
+          <Kpi label={t('money.outstanding')} value={fmtMoney(totals.outstanding, moneyCur)} tone={totals.outstanding > 0 ? 'warn' : undefined} />
         </div>
         <Progress
           value={totals.collected}
           max={Math.max(1, totals.billed)}
-          valueLabel={fmtMoney(totals.collected, 'USD') + ' / ' + fmtMoney(totals.billed, 'USD')}
+          valueLabel={fmtMoney(totals.collected, moneyCur) + ' / ' + fmtMoney(totals.billed, moneyCur)}
           label={t('money.collectedOf')}
-          hint={t('money.toCollect', { n: fmtMoney(totals.outstanding, 'USD') })}
+          hint={t('money.toCollect', { n: fmtMoney(totals.outstanding, moneyCur) })}
         />
       </Section>
 
@@ -242,6 +246,7 @@ export default function Money({ t, lang, tick, onOpenContainer, onOpenInvoice, o
         footer={<button type="button" className="pg-btn" onClick={() => setSpending(false)}>{t('common.cancel')}</button>}
       >
         <ExpenseForm
+          defaultCurrency={moneyCur}
           t={t}
           staffOptions={staffPicker}
           busy={busy}

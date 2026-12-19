@@ -49,7 +49,7 @@ export default function Shift({ t, lang, tick, canWrite, onBack }: {
   const cashIn = payments.filter((p) => p.method === 'cash').reduce((s, p) => s + p.amount, 0);
   const cashOut = expenses.reduce((s, e) => s + e.amount, 0);
   const expected = record ? Math.round((record.float + cashIn - cashOut) * 100) / 100 : 0;
-  const currency = record?.currency ?? 'USD';
+  const currency = record?.currency ?? 'EGP';
   const diff = record && record.counted !== null ? record.difference ?? 0 : null;
 
   return (
@@ -170,6 +170,7 @@ export default function Shift({ t, lang, tick, canWrite, onBack }: {
           t={t}
           staffOptions={staffPicker}
           busy={busy}
+          currency={currency}
           onSubmit={async (body) => {
             setBusy(true);
             try {
@@ -226,15 +227,15 @@ export default function Shift({ t, lang, tick, canWrite, onBack }: {
   );
 }
 
-function OpenForm({ t, staffOptions, busy, onSubmit }: {
+function OpenForm({ t, staffOptions, busy, currency, onSubmit }: {
   t: T;
   staffOptions: { id: string; label: string }[];
   busy: boolean;
+  currency: 'USD' | 'EGP';
   onSubmit: (body: { cashier: string; float: number; currency: 'USD' | 'EGP' }) => void;
 }) {
   const [cashier, setCashier] = useState(staffOptions[0]?.id ?? '');
   const [float, setFloat] = useState('0');
-  const [currency, setCurrency] = useState<'USD' | 'EGP'>('USD');
   const value = Number(float);
   const bad = !Number.isFinite(value) || value < 0 || !cashier;
 
@@ -256,11 +257,9 @@ function OpenForm({ t, staffOptions, busy, onSubmit }: {
         <Field label={t('shift.float')} hint={t('shift.floatHint')}>
           <input className="pg-input pg-input-num" inputMode="decimal" value={float} onChange={(e) => setFloat(e.target.value)} required />
         </Field>
+        {/* the drawer is the yard's money: the currency is not a choice */}
         <Field label={t('money.method')}>
-          <select className="pg-input" value={currency} onChange={(e) => setCurrency(e.target.value === 'EGP' ? 'EGP' : 'USD')}>
-            <option value="USD">USD</option>
-            <option value="EGP">EGP</option>
-          </select>
+          <input className="pg-input" value={currency} readOnly tabIndex={-1} />
         </Field>
       </div>
       <button className="pg-btn pg-btn-primary" type="submit" disabled={busy || bad}>

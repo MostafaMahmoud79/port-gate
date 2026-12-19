@@ -1,0 +1,13 @@
+import puppeteer from 'puppeteer-core';
+const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
+const p = await b.newPage();
+await p.setViewport({ width: 390, height: 844, isMobile: true });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+p.on('pageerror', (e) => console.log('pageerror:', String(e).slice(0, 200)));
+await p.goto('http://127.0.0.1:3100/', { waitUntil: 'networkidle2' });
+await p.evaluate(async () => { await fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'include', body: JSON.stringify({ email: 'manager@yard.demo', password: 'yard2026' }) }); });
+await p.goto('http://127.0.0.1:3100/money/inv-CT-0074', { waitUntil: 'networkidle2' });
+await wait(3500);
+console.log('title:', await p.evaluate(() => document.querySelector('.pg-page-title')?.textContent));
+console.log('body head:', (await p.evaluate(() => document.body.innerText)).slice(0, 160).replace(/\n/g, ' | '));
+await b.close();

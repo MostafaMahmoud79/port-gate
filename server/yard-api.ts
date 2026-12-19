@@ -1579,7 +1579,7 @@ const fixName = (n: string) => { try { return Buffer.from(n, 'latin1').toString(
     }
     const all = [...parties.values()].map((p) => ({ ...p, due: Math.round(p.due * 100) / 100 }))
       .sort((a, b) => b.due - a.due);
-    res.json({ customers: all.filter((p) => p.kind === 'customer'), lines: all.filter((p) => p.kind === 'line') });
+    res.json({ currency: snap.tariff.currency, customers: all.filter((p) => p.kind === 'customer'), lines: all.filter((p) => p.kind === 'line') });
   });
 
   app.get('/api/portal/:kind/:key', auth('manager', 'supervisor', 'clerk', 'accountant'), api, async (req, res) => {
@@ -1713,6 +1713,7 @@ const fixName = (n: string) => { try { return Buffer.from(n, 'latin1').toString(
   /* ----- the shift: open with a float, close against the count ----- */
 
   app.get('/api/shift', auth('manager', 'supervisor', 'accountant'), api, async (req, res) => {
+    pgstore.setShiftCurrency(yard.snapshot().tariff.currency);
     if (!pgstore.enabled) return res.json({ shift: null, lastClosed: null, movements: { payments: [], expenses: [] } });
     const [shift, lastClosed] = await Promise.all([pgstore.currentShift(), pgstore.lastClosedShift()]);
     const record = shift ?? lastClosed;
@@ -1723,6 +1724,7 @@ const fixName = (n: string) => { try { return Buffer.from(n, 'latin1').toString(
   });
 
   app.post('/api/shift/open', auth('manager', 'supervisor', 'accountant'), api, async (req, res) => {
+    pgstore.setShiftCurrency(yard.snapshot().tariff.currency);
     if (!pgstore.enabled) return res.status(503).json({ error: 'no_store', message: 'The money needs the database' });
     const staff = yard.findStaff(String(prop(req.body, 'cashier') ?? ''));
     const float = V.num(prop(req.body, 'float'), { min: 0, max: 10_000_000 });
@@ -1730,6 +1732,11 @@ const fixName = (n: string) => { try { return Buffer.from(n, 'latin1').toString(
     if (!staff) return res.status(400).json({ error: 'bad_staff', message: 'Pick the cashier' });
     if (float === null || !currency) return res.status(400).json({ error: 'missing_fields', message: 'float and currency are required' });
     try {
+      // the drawer is the yard's money: the currency on the request only has to
+      // match it, it never overrides what the yard prices in
+      if (currency !== yard.snapshot().tariff.currency) {
+        return bad(res, 'currency_mismatch', 'The drawer is counted in the yard currency');
+      }
       const shift = await pgstore.openShift({ cashier: staff.id, float, currency });
       await recordTrail({
         actor: actor(req).username, action: 'shift_opened', subject: shift.id,
@@ -1745,6 +1752,7 @@ const fixName = (n: string) => { try { return Buffer.from(n, 'latin1').toString(
   });
 
   app.post('/api/shift/close', auth('manager', 'supervisor', 'accountant'), api, async (req, res) => {
+    pgstore.setShiftCurrency(yard.snapshot().tariff.currency);
     if (!pgstore.enabled) return res.status(503).json({ error: 'no_store', message: 'The money needs the database' });
     const id = String(prop(req.body, 'id') ?? '');
     const counted = V.num(prop(req.body, 'counted'), { min: 0, max: 10_000_000 });

@@ -823,6 +823,11 @@ export type Shift = {
 /** The shift row, on its own columns: the float it opened with, the count and
  *  the expectation at the close, the difference between them, and the two people
  *  accountable for it. */
+// The drawer is counted in the yard's own money. saha.shifts has no currency
+// column, so the currency is read from the yard tariff when a shift is read.
+let SHIFT_CURRENCY: 'USD' | 'EGP' = 'EGP';
+export function setShiftCurrency(c: 'USD' | 'EGP'): void { SHIFT_CURRENCY = c; }
+
 const shiftRow = (r: Row): Shift => {
   const closed = r.closed_at !== null;
   const counted = closed ? Number(r.cash_counted) : null;
@@ -834,9 +839,8 @@ const shiftRow = (r: Row): Shift => {
     cashier: String(r.opened_by ?? r.supervisor_staff_id ?? ''),
     cashierName: r.opened_ar === null || r.opened_ar === undefined ? String(r.opened_by ?? '') : String(r.opened_ar),
     float: Number(r.float_amount ?? 0),
-    // the drawer is counted in the yard's currency, and the shift prices in the
-    // same one the invoices do
-    currency: 'USD' as 'USD' | 'EGP',
+    // the drawer is counted in the yard's currency, the same one the invoices use
+    currency: SHIFT_CURRENCY,
     counted,
     expected,
     difference: r.difference === null || r.difference === undefined ? null : Number(r.difference),

@@ -237,7 +237,7 @@ function SurveyForm({ t, lang, boxes, staffOptions, busy, formId, onBad, onSubmi
   const [damageCode, setDamageCode] = useState('');
   const [surveyedBy, setSurveyedBy] = useState(staffOptions[0]?.id ?? '');
   const [estimate, setEstimate] = useState('');
-  const [currency, setCurrency] = useState<'USD' | 'EGP'>('USD');
+  const [currency, setCurrency] = useState<'USD' | 'EGP'>('EGP');
   const [note, setNote] = useState('');
   const value = Number(estimate);
   const bad = !containerId || !damageCode.trim() || !surveyedBy || !Number.isFinite(value) || value < 0;
