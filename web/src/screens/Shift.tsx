@@ -258,7 +258,7 @@ function OpenForm({ t, staffOptions, busy, currency, onSubmit }: {
           <input className="pg-input pg-input-num" inputMode="decimal" value={float} onChange={(e) => setFloat(e.target.value)} required />
         </Field>
         {/* the drawer is the yard's money: the currency is not a choice */}
-        <Field label={t('money.method')}>
+        <Field label={t('shift.currency')}>
           <input className="pg-input" value={currency} readOnly tabIndex={-1} />
         </Field>
       </div>

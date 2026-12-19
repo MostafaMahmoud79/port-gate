@@ -252,6 +252,7 @@ export const dict: Record<string, { ar: string; en: string }> = {
   'shift.drawer': { ar: 'درج الوردية', en: 'The shift drawer' },
   'shift.drawerSub': { ar: 'العهدة، اللي دخل، اللي خرج، والمتوقع في الدرج', en: 'The float, what came in, what went out, and what should be in the drawer' },
   'shift.float': { ar: 'العهدة', en: 'Float' },
+  'shift.currency': { ar: 'العملة', en: 'Currency' },
   'shift.floatHint': { ar: 'النقد اللي بدأت بيه الوردية', en: 'The cash the shift started with' },
   'shift.cashier': { ar: 'الكاشير', en: 'Cashier' },
   'shift.openedAt': { ar: 'اتفتحت', en: 'Opened' },
